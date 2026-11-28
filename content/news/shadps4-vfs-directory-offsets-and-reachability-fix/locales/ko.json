@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-vfs-directory-offsets-and-reachability-fix",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "디렉토리 오프셋 및 도달 가능성 검사를 통한 VFS 정확도 향상",
+  "summary": "shadPS4는 디렉토리 스트림 오프셋 수정, 마운트 지점 중복 제거 개선, 정확한 커널 도달 가능성 검사 구현을 통해 파일 시스템 에뮬레이션을 강화합니다.",
+  "heroAlt": "PlayStation 4 콘솔의 측면 통풍구와 포트 레이아웃 근접 촬영.",
+  "searchKeywords": [
+    "shadPS4",
+    "VFS",
+    "kernel",
+    "커널",
+    "file system",
+    "파일 시스템",
+    "emulation accuracy",
+    "에뮬레이션 정확도",
+    "directory offsets",
+    "디렉토리 오프셋"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "storage": "스토리지"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5784",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "디렉토리 스트리밍 및 경로 해석의 부정확성"
+    },
+    {
+      "type": "paragraph",
+      "text": "shadPS4의 VFS(Virtual File System)는 이전에 정확한 디렉토리 항목 추적 및 경로 검증에 어려움을 겪었습니다. 구체적으로, getdents 시스템 호출을 사용하는 디렉토리 스트림은 오프셋 진행에 문제가 있었으며, 이는 소프트웨어가 디렉토리 내용을 읽으려 할 때 잘못된 파일 목록을 표시하거나 무한 루프를 발생시킬 수 있었습니다. 또한 마운트 지점에 대한 중복 제거 로직이 지나치게 공격적이어서 때때로 유효한 파일을 숨기거나 복잡한 다중 세그먼트 마운트 구조를 올바르게 표현하지 못하는 경우가 있었습니다. 커널 파일 시스템 API의 핵심 부분인 sceKernelCheckReachability 함수는 누락되었거나 불완전하여, 시스템 리소스의 존재 여부를 확인하기 위해 엄격한 경로 검증 및 구성 요소별 검사에 의존하는 게임들과 호환성 문제를 일으켰습니다."
+    },
+    {
+      "type": "heading",
+      "text": "VFS 및 마운트 지점 로직 개선"
+    },
+    {
+      "type": "paragraph",
+      "text": "최신 변경 사항은 더욱 강력한 디렉토리 처리 및 경로 해석 구현을 도입합니다. PfsDirectory 및 NormalDirectory 클래스에서 getdents 로직은 이제 기록된 바이트를 기반으로 오프셋을 올바르게 진행하며 음수 파일 오프셋을 방지합니다. VFS 계층은 이제 항목 중복 제거를 오버레이 계층으로 제한하여, 계층을 올바르게 병합하면서도 백엔드 내부의 대소문자 충돌이 유지되도록 합니다. 새로운 CollectChildMountSegments 함수를 통해 에뮬레이터는 /mnt 또는 /sys/common과 같은 즉각적이고 중간적인 마운트 자식 항목을 중복 없이 노출할 수 있습니다. 추가로, sceKernelCheckReachability가 구현되어 경로 구성 요소를 반복적으로 탐색하고, 길이를 검증하며, 하드웨어의 libkernel.sprx와 동일하게 동작하도록 /dev와 같은 가상 디렉토리를 처리합니다."
+    },
+    {
+      "type": "heading",
+      "text": "게임 호환성 및 안정성에 미치는 영향"
+    },
+    {
+      "type": "paragraph",
+      "text": "사용자에게 이러한 개선 사항은 게임 호환성 및 안정성 향상으로 직결됩니다. 저장 데이터 검색, 중첩된 디렉토리에서 에셋 로드, 시스템 파일 존재 확인과 같은 복잡한 파일 작업을 수행하는 게임들은 이제 실제 하드웨어와 유사하게 동작할 것입니다. 디렉토리 오프셋 수정은 게임 내 파일 브라우저나 설치 프로그램이 파일을 건너뛰거나 읽기 오류를 발생시키지 않고 올바르게 작동하도록 보장합니다. PlayStation 4 커널의 정확한 오류 코드 및 경로 검증 로직을 일치시킴으로써, 에뮬레이터는 초기화 중 예기치 않은 '파일을 찾을 수 없음(File Not Found)' 오류나 잘못된 도달 가능성 검사로 인해 충돌하거나 로드에 실패했던 타이틀들의 요구 사항을 충족할 수 있게 되었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 향후 VFS 개발"
+    },
+    {
+      "type": "paragraph",
+      "text": "이번 업데이트는 파일 시스템의 정확도를 크게 향상시켰지만, 주로 커널 수준의 경로 해석 및 디렉토리 스트리밍에 중점을 두고 있습니다. 개발자와 테스터는 복잡한 마운트 지점을 활용하거나 sceKernelCheckReachability를 자주 호출하는 게임을 모니터링하여 이러한 변경 사항을 검증할 수 있습니다. 구현된 기능은 이제 하드웨어 출력과 일치하도록 누락되거나 모호한 경로에 대해 ORBIS_KERNEL_ERROR_ENOENT와 같은 특정 오류 코드를 반환합니다. 향후 작업에서는 호스트 머신의 대소문자를 구분하지 않는 파일 시스템의 예외 사례를 처리하기 위해 VFS를 지속적으로 개선할 예정입니다. 현재의 중복 제거 로직은 오버레이 시스템의 효율성을 유지하면서도 원본 운영 체제 동작과의 높은 충실도를 유지하기 위해 특정 백엔드 내의 대소문자 충돌을 보존합니다."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-vfs-directory-offsets-and-reachability-fix",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Meningkatkan Akurasi VFS dengan Offset Direktori dan Pemeriksaan Keterjangkauan",
+  "summary": "shadPS4 meningkatkan emulasi sistem berkasnya dengan memperbaiki offset aliran direktori, menyempurnakan deduplikasi titik kait (mount point), dan menerapkan pemeriksaan keterjangkauan kernel yang akurat.",
+  "heroAlt": "Tampilan jarak dekat dari ventilasi samping dan tata letak port konsol PlayStation 4.",
+  "searchKeywords": [
+    "shadPS4",
+    "VFS",
+    "kernel",
+    "sistem berkas",
+    "file system",
+    "akurasi emulasi",
+    "emulation accuracy",
+    "offset direktori",
+    "directory offsets",
+    "sceKernelCheckReachability"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "storage": "Penyimpanan"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5784",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Ketidakakuratan dalam Streaming Direktori dan Resolusi Jalur"
+    },
+    {
+      "type": "paragraph",
+      "text": "Virtual File System (VFS) di shadPS4 sebelumnya mengalami kesulitan dalam pelacakan entri direktori dan validasi jalur yang akurat. Secara spesifik, aliran direktori yang menggunakan panggilan sistem getdents memiliki masalah dengan kemajuan offset, yang dapat menyebabkan daftar berkas yang salah atau perulangan tak terbatas ketika perangkat lunak mencoba membaca isi direktori. Selain itu, logika deduplikasi untuk titik kait terlalu agresif, terkadang menyembunyikan berkas yang valid atau gagal merepresentasikan struktur kait multi-segmen yang kompleks dengan benar. Fungsi sceKernelCheckReachability, bagian penting dari API sistem berkas kernel, tidak ada atau tidak lengkap, yang menyebabkan masalah kompatibilitas dengan gim yang mengandalkan validasi jalur yang ketat dan pemeriksaan komponen demi komponen untuk memverifikasi keberadaan sumber daya sistem."
+    },
+    {
+      "type": "heading",
+      "text": "Menyempurnakan Logika VFS dan Titik Kait"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perubahan terbaru memperkenalkan implementasi penanganan direktori dan resolusi jalur yang lebih tangguh. Dalam kelas PfsDirectory dan NormalDirectory, logika untuk getdents sekarang memajukan offset dengan benar berdasarkan byte yang ditulis dan menjaga terhadap offset berkas negatif. Lapisan VFS sekarang membatasi deduplikasi entri secara khusus pada lapisan overlay, memastikan bahwa tabrakan huruf (case collisions) intra-backend tetap terjaga sambil tetap menggabungkan lapisan dengan benar. Fungsi CollectChildMountSegments yang baru memungkinkan emulator untuk mengekspos anak kait langsung dan perantara, seperti /mnt atau /sys/common, tanpa menduplikasi entri. Selain itu, sceKernelCheckReachability telah diterapkan untuk melintasi komponen jalur secara iteratif, memvalidasi panjang dan menangani direktori virtual seperti /dev agar sesuai dengan perilaku libkernel.sprx asli yang ditemukan pada perangkat keras."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada Kompatibilitas dan Stabilitas Gim"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bagi pemain, peningkatan ini secara langsung diterjemahkan menjadi kompatibilitas dan stabilitas gim yang lebih baik. Gim yang melakukan operasi berkas yang kompleks, seperti memindai data simpanan (save data), memuat aset dari direktori bersarang, atau memverifikasi keberadaan berkas sistem, sekarang akan berperilaku seperti pada perangkat keras aslinya. Perbaikan untuk offset direktori memastikan bahwa peramban berkas di dalam gim atau penginstal berfungsi dengan benar tanpa melewatkan berkas atau mengalami kesalahan baca. Dengan mencocokkan kode kesalahan dan logika validasi jalur yang tepat dari kernel PlayStation 4, emulator sekarang dapat memenuhi persyaratan judul gim yang sebelumnya mengalami kerusakan (crash) atau gagal dimuat karena kesalahan File Not Found yang tidak terduga atau pemeriksaan keterjangkauan yang salah selama inisialisasi."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Pengembangan VFS di Masa Depan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Meskipun pembaruan ini secara signifikan meningkatkan akurasi sistem berkas, fokus utamanya adalah pada resolusi jalur tingkat kernel dan streaming direktori. Pengembang dan penguji dapat memverifikasi perubahan ini dengan memantau gim yang menggunakan titik kait kompleks atau gim yang sering memanggil sceKernelCheckReachability. Implementasi sekarang mengembalikan kode kesalahan spesifik seperti ORBIS_KERNEL_ERROR_ENOENT untuk jalur yang hilang atau ambigu, selaras dengan output perangkat keras. Pekerjaan di masa depan mungkin terus menyempurnakan VFS untuk menangani kasus khusus dalam sistem berkas yang peka huruf besar-kecil (case-insensitive) pada mesin host, karena logika deduplikasi saat ini mempertahankan tabrakan huruf dalam backend tertentu untuk menjaga fidelitas tinggi dengan perilaku sistem operasi asli sambil memastikan bahwa sistem overlay tetap efisien."
+    }
+  ]
+}

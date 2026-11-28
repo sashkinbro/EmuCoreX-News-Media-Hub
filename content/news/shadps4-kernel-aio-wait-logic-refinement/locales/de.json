@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-kernel-aio-wait-logic-refinement",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Verfeinerung asynchroner Input-Output-Kernel-Operationen in shadPS4",
+  "summary": "Die Entwickler haben die AIO-Wartelogik des Kernels überarbeitet, um die Genauigkeit zu verbessern, und dabei die Timeout-Behandlung sowie die Anforderungsvalidierung basierend auf dem Hardwareverhalten korrigiert.",
+  "heroAlt": "Eine Nahaufnahme einer PlayStation 4-Konsole, die den Disc-Schlitz und den Power-Knopf zeigt.",
+  "searchKeywords": [
+    "shadPS4",
+    "PlayStation 4 emulator",
+    "PlayStation 4 Emulator",
+    "kernel AIO",
+    "asynchronous IO",
+    "asynchrone IO",
+    "sceKernelAioWaitRequest",
+    "accuracy",
+    "Genauigkeit"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5782",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Ungenauigkeiten bei asynchronen Systemaufrufen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vor diesem Update fehlte der shadPS4-Implementierung der asynchronen Input/Output (AIO)-Kernelfunktionen die strikte Validierung, die von vielen Retail-Anwendungen benötigt wird. Insbesondere die Funktionen, die für das Warten auf I/O-Anfragen zuständig sind—sceKernelAioWaitRequest und sceKernelAioWaitRequests—behandelten verschiedene Grenzfälle bezüglich Speicherzeigern und Timeout-Werten nicht korrekt. In der ursprünglichen Hardwareumgebung löst die Übergabe eines Null-Zeigers oder einer ungültigen Anfrage-ID spezifische Fehlercodes aus, die von Spiele-Engines zur Steuerung des Datenflusses verwendet werden. Ohne diese Prüfungen riskierte der Emulator Speicherzugriffe außerhalb der Grenzen oder die Rückgabe falscher Statusinformationen, was bei intensiven Daten-Streaming-Operationen oder Hintergrund-Ladevorgängen zu unvorhersehbarem Verhalten oder Abstürzen führen konnte."
+    },
+    {
+      "type": "heading",
+      "text": "Konsolidierung der Wartelogik und Validierung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Kern der Verbesserung liegt in der Zusammenführung der Wartelogik in einer einheitlichen internen Implementierung. Diese neue Struktur führt eine rigorose Validierung der Eingabeparameter ein: Die Anzahl der Anfragen muss nun zwischen 1 und 128 liegen, und alle bereitgestellten IDs werden gegen die maximal zulässigen AIO-Warteschlangen geprüft, um Speicherbeschädigungen zu verhindern. Des Weiteren wurde die Handhabung des WAIT_OR-Modus umgeschrieben, um dem Verhalten der libkernel der Konsole zu entsprechen. In diesem Modus beendet sich der Systemaufruf nun korrekt, sobald eine einzelne Anfrage in einem Stapel einen abgeschlossenen oder abgebrochenen Zustand erreicht. Um Timing-Probleme zu vermeiden, implementierten die Entwickler zudem einen 64-Bit-Timer zur Verfolgung von Mikrosekunden-Intervallen, wodurch das Risiko von 32-Bit-Integer-Überläufen bei längeren Wartezeiten effektiv eliminiert wurde."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Spielstabilität und Ladevorgänge"
+    },
+    {
+      "type": "paragraph",
+      "text": "Für Spieler bedeuten diese Änderungen eine verbesserte Stabilität in Titeln, die stark auf nicht-blockierende Festplatten- oder Netzwerkoperationen angewiesen sind. Viele moderne Spiele nutzen asynchrones I/O, um Assets wie Texturen und Audio zu streamen, während der Spieler die Welt erkundet. Wenn ein Emulator den Status dieser Anfragen falsch meldet, könnte die Spiele-Engine unendlich hängen oder kritische Assets nicht laden. Durch die Rückgabe der exakten Fehlercodes, die von der Software erwartet werden—wie EFAULT für Null-Zeiger oder ETIMEDOUT für abgelaufene Abfragen—stellt shadPS4 sicher, dass die interne Logik der Gastanwendung mit der emulierten Hardware synchron bleibt. Dies reduziert die Wahrscheinlichkeit von Soft-Locks während Ladebildschirmen und stellt sicher, dass Hintergrundaufgaben mit höherer Wiedergabetreue gehandhabt werden."
+    },
+    {
+      "type": "heading",
+      "text": "Verifizierung und zukünftige Kernelforschung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Genauigkeit dieser Korrekturen wurde durch vergleichende Tests mit Retail-Hardware und die Analyse der nativen Systembibliotheken verifiziert. Durch die Spiegelung des Verhaltens des ursprünglichen Kernels hat das Entwicklungsteam eine robustere Grundlage für das AIO-Subsystem geschaffen. Während sich dieses spezifische Update auf die Synchronisations- und Validierungsaspekte von I/O konzentriert, ebnet es den Weg für weitere Forschungen darüber, wie der Emulator mit hochgradig nebenläufigem Threading und Hardware-Interrupts umgeht. Zukünftige Arbeiten werden diese Low-Level-Systemaufrufe wahrscheinlich weiter verfeinern, während komplexere Titel getestet werden, um sicherzustellen, dass die Interaktion zwischen der Gastsoftware und dem Host-Betriebssystem so transparent und präzise wie möglich bleibt."
+    }
+  ]
+}

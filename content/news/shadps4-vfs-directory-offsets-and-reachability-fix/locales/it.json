@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-vfs-directory-offsets-and-reachability-fix",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Migliorare l'accuratezza del VFS con gli offset di directory e i controlli di raggiungibilità",
+  "summary": "shadPS4 migliora l'emulazione del file system correggendo gli offset dei flussi di directory, raffinando la deduplicazione dei punti di mount e implementando controlli accurati sulla raggiungibilità del kernel.",
+  "heroAlt": "Un primo piano della ventilazione laterale e della disposizione delle porte di una console PlayStation 4.",
+  "searchKeywords": [
+    "shadPS4",
+    "VFS",
+    "kernel",
+    "file system",
+    "accuratezza emulazione",
+    "offset di directory",
+    "sceKernelCheckReachability",
+    "emulazione",
+    "archiviazione"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "storage": "Archiviazione"
+  },
+  "sourceLabels": {
+    "change": "Pull request #5784 di shadPS4",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Inesattezze nello streaming di directory e nella risoluzione dei percorsi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il Virtual File System (VFS) in shadPS4 in precedenza faticava con il tracciamento accurato delle voci di directory e la convalida dei percorsi. Nello specifico, i flussi di directory che utilizzano la chiamata di sistema getdents presentavano problemi con l'avanzamento degli offset, il che poteva portare a elenchi di file errati o loop infiniti quando il software tentava di leggere il contenuto delle directory. Inoltre, la logica di deduplicazione per i punti di mount era eccessivamente aggressiva, nascondendo talvolta file validi o non riuscendo a rappresentare correttamente strutture di mount complesse a più segmenti. La funzione sceKernelCheckReachability, una parte critica dell'API del file system del kernel, era assente o incompleta, portando a problemi di compatibilità con i giochi che si basano su una rigorosa convalida dei percorsi e su controlli componente per componente per verificare l'esistenza delle risorse di sistema."
+    },
+    {
+      "type": "heading",
+      "text": "Raffinamento della logica del VFS e dei punti di mount"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le ultime modifiche introducono un'implementazione più solida della gestione delle directory e della risoluzione dei percorsi. Nelle classi PfsDirectory e NormalDirectory, la logica per getdents ora avanza correttamente gli offset in base ai byte scritti e protegge dagli offset di file negativi. Il livello VFS ora limita la deduplicazione delle voci specificamente ai livelli di overlay, garantendo che le collisioni di maiuscole/minuscole intra-backend vengano preservate pur continuando a unire i livelli correttamente. Una nuova funzione CollectChildMountSegments consente all'emulatore di esporre i mount child immediati e intermedi, come /mnt o /sys/common, senza duplicare le voci. Inoltre, sceKernelCheckReachability è stato implementato per attraversare iterativamente i componenti del percorso, convalidando le lunghezze e gestendo le directory virtuali come /dev per corrispondere al comportamento della libkernel.sprx originale presente sull'hardware."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto sulla compatibilità e sulla stabilità dei giochi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Per i giocatori, questi miglioramenti si traducono direttamente in una migliore compatibilità e stabilità dei giochi. I giochi che eseguono operazioni complesse sui file, come la scansione dei dati di salvataggio, il caricamento di risorse da directory nidificate o la verifica dell'esistenza di file di sistema, ora si comporteranno come sull'hardware reale. La correzione per gli offset di directory garantisce che i browser di file all'interno dei giochi o degli installer funzionino correttamente senza saltare file o riscontrare errori di lettura. Facendo corrispondere gli esatti codici di errore e la logica di convalida del percorso del kernel di PlayStation 4, l'emulatore può ora soddisfare i requisiti dei titoli che in precedenza andavano in crash o non riuscivano a caricarsi a causa di errori imprevisti di File Not Found o controlli di raggiungibilità errati durante l'inizializzazione."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e futuro sviluppo del VFS"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sebbene questo aggiornamento migliori significativamente l'accuratezza del file system, si concentra principalmente sulla risoluzione dei percorsi a livello di kernel e sullo streaming di directory. Sviluppatori e tester possono verificare queste modifiche monitorando i giochi che utilizzano punti di mount complessi o quelli che chiamano frequentemente sceKernelCheckReachability. L'implementazione ora restituisce codici di errore specifici come ORBIS_KERNEL_ERROR_ENOENT per percorsi mancanti o ambigui, allineandosi all'output dell'hardware. Il lavoro futuro potrebbe continuare a raffinare il VFS per gestire casi limite nei file system case-insensitive sulle macchine host, poiché l'attuale logica di deduplicazione preserva le collisioni di maiuscole/minuscole all'interno di backend specifici per mantenere un'alta fedeltà con il comportamento originale del sistema operativo, garantendo al contempo che il sistema di overlay rimanga efficiente."
+    }
+  ]
+}

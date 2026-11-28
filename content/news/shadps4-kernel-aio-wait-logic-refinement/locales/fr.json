@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-kernel-aio-wait-logic-refinement",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Affinement des opérations du noyau d'entrée/sortie asynchrone dans shadPS4",
+  "summary": "Les développeurs ont remanié la logique d'attente AIO du noyau pour améliorer la précision, en corrigeant la gestion des délais d'attente et la validation des requêtes en fonction du comportement matériel.",
+  "heroAlt": "Un gros plan d'une console PlayStation 4 montrant la fente pour disque et le bouton d'alimentation.",
+  "searchKeywords": [
+    "shadPS4",
+    "émulateur PlayStation 4",
+    "noyau AIO",
+    "IO asynchrone",
+    "asynchronous IO",
+    "sceKernelAioWaitRequest",
+    "précision",
+    "accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "core": "Noyau"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5782",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Inexactitudes dans les appels système asynchrones"
+    },
+    {
+      "type": "paragraph",
+      "text": "Avant cette mise à jour, l'implémentation des fonctions du noyau d'entrée/sortie asynchrone (AIO) dans shadPS4 manquait de la validation stricte requise par de nombreuses applications commerciales. Plus précisément, les fonctions responsables de l'attente des requêtes d'E/S — sceKernelAioWaitRequest et sceKernelAioWaitRequests — ne géraient pas correctement divers cas limites impliquant des pointeurs mémoire et des valeurs de délai d'attente. Dans l'environnement matériel d'origine, le passage d'un pointeur nul ou d'un identifiant de requête invalide déclenche des codes d'erreur spécifiques que les moteurs de jeu utilisent pour gérer le flux de données. Sans ces vérifications, l'émulateur risquait un dépassement de mémoire tampon ou le renvoi d'informations d'état incorrectes, ce qui pouvait entraîner un comportement imprévisible ou des plantages lors d'opérations de streaming de données intensives ou de séquences de chargement en arrière-plan."
+    },
+    {
+      "type": "heading",
+      "text": "Consolidation de la logique d'attente et de la validation"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le cœur de l'amélioration réside dans la consolidation de la logique d'attente en une implémentation interne unifiée. Cette nouvelle structure introduit une validation rigoureuse des paramètres d'entrée : le nombre de requêtes doit désormais être compris entre 1 et 128, et tous les identifiants fournis sont vérifiés par rapport aux files d'attente AIO maximales autorisées afin d'éviter toute corruption de la mémoire. De plus, la gestion du mode WAIT_OR a été réécrite pour correspondre au comportement de la libkernel de la console. Dans ce mode, l'appel système se termine désormais correctement dès qu'une seule requête dans un lot atteint un état terminé ou annulé. Pour éviter les problèmes de synchronisation, les développeurs ont également implémenté un minuteur 64 bits pour suivre les intervalles en microsecondes, éliminant ainsi efficacement le risque de dépassement d'entier 32 bits lors de périodes d'attente prolongées."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur la stabilité des jeux et le chargement"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour les joueurs, ces changements se traduisent par une stabilité améliorée dans les titres qui reposent fortement sur des opérations disque ou réseau non bloquantes. De nombreux jeux modernes utilisent l'E/S asynchrone pour diffuser des ressources telles que des textures et de l'audio pendant que le joueur explore le monde. Si un émulateur rapporte incorrectement l'état de ces requêtes, le moteur de jeu peut se bloquer indéfiniment ou échouer à charger des ressources critiques. En renvoyant les codes d'erreur exacts attendus par le logiciel — tels que EFAULT pour les pointeurs nuls ou ETIMEDOUT pour les interrogations expirées — shadPS4 garantit que la logique interne de l'application invitée reste synchronisée avec le matériel émulé. Cela réduit la probabilité de blocages logiciels lors des écrans de chargement et garantit que les tâches en arrière-plan sont traitées avec une plus grande fidélité."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et recherche future sur le noyau"
+    },
+    {
+      "type": "paragraph",
+      "text": "La précision de ces correctifs a été vérifiée par des tests comparatifs avec le matériel commercial et par l'analyse des bibliothèques natives du système. En reproduisant le comportement du noyau d'origine, l'équipe de développement a établi une base plus solide pour le sous-système AIO. Bien que cette mise à jour spécifique se concentre sur les aspects de synchronisation et de validation des E/S, elle ouvre la voie à des recherches supplémentaires sur la façon dont l'émulateur gère le threading à haute concurrence et les interruptions au niveau matériel. Les travaux futurs continueront probablement d'affiner ces appels système de bas niveau à mesure que des titres plus complexes seront testés, garantissant que l'interaction entre le logiciel invité et le système d'exploitation hôte reste aussi transparente et précise que possible."
+    }
+  ]
+}

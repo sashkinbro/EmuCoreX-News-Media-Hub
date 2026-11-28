@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-kernel-aio-wait-logic-refinement",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Menyempurnakan Operasi Kernel Input Output Asinkron di shadPS4",
+  "summary": "Pengembang telah merombak logika tunggu AIO kernel untuk meningkatkan akurasi, memperbaiki penanganan timeout dan validasi permintaan berdasarkan perilaku perangkat keras.",
+  "heroAlt": "Tampilan jarak dekat konsol PlayStation 4 yang memperlihatkan slot cakram dan tombol daya.",
+  "searchKeywords": [
+    "shadPS4",
+    "emulator PlayStation 4",
+    "kernel AIO",
+    "IO asinkron",
+    "asynchronous IO",
+    "sceKernelAioWaitRequest",
+    "akurasi",
+    "ketepatan"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5782",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Ketidakakuratan dalam Panggilan Sistem Asinkron"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sebelum pembaruan ini, implementasi fungsi kernel input/output (AIO) asinkron pada shadPS4 tidak memiliki validasi ketat yang diperlukan oleh banyak aplikasi retail. Secara spesifik, fungsi yang bertanggung jawab untuk menunggu permintaan I/O—sceKernelAioWaitRequest dan sceKernelAioWaitRequests—tidak menangani berbagai kasus tepi yang melibatkan penunjuk memori dan nilai timeout dengan benar. Dalam lingkungan perangkat keras asli, memberikan penunjuk null atau ID permintaan yang tidak valid akan memicu kode galat tertentu yang digunakan oleh mesin gim untuk mengelola aliran data. Tanpa pemeriksaan ini, emulator berisiko melakukan pengindeksan di luar batas atau mengembalikan informasi status yang salah, yang dapat menyebabkan perilaku tidak terduga atau kerusakan (crash) selama operasi streaming data intensif atau urutan pemuatan latar belakang."
+    },
+    {
+      "type": "heading",
+      "text": "Konsolidasi Logika Tunggu dan Validasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Inti dari peningkatan ini terletak pada konsolidasi logika tunggu ke dalam implementasi internal yang terpadu. Struktur baru ini memperkenalkan validasi ketat untuk parameter input: jumlah permintaan sekarang harus berada di antara 1 dan 128, dan semua ID yang diberikan diperiksa terhadap antrean AIO maksimum yang diizinkan untuk mencegah kerusakan memori. Selain itu, penanganan mode WAIT_OR ditulis ulang agar sesuai dengan perilaku libkernel konsol. Dalam mode ini, panggilan sistem sekarang berakhir dengan benar segera setelah satu permintaan dalam batch mencapai status selesai atau dibatalkan. Untuk mencegah masalah waktu, pengembang juga menerapkan timer 64-bit untuk melacak interval mikrodetik, yang secara efektif menghilangkan risiko overflow integer 32-bit selama periode tunggu yang lama."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada Stabilitas dan Pemuatan Gim"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bagi pemain, perubahan ini diterjemahkan menjadi peningkatan stabilitas pada judul gim yang sangat bergantung pada operasi disk atau jaringan non-blocking. Banyak gim modern menggunakan I/O asinkron untuk melakukan streaming aset seperti tekstur dan audio saat pemain menjelajahi dunia. Jika emulator melaporkan status permintaan ini secara tidak benar, mesin gim mungkin akan berhenti merespons tanpa batas waktu atau gagal memuat aset penting. Dengan mengembalikan kode galat yang tepat seperti yang diharapkan oleh perangkat lunak—seperti EFAULT untuk penunjuk null atau ETIMEDOUT untuk polling yang kedaluwarsa—shadPS4 memastikan bahwa logika internal aplikasi tamu tetap tersinkronisasi dengan perangkat keras yang diemulasi. Hal ini mengurangi kemungkinan soft lock selama layar pemuatan dan memastikan tugas latar belakang ditangani dengan fidelitas yang lebih tinggi."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Penelitian Kernel di Masa Depan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Akurasi perbaikan ini diverifikasi melalui pengujian komparatif terhadap perangkat keras retail dan analisis pustaka asli sistem. Dengan mencerminkan perilaku kernel asli, tim pengembang telah membangun fondasi yang lebih kuat untuk subsistem AIO. Meskipun pembaruan khusus ini berfokus pada aspek sinkronisasi dan validasi I/O, hal ini membuka jalan bagi penelitian lebih lanjut tentang bagaimana emulator menangani threading konkurensi tinggi dan interupsi tingkat perangkat keras. Pekerjaan di masa depan kemungkinan akan terus menyempurnakan panggilan sistem tingkat rendah ini seiring dengan pengujian judul gim yang lebih kompleks, memastikan bahwa interaksi antara perangkat lunak tamu dan sistem operasi host tetap transparan dan akurat semaksimal mungkin."
+    }
+  ]
+}

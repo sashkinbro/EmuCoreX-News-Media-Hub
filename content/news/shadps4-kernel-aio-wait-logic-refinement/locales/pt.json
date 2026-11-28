@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-kernel-aio-wait-logic-refinement",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Refinando Operações de Kernel de Entrada e Saída Assíncrona no shadPS4",
+  "summary": "Os desenvolvedores reformularam a lógica de espera de AIO do kernel para melhorar a precisão, corrigindo o tratamento de tempo limite e a validação de solicitações com base no comportamento do hardware.",
+  "heroAlt": "Um close-up de um console PlayStation 4 mostrando a entrada de disco e o botão de energia.",
+  "searchKeywords": [
+    "shadPS4",
+    "emulador de PlayStation 4",
+    "PlayStation 4 emulator",
+    "kernel AIO",
+    "asynchronous IO",
+    "entrada e saída assíncrona",
+    "sceKernelAioWaitRequest",
+    "accuracy",
+    "precisão"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5782",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Imprecisões em Chamadas de Sistema Assíncronas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Antes desta atualização, a implementação do shadPS4 para funções de kernel de entrada e saída assíncrona (AIO) carecia da validação rigorosa exigida por muitos aplicativos de varejo. Especificamente, as funções responsáveis por aguardar solicitações de E/S — sceKernelAioWaitRequest e sceKernelAioWaitRequests — não tratavam corretamente vários casos extremos envolvendo ponteiros de memória e valores de tempo limite. No ambiente de hardware original, passar um ponteiro nulo ou um ID de solicitação inválido dispara códigos de erro específicos que os motores de jogo usam para gerenciar o fluxo de dados. Sem essas verificações, o emulador corria o risco de indexar fora dos limites ou retornar informações de estado incorretas, o que poderia levar a comportamentos imprevisíveis ou travamentos durante operações intensivas de streaming de dados ou sequências de carregamento em segundo plano."
+    },
+    {
+      "type": "heading",
+      "text": "Consolidando a Lógica de Espera e Validação"
+    },
+    {
+      "type": "paragraph",
+      "text": "O cerne da melhoria reside na consolidação da lógica de espera em uma implementação interna unificada. Esta nova estrutura introduz uma validação rigorosa para os parâmetros de entrada: o número de solicitações agora deve estar entre 1 e 128, e todos os IDs fornecidos são verificados em relação às filas de AIO máximas permitidas para evitar corrupção de memória. Além disso, o tratamento do modo WAIT_OR foi reescrito para corresponder ao comportamento da libkernel do console. Nesse modo, a chamada de sistema agora termina corretamente assim que qualquer solicitação individual em um lote atinge um estado concluído ou abortado. Para evitar problemas de temporização, os desenvolvedores também implementaram um temporizador de 64 bits para rastrear intervalos de microssegundos, eliminando efetivamente o risco de estouros de inteiro de 32 bits durante períodos de espera prolongados."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto na Estabilidade e Carregamento de Jogos"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para os jogadores, essas mudanças se traduzem em maior estabilidade em títulos que dependem fortemente de operações de disco ou rede não bloqueantes. Muitos jogos modernos usam E/S assíncrona para transmitir ativos como texturas e áudio enquanto o jogador explora o mundo. Se um emulador relatar incorretamente o status dessas solicitações, o motor do jogo pode travar indefinidamente ou falhar ao carregar ativos críticos. Ao retornar os códigos de erro exatos esperados pelo software — como EFAULT para ponteiros nulos ou ETIMEDOUT para pesquisas expiradas — o shadPS4 garante que a lógica interna do aplicativo convidado permaneça sincronizada com o hardware emulado. Isso reduz a probabilidade de travamentos suaves durante as telas de carregamento e garante que as tarefas em segundo plano sejam tratadas com maior fidelidade."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e Pesquisa Futura do Kernel"
+    },
+    {
+      "type": "paragraph",
+      "text": "A precisão dessas correções foi verificada por meio de testes comparativos com hardware de varejo e análise das bibliotecas nativas do sistema. Ao espelhar o comportamento do kernel original, a equipe de desenvolvimento estabeleceu uma base mais robusta para o subsistema AIO. Embora esta atualização específica se concentre nos aspectos de sincronização e validação de E/S, ela abre caminho para pesquisas adicionais sobre como o emulador lida com threading de alta concorrência e interrupções em nível de hardware. O trabalho futuro provavelmente continuará a refinar essas chamadas de sistema de baixo nível à medida que títulos mais complexos forem testados, garantindo que a interação entre o software convidado e o sistema operacional hospedeiro permaneça o mais transparente e precisa possível."
+    }
+  ]
+}

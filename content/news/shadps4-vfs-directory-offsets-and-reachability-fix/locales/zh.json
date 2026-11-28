@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-vfs-directory-offsets-and-reachability-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "通过目录偏移量和可达性检查提升 VFS 准确性",
+  "summary": "shadPS4 通过修复目录流偏移量、优化挂载点去重逻辑以及实现精确的内核可达性检查，增强了其文件系统模拟能力。",
+  "heroAlt": "PlayStation 4 主机侧面通风口和端口布局的特写。",
+  "searchKeywords": [
+    "shadPS4",
+    "VFS",
+    "虚拟文件系统",
+    "kernel",
+    "内核",
+    "file system",
+    "文件系统",
+    "emulation accuracy",
+    "模拟准确性",
+    "directory offsets"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "storage": "存储"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5784",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "目录流与路径解析中的不准确性"
+    },
+    {
+      "type": "paragraph",
+      "text": "shadPS4 中的虚拟文件系统 (VFS) 此前在目录条目追踪和路径验证方面存在困难。具体而言，使用 getdents 系统调用的目录流在偏移量推进方面存在问题，这可能导致软件在尝试读取目录内容时出现文件列表错误或无限循环。此外，挂载点的去重逻辑过于激进，有时会隐藏有效文件，或无法正确呈现复杂的多段挂载结构。sceKernelCheckReachability 函数作为内核文件系统 API 的关键部分，此前要么缺失，要么不完整，导致与那些依赖严格路径验证和逐组件检查来验证系统资源存在性的游戏之间存在兼容性问题。"
+    },
+    {
+      "type": "heading",
+      "text": "优化 VFS 与挂载点逻辑"
+    },
+    {
+      "type": "paragraph",
+      "text": "最新的更改引入了更稳健的目录处理和路径解析实现。在 PfsDirectory 和 NormalDirectory 类中，getdents 的逻辑现在可以根据写入的字节数正确推进偏移量，并防止出现负数文件偏移。VFS 层现在将条目去重限制在覆盖层（overlay layers）中，确保在保留后端内部大小写冲突的同时，仍能正确合并层级。新的 CollectChildMountSegments 函数允许模拟器暴露直接和中间的挂载子项（如 /mnt 或 /sys/common），而不会重复条目。此外，sceKernelCheckReachability 已被实现，能够迭代遍历路径组件、验证长度并处理如 /dev 等虚拟目录，以匹配硬件上原始 libkernel.sprx 的行为。"
+    },
+    {
+      "type": "heading",
+      "text": "对游戏兼容性与稳定性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "对于玩家而言，这些改进直接转化为更好的游戏兼容性和稳定性。执行复杂文件操作的游戏，例如扫描存档数据、从嵌套目录加载资源或验证系统文件存在性的游戏，现在的表现将更接近真实硬件。目录偏移量的修复确保了游戏内的文件浏览器或安装程序能够正常运行，而不会跳过文件或遇到读取错误。通过匹配 PlayStation 4 内核精确的错误代码和路径验证逻辑，模拟器现在可以满足那些此前因初始化期间意外的“文件未找到”错误或不正确的可达性检查而崩溃或加载失败的游戏的需求。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与未来的 VFS 开发"
+    },
+    {
+      "type": "paragraph",
+      "text": "虽然此更新显著提高了文件系统的准确性，但它主要集中在内核级路径解析和目录流上。开发者和测试人员可以通过监控那些使用复杂挂载点或频繁调用 sceKernelCheckReachability 的游戏来验证这些更改。该实现现在会返回特定的错误代码（如 ORBIS_KERNEL_ERROR_ENOENT）以处理缺失或歧义路径，从而与硬件输出保持一致。未来的工作可能会继续优化 VFS，以处理宿主机上不区分大小写文件系统的边缘情况，因为当前的去重逻辑在特定后端内保留了大小写冲突，旨在保持与原始操作系统行为的高度一致性，同时确保覆盖系统保持高效。"
+    }
+  ]
+}

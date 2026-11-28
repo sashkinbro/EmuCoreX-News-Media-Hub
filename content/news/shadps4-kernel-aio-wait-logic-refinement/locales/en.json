@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-kernel-aio-wait-logic-refinement",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Refining Asynchronous Input Output Kernel Operations in shadPS4",
+  "summary": "Developers have overhauled the kernel AIO wait logic to improve accuracy, fixing timeout handling and request validation based on hardware behavior.",
+  "heroAlt": "A close-up of a PlayStation 4 console showing the disc slot and power button.",
+  "searchKeywords": [
+    "shadPS4",
+    "PlayStation 4 emulator",
+    "kernel AIO",
+    "asynchronous IO",
+    "sceKernelAioWaitRequest",
+    "accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5782",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Inaccuracies in Asynchronous System Calls"
+    },
+    {
+      "type": "paragraph",
+      "text": "Prior to this update, the shadPS4 implementation of asynchronous input/output (AIO) kernel functions lacked the strict validation required by many retail applications. Specifically, the functions responsible for waiting on I/O requests—sceKernelAioWaitRequest and sceKernelAioWaitRequests—did not correctly handle various edge cases involving memory pointers and timeout values. In the original hardware environment, passing a null pointer or an invalid request ID triggers specific error codes that game engines use to manage data flow. Without these checks, the emulator risked indexing out of bounds or returning incorrect state information, which could lead to unpredictable behavior or crashes during intensive data streaming operations or background loading sequences."
+    },
+    {
+      "type": "heading",
+      "text": "Consolidating Wait Logic and Validation"
+    },
+    {
+      "type": "paragraph",
+      "text": "The core of the improvement lies in the consolidation of wait logic into a unified internal implementation. This new structure introduces rigorous validation for input parameters: the number of requests must now fall between 1 and 128, and all provided IDs are checked against the maximum allowed AIO queues to prevent memory corruption. Furthermore, the handling of the WAIT_OR mode was rewritten to match the behavior of the console's libkernel. In this mode, the system call now correctly terminates as soon as any single request in a batch reaches a completed or aborted state. To prevent timing issues, the developers also implemented a 64-bit timer for tracking microsecond intervals, effectively eliminating the risk of 32-bit integer overflows during extended wait periods."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on Game Stability and Loading"
+    },
+    {
+      "type": "paragraph",
+      "text": "For players, these changes translate to improved stability in titles that rely heavily on non-blocking disk or network operations. Many modern games use asynchronous I/O to stream assets like textures and audio while the player explores the world. If an emulator incorrectly reports the status of these requests, the game engine might hang indefinitely or fail to load critical assets. By returning the exact error codes expected by the software—such as EFAULT for null pointers or ETIMEDOUT for expired polls—shadPS4 ensures that the guest application's internal logic remains synchronized with the emulated hardware. This reduces the likelihood of soft locks during loading screens and ensures that background tasks are handled with higher fidelity."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and Future Kernel Research"
+    },
+    {
+      "type": "paragraph",
+      "text": "The accuracy of these fixes was verified through comparative testing against retail hardware and analysis of the system's native libraries. By mirroring the behavior of the original kernel, the development team has established a more robust foundation for the AIO subsystem. While this specific update focuses on the synchronization and validation aspects of I/O, it paves the way for further research into how the emulator handles high-concurrency threading and hardware-level interrupts. Future work will likely continue to refine these low-level system calls as more complex titles are tested, ensuring that the interaction between the guest software and the host operating system remains as transparent and accurate as possible."
+    }
+  ]
+}

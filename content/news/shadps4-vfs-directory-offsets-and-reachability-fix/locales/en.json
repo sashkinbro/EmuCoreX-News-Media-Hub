@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-vfs-directory-offsets-and-reachability-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Improving VFS Accuracy with Directory Offsets and Reachability Checks",
+  "summary": "shadPS4 enhances its file system emulation by fixing directory stream offsets, refining mount point deduplication, and implementing accurate kernel reachability checks.",
+  "heroAlt": "A close-up of the side ventilation and port layout of a PlayStation 4 console.",
+  "searchKeywords": [
+    "shadPS4",
+    "VFS",
+    "kernel",
+    "file system",
+    "emulation accuracy",
+    "directory offsets",
+    "sceKernelCheckReachability"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "storage": "Storage"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5784",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Inaccuracies in Directory Streaming and Path Resolution"
+    },
+    {
+      "type": "paragraph",
+      "text": "The Virtual File System (VFS) in shadPS4 previously struggled with accurate directory entry tracking and path validation. Specifically, directory streams using the getdents system call had issues with offset advancement, which could lead to incorrect file listings or infinite loops when software attempted to read directory contents. Furthermore, the deduplication logic for mount points was overly aggressive, sometimes hiding valid files or failing to represent complex multi-segment mount structures correctly. The sceKernelCheckReachability function, a critical part of the kernel file system API, was either missing or incomplete, leading to compatibility issues with games that rely on strict path validation and component-by-component checks to verify the existence of system resources."
+    },
+    {
+      "type": "heading",
+      "text": "Refining the VFS and Mount Point Logic"
+    },
+    {
+      "type": "paragraph",
+      "text": "The latest changes introduce a more robust implementation of directory handling and path resolution. In the PfsDirectory and NormalDirectory classes, the logic for getdents now correctly advances offsets based on bytes written and guards against negative file offsets. The VFS layer now restricts entry deduplication specifically to overlay layers, ensuring that intra-backend case collisions are preserved while still merging layers correctly. A new CollectChildMountSegments function allows the emulator to expose immediate and intermediate mount children, such as /mnt or /sys/common, without duplicating entries. Additionally, sceKernelCheckReachability has been implemented to iteratively traverse path components, validating lengths and handling virtual directories like /dev to match the behavior of the original libkernel.sprx found on hardware."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on Game Compatibility and Stability"
+    },
+    {
+      "type": "paragraph",
+      "text": "For players, these improvements translate directly into better game compatibility and stability. Games that perform complex file operations, such as scanning for save data, loading assets from nested directories, or verifying the existence of system files, will now behave more like they do on actual hardware. The fix for directory offsets ensures that file browsers within games or installers function correctly without skipping files or encountering read errors. By matching the exact error codes and path validation logic of the PlayStation 4 kernel, the emulator can now satisfy the requirements of titles that were previously crashing or failing to load due to unexpected File Not Found errors or incorrect reachability checks during initialization."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and Future VFS Development"
+    },
+    {
+      "type": "paragraph",
+      "text": "While this update significantly improves the accuracy of the file system, it focuses primarily on the kernel-level path resolution and directory streaming. Developers and testers can verify these changes by monitoring games that utilize complex mount points or those that frequently call sceKernelCheckReachability. The implementation now returns specific error codes like ORBIS_KERNEL_ERROR_ENOENT for missing or ambiguous paths, aligning with hardware output. Future work may continue to refine the VFS to handle edge cases in case-insensitive file systems on host machines, as the current deduplication logic preserves case collisions within specific backends to maintain high fidelity with the original operating system behavior while ensuring that the overlay system remains efficient."
+    }
+  ]
+}
