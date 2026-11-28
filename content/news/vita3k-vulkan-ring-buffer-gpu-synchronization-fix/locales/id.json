@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-vulkan-ring-buffer-gpu-synchronization-fix",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Menyinkronkan Vulkan Ring Buffer untuk Mencegah Kerusakan Geometri",
+  "summary": "Vita3K kini menerapkan sinkronisasi GPU tingkat lanjut untuk Vulkan ring buffer-nya, mencegah data tertimpa saat sedang digunakan. Perbaikan ini mengatasi masalah rendering 3D yang signifikan pada platform seperti macOS yang mengandalkan penyalinan memori.",
+  "heroAlt": "Tampilan jarak dekat bagian depan PlayStation Vita, memperlihatkan D-pad dan layar OLED.",
+  "searchKeywords": [
+    "Vita3K",
+    "Vulkan renderer",
+    "ring buffer",
+    "sinkronisasi GPU",
+    "MoltenVK",
+    "kerusakan geometri",
+    "emulasi PlayStation Vita",
+    "geometry corruption",
+    "PlayStation Vita emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4248",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Masalah Penimpaan Buffer Prematur"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pada renderer Vulkan Vita3K, platform tertentu—khususnya yang menggunakan MoltenVK di macOS—mengandalkan jalur penyalinan untuk data vertex dan index karena pemetaan memori langsung tidak tersedia. Sebelumnya, emulator menggunakan ring buffer yang akan kembali ke awal setelah mencapai kapasitasnya. Namun, sistem tersebut tidak memiliki mekanisme untuk memastikan GPU telah selesai memproses data di awal buffer sebelum CPU menimpanya dengan draw call baru. Kondisi race condition ini menyebabkan artefak visual yang parah pada judul game seperti Flycast melalui vitaGL, di mana geometri 3D muncul sebagai lonjakan yang terdistorsi dengan koordinat tekstur yang salah karena aliran vertex yang mendasarinya rusak di tengah frame oleh operasi draw berikutnya."
+    },
+    {
+      "type": "heading",
+      "text": "Menerapkan Pelacakan Heap yang Cerdas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Untuk mengatasi masalah sinkronisasi ini, para pengembang menerapkan sistem pelacakan yang terinspirasi oleh arsitektur data heap yang ditemukan di emulator RPCS3. Renderer sekarang mencatat posisi head dari setiap ring buffer selama setiap pengiriman dan mengaitkannya dengan Vulkan fence. Ketika fungsi alokasi menentukan bahwa data baru akan tumpang tindih dengan memori yang masih diakses oleh GPU, sistem akan memicu penantian hingga pengiriman tertunda yang paling lama selesai. Selain itu, renderer sekarang melakukan penyalinan yang lebih efisien dengan melakukan rebase pada index berdasarkan nilai terkecil dalam sebuah draw call. Alih-alih menyalin seluruh vertex buffer, sistem hanya mentransfer rentang vertex spesifik yang diperlukan untuk draw tersebut."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada Performa dan Akurasi Rendering"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perubahan ini memberikan manfaat ganda berupa peningkatan akurasi rendering dan performa yang lebih baik pada platform yang berat dalam penyalinan. Dengan melakukan rebase pada aliran vertex, sebuah draw yang sebelumnya memerlukan penyalinan aliran sebesar 550 KiB—yang berpotensi mencapai total 25 MiB per frame—kini hanya mentransfer subset data yang diperlukan. Bagi pemain di macOS dan sistem lain yang menggunakan jalur penyalinan, hal ini menghilangkan ledakan geometri yang tidak terduga pada adegan 3D. Ring vertex dan index juga telah diberikan kemampuan untuk tumbuh secara dinamis hingga 256 MiB jika beban kerja satu adegan melebihi kapasitas awal, memastikan bahwa urutan yang kompleks dan berat secara geometri dapat dirender tanpa kehilangan data atau hambatan sinkronisasi paksa."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Stabilitas di Masa Depan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Verifikasi perbaikan ini dilakukan menggunakan urutan attract pada Sonic Adventure di perangkat keras macOS. Sebelum implementasi, adegan 3D mengalami kerusakan konstan, dengan ring buffer yang berputar lebih dari 150 kali dalam jendela sepuluh detik. Setelah pembaruan, layar judul dan urutan 3D dirender dengan benar tanpa overflow atau kebutuhan akan pertumbuhan buffer darurat. Meskipun ring uniform masih menggunakan ukuran tetap dan akan mencatat overflow jika kapasitas tercapai, pengujian menunjukkan bahwa batas saat ini sudah cukup untuk beban kerja yang ada. Pengembang sekarang dapat mengandalkan primitif sinkronisasi stabil yang mencegah GPU membaca memori lama atau yang sudah tertimpa selama tugas rendering yang kompleks."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-vulkan-ring-buffer-gpu-synchronization-fix",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Synchronisation des ring buffers Vulkan pour prévenir la corruption de la géométrie",
+  "summary": "Vita3K implémente désormais une synchronisation GPU avancée pour ses ring buffers Vulkan, empêchant les données d'être écrasées pendant leur utilisation. Ce correctif résout des problèmes de rendu 3D importants sur des plateformes comme macOS qui reposent sur la copie de mémoire.",
+  "heroAlt": "Un gros plan sur la face avant de la PlayStation Vita, montrant la croix directionnelle et l'écran OLED.",
+  "searchKeywords": [
+    "Vita3K",
+    "Vulkan renderer",
+    "ring buffer",
+    "GPU synchronization",
+    "synchronisation GPU",
+    "MoltenVK",
+    "geometry corruption",
+    "corruption de géométrie",
+    "PlayStation Vita emulation",
+    "émulation PlayStation Vita"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4248",
+    "implementation": "Correctif et revue"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Le problème des écrasements prématurés de tampons"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dans le renderer Vulkan de Vita3K, certaines plateformes — spécifiquement celles utilisant MoltenVK sur macOS — reposent sur un chemin de copie pour les données de sommets (vertex) et d'index, car le mappage direct de la mémoire n'est pas disponible. Auparavant, l'émulateur utilisait un ring buffer qui revenait au début une fois sa capacité atteinte. Cependant, le système manquait d'un mécanisme pour garantir que le GPU avait fini de traiter les données au début du tampon avant que le CPU ne les écrase avec de nouveaux appels de rendu (draw calls). Cette condition de concurrence entraînait de graves artefacts visuels dans des titres comme Flycast via vitaGL, où la géométrie 3D apparaissait sous forme de pointes étirées avec des coordonnées de texture incorrectes, car les flux de sommets sous-jacents étaient corrompus au milieu de l'image par des opérations de rendu ultérieures."
+    },
+    {
+      "type": "heading",
+      "text": "Mise en œuvre d'un suivi intelligent du tas (heap)"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour résoudre ces problèmes de synchronisation, les développeurs ont implémenté un système de suivi inspiré de l'architecture de tas de données trouvée dans l'émulateur RPCS3. Le renderer enregistre désormais la position de tête de chaque ring buffer lors de chaque soumission et l'associe à une fence Vulkan. Lorsque la fonction d'allocation détermine que de nouvelles données chevaucheraient une mémoire encore accédée par le GPU, elle déclenche une attente jusqu'à ce que la soumission en attente la plus ancienne soit terminée. De plus, le renderer effectue désormais une copie plus efficace en réajustant (rebase) les index sur la plus petite valeur d'un appel de rendu. Au lieu de copier un vertex buffer entier, le système ne transfère que la plage spécifique de sommets requise pour cet appel individuel."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur les performances et la précision du rendu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ces changements offrent un double avantage : une précision de rendu accrue et des performances améliorées sur les plateformes intensives en copies. En réajustant les flux de sommets, un appel de rendu qui nécessitait auparavant la copie d'un flux de 550 KiB — totalisant potentiellement 25 MiB par image — ne transfère désormais que le sous-ensemble de données nécessaire. Pour les joueurs sur macOS et autres systèmes utilisant le chemin de copie, cela élimine les explosions géométriques imprévisibles observées dans les scènes 3D. Les anneaux de sommets et d'index ont également reçu la capacité de croître dynamiquement jusqu'à 256 MiB si la charge de travail d'une scène dépasse la capacité initiale, garantissant que même les séquences complexes et riches en géométrie peuvent être rendues sans perte de données ni blocages de synchronisation forcés."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et stabilité future"
+    },
+    {
+      "type": "paragraph",
+      "text": "La vérification de ce correctif a été effectuée en utilisant la séquence d'attraction de Sonic Adventure sur du matériel macOS. Avant l'implémentation, les scènes 3D souffraient d'une corruption constante, le ring buffer bouclant plus de 150 fois en dix secondes. Suite à la mise à jour, l'écran titre et les séquences 3D s'affichent correctement sans dépassement ni besoin d'une croissance d'urgence du tampon. Bien que les anneaux uniformes utilisent toujours une taille fixe et enregistrent un dépassement si la capacité est atteinte, les tests indiquent que les limites actuelles sont suffisantes pour les charges de travail existantes. Les développeurs peuvent désormais s'appuyer sur une primitive de synchronisation stable qui empêche le GPU de lire de la mémoire obsolète ou écrasée lors de tâches de rendu complexes."
+    }
+  ]
+}

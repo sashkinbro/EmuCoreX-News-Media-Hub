@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-vulkan-ring-buffer-gpu-synchronization-fix",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Sincronización de ring buffers de Vulkan para prevenir la corrupción de geometría",
+  "summary": "Vita3K ahora implementa una sincronización de GPU avanzada para sus ring buffers de Vulkan, evitando que los datos se sobrescriban mientras están en uso. Esta corrección resuelve problemas significativos de renderizado 3D en plataformas como macOS que dependen de la copia de memoria.",
+  "heroAlt": "Un primer plano de la parte frontal de la PlayStation Vita, mostrando la cruceta y la pantalla OLED.",
+  "searchKeywords": [
+    "Vita3K",
+    "renderizador Vulkan",
+    "ring buffer",
+    "sincronización de GPU",
+    "MoltenVK",
+    "corrupción de geometría",
+    "emulación de PlayStation Vita"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4248",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "El problema de las sobrescrituras prematuras de buffer"
+    },
+    {
+      "type": "paragraph",
+      "text": "En el renderizador Vulkan de Vita3K, ciertas plataformas —específicamente aquellas que utilizan MoltenVK en macOS— dependen de una ruta de copia para los datos de vértices e índices debido a que el mapeo directo de memoria no está disponible. Anteriormente, el emulador utilizaba un ring buffer que volvía al principio una vez que alcanzaba su capacidad. Sin embargo, el sistema carecía de un mecanismo para asegurar que la GPU hubiera terminado de procesar los datos al inicio del buffer antes de que la CPU los sobrescribiera con nuevas llamadas de dibujo. Esta condición de carrera provocaba graves artefactos visuales en títulos como Flycast a través de vitaGL, donde la geometría 3D aparecía como picos estirados con coordenadas de textura incorrectas debido a que los flujos de vértices subyacentes se corrompían a mitad del frame por operaciones de dibujo posteriores."
+    },
+    {
+      "type": "heading",
+      "text": "Implementación de seguimiento inteligente de heap"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para resolver estos problemas de sincronización, los desarrolladores implementaron un sistema de seguimiento inspirado en la arquitectura de heap de datos encontrada en el emulador RPCS3. El renderizador ahora registra la posición de inicio de cada ring buffer durante cada envío y la asocia con un fence de Vulkan. Cuando la función de asignación determina que los nuevos datos se solaparían con memoria que aún está siendo accedida por la GPU, activa una espera hasta que se complete el envío pendiente más antiguo. Además, el renderizador ahora realiza una copia más eficiente al rebasar los índices basándose en el valor más pequeño de una llamada de dibujo. En lugar de copiar un vertex buffer completo, el sistema solo transfiere el rango específico de vértices requerido para esa llamada individual."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en el rendimiento y la precisión del renderizado"
+    },
+    {
+      "type": "paragraph",
+      "text": "Estos cambios proporcionan un doble beneficio: mayor precisión de renderizado y un mejor rendimiento en plataformas con uso intensivo de copias. Al rebasar los flujos de vértices, una llamada que anteriormente requería copiar un flujo de 550 KiB —que potencialmente sumaba 25 MiB por frame— ahora solo transfiere el subconjunto de datos necesario. Para los jugadores en macOS y otros sistemas que utilizan la ruta de copia, esto elimina las explosiones de geometría impredecibles vistas en escenas 3D. Los anillos de vértices e índices también han recibido la capacidad de crecer dinámicamente hasta 256 MiB si la carga de trabajo de una sola escena excede la capacidad inicial, asegurando que incluso las secuencias complejas y pesadas en geometría puedan renderizarse sin pérdida de datos o bloqueos de sincronización forzados."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y estabilidad futura"
+    },
+    {
+      "type": "paragraph",
+      "text": "La verificación de esta corrección se realizó utilizando la secuencia de atracción de Sonic Adventure en hardware macOS. Antes de la implementación, las escenas 3D sufrían de corrupción constante, con el ring buffer reiniciándose más de 150 veces en un intervalo de diez segundos. Tras la actualización, la pantalla de título y las secuencias 3D se renderizan correctamente sin desbordamientos ni la necesidad de un crecimiento de emergencia del buffer. Aunque los anillos uniformes todavía usan un tamaño fijo y registrarán un desbordamiento si se alcanza la capacidad, las pruebas indican que los límites actuales son suficientes para las cargas de trabajo existentes. Los desarrolladores ahora pueden confiar en una primitiva de sincronización estable que evita que la GPU lea memoria obsoleta o sobrescrita durante tareas de renderizado complejas."
+    }
+  ]
+}

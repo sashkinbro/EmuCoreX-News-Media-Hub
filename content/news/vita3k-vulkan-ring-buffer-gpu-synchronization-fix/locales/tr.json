@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-vulkan-ring-buffer-gpu-synchronization-fix",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Geometri Bozulmasını Önlemek İçin Vulkan Ring Buffer'larını Senkronize Etme",
+  "summary": "Vita3K artık Vulkan ring buffer'ları için gelişmiş GPU senkronizasyonu uygulayarak verilerin kullanımdayken üzerine yazılmasını önlüyor. Bu düzeltme, macOS gibi bellek kopyalamaya dayalı platformlarda yaşanan önemli 3D işleme sorunlarını çözüyor.",
+  "heroAlt": "PlayStation Vita'nın ön yüzünün, D-pad'i ve OLED ekranını gösteren yakın çekimi.",
+  "searchKeywords": [
+    "Vita3K",
+    "Vulkan renderer",
+    "Vulkan oluşturucu",
+    "ring buffer",
+    "halka arabellek",
+    "GPU synchronization",
+    "GPU senkronizasyonu",
+    "MoltenVK",
+    "geometry corruption",
+    "geometri bozulması"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "graphics": "Grafikler"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4248",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Erken Arabellek Üzerine Yazma Sorunu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K Vulkan renderer'ında, belirli platformlar—özellikle macOS üzerinde MoltenVK kullananlar—doğrudan bellek eşleme mevcut olmadığı için vertex ve index verileri için bir kopyalama yoluna güvenirler. Daha önce emülatör, kapasitesine ulaştığında başa dönen bir ring buffer kullanıyordu. Ancak sistem, CPU yeni çizim çağrılarıyla (draw calls) üzerine yazmadan önce GPU'nun arabelleğin başındaki verileri işlemeyi bitirdiğinden emin olacak bir mekanizmadan yoksundu. Bu yarış durumu (race condition), vitaGL aracılığıyla Flycast gibi başlıklarda ciddi görsel bozulmalara yol açıyordu; temel vertex akışları sonraki çizim işlemleri tarafından kare ortasında bozulduğu için 3D geometri yanlış doku koordinatlarına sahip uzamış sivri uçlar olarak görünüyordu."
+    },
+    {
+      "type": "heading",
+      "text": "Akıllı Yığın Takibi Uygulama"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bu senkronizasyon sorunlarını çözmek için geliştiriciler, RPCS3 emülatöründe bulunan veri yığını (data heap) mimarisinden esinlenen bir takip sistemi uyguladılar. Renderer artık her gönderim sırasında her ring buffer'ın baş konumunu kaydediyor ve bunu bir Vulkan fence ile ilişkilendiriyor. Tahsis fonksiyonu, yeni verilerin GPU tarafından hala erişilmekte olan bellekle çakışacağını belirlediğinde, en eski bekleyen gönderimin tamamlanması için bir bekleme tetikliyor. Ek olarak, renderer artık bir çizim çağrısındaki en küçük değer üzerinde index'leri yeniden temel alarak (rebasing) daha verimli bir kopyalama gerçekleştiriyor. Tüm bir vertex buffer'ını kopyalamak yerine sistem, yalnızca o bireysel çizim için gereken belirli vertex aralığını aktarıyor."
+    },
+    {
+      "type": "heading",
+      "text": "Performans ve İşleme Doğruluğu Üzerindeki Etki"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bu değişiklikler, kopyalama yoğunluklu platformlarda artan işleme doğruluğu ve iyileştirilmiş performans olmak üzere ikili bir fayda sağlıyor. Vertex akışlarını yeniden temel alarak, daha önce 550 KiB'lık bir akışın kopyalanmasını gerektiren—potansiyel olarak kare başına toplam 25 MiB—bir çizim, artık yalnızca gerekli veri alt kümesini aktarıyor. macOS ve kopyalama yolunu kullanan diğer sistemlerdeki oyuncular için bu, 3D sahnelerde görülen öngörülemez geometri patlamalarını ortadan kaldırıyor. Vertex ve index ring'lerine ayrıca, tek bir sahnenin iş yükü başlangıç kapasitesini aşarsa 256 MiB'a kadar dinamik olarak büyüme yeteneği verildi; bu da karmaşık geometri ağırlıklı sekansların bile veri kaybı veya zorunlu senkronizasyon duraklamaları olmadan işlenebilmesini sağlıyor."
+    },
+    {
+      "type": "heading",
+      "text": "Doğrulama ve Gelecekteki Kararlılık"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bu düzeltmenin doğrulaması, macOS donanımı üzerinde Sonic Adventure'ın giriş sekansı kullanılarak gerçekleştirildi. Uygulamadan önce 3D sahneler sürekli bozulmalardan muzdaripti ve ring buffer on saniyelik bir pencerede 150 kereden fazla başa dönüyordu. Güncellemenin ardından, başlık ekranı ve 3D sekanslar taşmalar veya acil durum arabellek büyümesine gerek kalmadan doğru bir şekilde işleniyor. Uniform ring'ler hala sabit bir boyut kullanıyor ve kapasiteye ulaşılırsa bir taşma günlüğü tutacak olsa da, testler mevcut sınırların mevcut iş yükleri için yeterli olduğunu gösteriyor. Geliştiriciler artık karmaşık işleme görevleri sırasında GPU'nun eski veya üzerine yazılmış verileri okumasını engelleyen kararlı bir senkronizasyon ilkel yapısına güvenebilirler."
+    }
+  ]
+}

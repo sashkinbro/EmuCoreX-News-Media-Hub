@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-vulkan-ring-buffer-gpu-synchronization-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Synchronizing Vulkan Ring Buffers to Prevent Geometry Corruption",
+  "summary": "Vita3K now implements advanced GPU synchronization for its Vulkan ring buffers, preventing data from being overwritten while in use. This fix resolves significant 3D rendering issues on platforms like macOS that rely on memory copying.",
+  "heroAlt": "A close-up of the PlayStation Vita's front face, showing the D-pad and the OLED screen.",
+  "searchKeywords": [
+    "Vita3K",
+    "Vulkan renderer",
+    "ring buffer",
+    "GPU synchronization",
+    "MoltenVK",
+    "geometry corruption",
+    "PlayStation Vita emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4248",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "The Problem of Premature Buffer Overwrites"
+    },
+    {
+      "type": "paragraph",
+      "text": "In the Vita3K Vulkan renderer, certain platforms—specifically those using MoltenVK on macOS—rely on a copy path for vertex and index data because direct memory mapping is unavailable. Previously, the emulator utilized a ring buffer that would wrap back to the beginning once it reached its capacity. However, the system lacked a mechanism to ensure the GPU had finished processing the data at the start of the buffer before the CPU overwrote it with new draw calls. This race condition led to severe visual artifacts in titles like Flycast via vitaGL, where 3D geometry appeared as stretched spikes with incorrect texture coordinates because the underlying vertex streams were corrupted mid-frame by subsequent draw operations."
+    },
+    {
+      "type": "heading",
+      "text": "Implementing Intelligent Heap Tracking"
+    },
+    {
+      "type": "paragraph",
+      "text": "To resolve these synchronization issues, the developers implemented a tracking system inspired by the data heap architecture found in the RPCS3 emulator. The renderer now records the head position of every ring buffer during each submission and associates it with a Vulkan fence. When the allocation function determines that new data would overlap with memory still being accessed by the GPU, it triggers a wait for the oldest pending submission to complete. Additionally, the renderer now performs a more efficient copy by rebasing indices on the smallest value in a draw call. Instead of copying an entire vertex buffer, the system only transfers the specific range of vertices required for that individual draw."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on Performance and Rendering Accuracy"
+    },
+    {
+      "type": "paragraph",
+      "text": "These changes provide a dual benefit of increased rendering accuracy and improved performance on copy-heavy platforms. By rebasing vertex streams, a draw that previously required copying a 550 KiB stream—potentially totaling 25 MiB per frame—now only transfers the necessary subset of data. For players on macOS and other systems using the copy path, this eliminates the unpredictable geometry explosions seen in 3D scenes. The vertex and index rings have also been granted the ability to grow dynamically up to 256 MiB if a single scene's workload exceeds the initial capacity, ensuring that even complex geometry-heavy sequences can be rendered without data loss or forced synchronization stalls."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and Future Stability"
+    },
+    {
+      "type": "paragraph",
+      "text": "Verification of this fix was conducted using the attract sequence of Sonic Adventure on macOS hardware. Before the implementation, the 3D scenes suffered from constant corruption, with the ring buffer wrapping over 150 times in a ten-second window. Following the update, the title screen and 3D sequences render correctly without overflows or the need for emergency buffer growth. While the uniform rings still use a fixed size and will log an overflow if capacity is reached, testing indicates that the current limits are sufficient for existing workloads. Developers can now rely on a stable synchronization primitive that prevents the GPU from reading stale or overwritten memory during complex rendering tasks."
+    }
+  ]
+}

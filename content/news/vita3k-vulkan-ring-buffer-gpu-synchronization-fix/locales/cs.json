@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-vulkan-ring-buffer-gpu-synchronization-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Synchronizace kruhových bufferů Vulkan pro zamezení poškození geometrie",
+  "summary": "Vita3K nyní implementuje pokročilou synchronizaci GPU pro své kruhové buffery (ring buffers) ve Vulkanu, čímž zabraňuje přepisování dat během jejich používání. Tato oprava řeší závažné problémy s 3D vykreslováním na platformách, jako je macOS, které spoléhají na kopírování paměti.",
+  "heroAlt": "Detail přední strany PlayStation Vita, zobrazující D-pad a OLED obrazovku.",
+  "searchKeywords": [
+    "Vita3K",
+    "Vulkan renderer",
+    "kruhový buffer",
+    "ring buffer",
+    "synchronizace GPU",
+    "MoltenVK",
+    "poškození geometrie",
+    "geometry corruption",
+    "emulace PlayStation Vita"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4248",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Problém předčasného přepisování bufferů"
+    },
+    {
+      "type": "paragraph",
+      "text": "V rendereru Vulkan ve Vita3K spoléhají určité platformy – konkrétně ty, které používají MoltenVK na macOS – na cestu kopírování pro vertexová a indexová data, protože přímé mapování paměti není dostupné. Dříve emulátor využíval kruhový buffer, který se po dosažení své kapacity vrátil na začátek. Systému však chyběl mechanismus, který by zajistil, že GPU dokončilo zpracování dat na začátku bufferu dříve, než je CPU přepsalo novými vykreslovacími příkazy (draw calls). Tento souběh (race condition) vedl k vážným vizuálním artefaktům v titulech jako Flycast přes vitaGL, kde se 3D geometrie zobrazovala jako roztažené špičky s nesprávnými texturovacími souřadnicemi, protože podkladové vertexové proudy byly uprostřed snímku poškozeny následnými vykreslovacími operacemi."
+    },
+    {
+      "type": "heading",
+      "text": "Implementace inteligentního sledování haldy"
+    },
+    {
+      "type": "paragraph",
+      "text": "K vyřešení těchto problémů se synchronizací implementovali vývojáři systém sledování inspirovaný architekturou datové haldy (heap) nalezenou v emulátoru RPCS3. Renderer nyní zaznamenává pozici hlavy každého kruhového bufferu během každého odeslání a spojuje ji s Vulkan fence. Když alokační funkce určí, že by nová data překrývala paměť, ke které GPU stále přistupuje, spustí čekání na dokončení nejstaršího nevyřízeného odeslání. Renderer navíc nyní provádí efektivnější kopírování tím, že provádí rebase indexů na nejmenší hodnotu ve vykreslovacím příkazu. Namísto kopírování celého vertexového bufferu systém přenáší pouze specifický rozsah vrcholů potřebný pro daný individuální vykreslovací příkaz."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na výkon a přesnost vykreslování"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tyto změny přinášejí dvojí výhodu v podobě zvýšené přesnosti vykreslování a vylepšeného výkonu na platformách náročných na kopírování. Díky rebasování vertexových proudů nyní vykreslovací příkaz, který dříve vyžadoval zkopírování 550 KiB proudu – potenciálně celkem 25 MiB na snímek – přenáší pouze nezbytnou podmnožinu dat. Pro hráče na macOS a dalších systémech využívajících cestu kopírování to eliminuje nepředvídatelné exploze geometrie pozorované ve 3D scénách. Vertexové a indexové kruhové buffery také získaly schopnost dynamicky růst až na 256 MiB v případě, že pracovní zátěž jedné scény překročí počáteční kapacitu, což zajišťuje, že i komplexní sekvence náročné na geometrii lze vykreslit bez ztráty dat nebo vynucených synchronizačních prodlev."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a budoucí stabilita"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ověření této opravy bylo provedeno pomocí úvodní sekvence hry Sonic Adventure na hardwaru macOS. Před implementací trpěly 3D scény neustálým poškozováním, přičemž kruhový buffer se v desetisekundovém okně přetočil více než 150krát. Po aktualizaci se titulní obrazovka a 3D sekvence vykreslují správně bez přetečení nebo potřeby nouzového zvětšování bufferu. I když uniformní kruhové buffery stále používají pevnou velikost a v případě dosažení kapacity zaznamenají přetečení, testování naznačuje, že současné limity jsou pro stávající pracovní zátěže dostatečné. Vývojáři se nyní mohou spolehnout na stabilní synchronizační primitivum, které zabraňuje GPU číst zastaralou nebo přepsanou paměť během komplexních vykreslovacích úloh."
+    }
+  ]
+}

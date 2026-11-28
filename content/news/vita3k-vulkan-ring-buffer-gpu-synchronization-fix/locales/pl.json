@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-vulkan-ring-buffer-gpu-synchronization-fix",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Synchronizacja buforów pierścieniowych Vulkan w celu zapobiegania uszkodzeniom geometrii",
+  "summary": "Vita3K wdraża teraz zaawansowaną synchronizację GPU dla swoich buforów pierścieniowych Vulkan, zapobiegając nadpisywaniu danych podczas ich użycia. Ta poprawka rozwiązuje istotne problemy z renderowaniem 3D na platformach takich jak macOS, które polegają na kopiowaniu pamięci.",
+  "heroAlt": "Zbliżenie na przedni panel PlayStation Vita, pokazujące D-pad i ekran OLED.",
+  "searchKeywords": [
+    "Vita3K",
+    "Vulkan renderer",
+    "renderer Vulkan",
+    "ring buffer",
+    "bufor pierścieniowy",
+    "GPU synchronization",
+    "synchronizacja GPU",
+    "MoltenVK",
+    "geometry corruption",
+    "uszkodzenia geometrii"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4248",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Problem przedwczesnego nadpisywania buforów"
+    },
+    {
+      "type": "paragraph",
+      "text": "W rendererze Vulkan emulatora Vita3K niektóre platformy — w szczególności te korzystające z MoltenVK na macOS — polegają na ścieżce kopiowania danych wierzchołków i indeksów, ponieważ bezpośrednie mapowanie pamięci jest niedostępne. Wcześniej emulator wykorzystywał bufor pierścieniowy, który po osiągnięciu swojej pojemności zawijał się z powrotem do początku. Systemowi brakowało jednak mechanizmu zapewniającego, że GPU zakończyło przetwarzanie danych na początku bufora, zanim CPU nadpisało je nowymi wywołaniami rysowania (draw calls). Ten wyścig (race condition) prowadził do poważnych artefaktów wizualnych w tytułach takich jak Flycast przez vitaGL, gdzie geometria 3D pojawiała się jako rozciągnięte kolce z nieprawidłowymi współrzędnymi tekstur, ponieważ bazowe strumienie wierzchołków były uszkadzane w trakcie klatki przez kolejne operacje rysowania."
+    },
+    {
+      "type": "heading",
+      "text": "Wdrożenie inteligentnego śledzenia sterty"
+    },
+    {
+      "type": "paragraph",
+      "text": "Aby rozwiązać te problemy z synchronizacją, programiści wdrożyli system śledzenia zainspirowany architekturą sterty danych znajdującą się w emulatorze RPCS3. Renderer rejestruje teraz pozycję początku każdego bufora pierścieniowego podczas każdego przesłania i przypisuje ją do ogrodzenia (fence) Vulkan. Gdy funkcja alokacji stwierdzi, że nowe dane pokrywałyby się z pamięcią, do której nadal uzyskuje dostęp GPU, wyzwalane jest oczekiwanie na zakończenie najstarszego oczekującego przesłania. Dodatkowo, renderer wykonuje teraz bardziej wydajne kopiowanie poprzez przeliczanie bazowe (rebasing) indeksów względem najmniejszej wartości w wywołaniu rysowania. Zamiast kopiować cały bufor wierzchołków, system przesyła tylko określony zakres wierzchołków wymagany dla tego konkretnego wywołania."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na wydajność i dokładność renderowania"
+    },
+    {
+      "type": "paragraph",
+      "text": "Zmiany te zapewniają podwójną korzyść w postaci zwiększonej dokładności renderowania i poprawy wydajności na platformach intensywnie korzystających z kopiowania. Dzięki przeliczaniu bazowemu strumieni wierzchołków, wywołanie, które wcześniej wymagało skopiowania strumienia o wielkości 550 KiB — potencjalnie sumującego się do 25 MiB na klatkę — przesyła teraz tylko niezbędny podzbiór danych. Dla graczy na macOS i innych systemach korzystających ze ścieżki kopiowania eliminuje to nieprzewidywalne „eksplozje” geometrii widoczne w scenach 3D. Pierścienie wierzchołków i indeksów otrzymały również możliwość dynamicznego wzrostu do 256 MiB, jeśli obciążenie pojedynczej sceny przekroczy początkową pojemność, co zapewnia, że nawet złożone sekwencje o dużej ilości geometrii mogą być renderowane bez utraty danych lub wymuszonych przestojów synchronizacji."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i przyszła stabilność"
+    },
+    {
+      "type": "paragraph",
+      "text": "Weryfikacja tej poprawki została przeprowadzona przy użyciu sekwencji wprowadzającej (attract sequence) gry Sonic Adventure na sprzęcie z systemem macOS. Przed wdrożeniem sceny 3D cierpiały na ciągłe uszkodzenia, a bufor pierścieniowy zawijał się ponad 150 razy w ciągu dziesięciu sekund. Po aktualizacji ekran tytułowy i sekwencje 3D renderują się poprawnie, bez przepełnień i potrzeby awaryjnego zwiększania bufora. Chociaż pierścienie uniformów nadal używają stałego rozmiaru i rejestrują przepełnienie w przypadku osiągnięcia pojemności, testy wskazują, że obecne limity są wystarczające dla istniejących obciążeń. Programiści mogą teraz polegać na stabilnym prymitywie synchronizacji, który zapobiega odczytywaniu przez GPU nieaktualnej lub nadpisanej pamięci podczas złożonych zadań renderowania."
+    }
+  ]
+}

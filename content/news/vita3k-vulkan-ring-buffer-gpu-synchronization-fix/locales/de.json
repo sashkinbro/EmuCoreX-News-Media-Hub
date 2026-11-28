@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-vulkan-ring-buffer-gpu-synchronization-fix",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Synchronisierung von Vulkan Ring Buffers zur Vermeidung von Geometriefehlern",
+  "summary": "Vita3K implementiert nun eine fortschrittliche GPU-Synchronisierung für seine Vulkan Ring Buffers, um zu verhindern, dass Daten während der Verwendung überschrieben werden. Dieser Fix behebt erhebliche 3D-Rendering-Probleme auf Plattformen wie macOS, die auf Speicherkopien angewiesen sind.",
+  "heroAlt": "Eine Nahaufnahme der Vorderseite der PlayStation Vita, die das D-Pad und den OLED-Bildschirm zeigt.",
+  "searchKeywords": [
+    "Vita3K",
+    "Vulkan renderer",
+    "ring buffer",
+    "Ringpuffer",
+    "GPU synchronization",
+    "GPU-Synchronisierung",
+    "MoltenVK",
+    "geometry corruption",
+    "Geometriefehler",
+    "PlayStation Vita emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4248",
+    "implementation": "Patch und Überprüfung"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Das Problem vorzeitiger Buffer-Überschreibungen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Im Vulkan-Renderer von Vita3K sind bestimmte Plattformen – insbesondere solche, die MoltenVK unter macOS verwenden – auf einen Kopierpfad für Vertex- und Indexdaten angewiesen, da kein direktes Memory Mapping verfügbar ist. Zuvor nutzte der Emulator einen Ring Buffer, der bei Erreichen seiner Kapazität wieder an den Anfang zurücksprang. Dem System fehlte jedoch ein Mechanismus, um sicherzustellen, dass die GPU die Daten am Anfang des Buffers vollständig verarbeitet hatte, bevor die CPU sie mit neuen Draw Calls überschrieb. Diese Race Condition führte zu schwerwiegenden visuellen Artefakten in Titeln wie Flycast via vitaGL, bei denen 3D-Geometrie als verzerrte Spitzen mit falschen Texturkoordinaten erschien, da die zugrunde liegenden Vertex-Streams mitten im Frame durch nachfolgende Zeichenoperationen beschädigt wurden."
+    },
+    {
+      "type": "heading",
+      "text": "Implementierung von intelligentem Heap-Tracking"
+    },
+    {
+      "type": "paragraph",
+      "text": "Um diese Synchronisierungsprobleme zu lösen, implementierten die Entwickler ein Tracking-System, das von der Data-Heap-Architektur des RPCS3-Emulators inspiriert ist. Der Renderer zeichnet nun bei jeder Übermittlung die Kopfposition jedes Ring Buffers auf und verknüpft sie mit einem Vulkan-Fence. Wenn die Allokationsfunktion feststellt, dass neue Daten den Speicher überschreiben würden, auf den die GPU noch zugreift, löst sie ein Warten auf den Abschluss der ältesten ausstehenden Übermittlung aus. Zusätzlich führt der Renderer nun eine effizientere Kopie durch, indem er Indizes auf den kleinsten Wert in einem Draw Call umbasiert. Anstatt einen gesamten Vertex Buffer zu kopieren, überträgt das System nur den spezifischen Bereich der Vertices, der für den jeweiligen Zeichenvorgang erforderlich ist."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Leistung und Rendering-Genauigkeit"
+    },
+    {
+      "type": "paragraph",
+      "text": "Diese Änderungen bieten einen doppelten Vorteil: erhöhte Rendering-Genauigkeit und verbesserte Leistung auf Plattformen mit hohem Kopieraufwand. Durch das Umbasieren von Vertex-Streams wird bei einem Zeichenvorgang, der zuvor das Kopieren eines 550 KiB-Streams erforderte – was potenziell 25 MiB pro Frame entsprach –, nun nur noch die notwendige Teilmenge der Daten übertragen. Für Spieler auf macOS und anderen Systemen, die den Kopierpfad verwenden, eliminiert dies die unvorhersehbaren Geometrie-Explosionen in 3D-Szenen. Die Vertex- und Index-Ringe haben zudem die Fähigkeit erhalten, dynamisch auf bis zu 256 MiB anzuwachsen, falls die Arbeitslast einer einzelnen Szene die ursprüngliche Kapazität übersteigt. Dies stellt sicher, dass selbst komplexe, geometrielastige Sequenzen ohne Datenverlust oder erzwungene Synchronisationspausen gerendert werden können."
+    },
+    {
+      "type": "heading",
+      "text": "Verifizierung und zukünftige Stabilität"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Verifizierung dieses Fixes wurde anhand der Attract-Sequenz von Sonic Adventure auf macOS-Hardware durchgeführt. Vor der Implementierung litten die 3D-Szenen unter ständiger Beschädigung, wobei der Ring Buffer in einem Zehn-Sekunden-Fenster über 150 Mal überschrieben wurde. Nach dem Update werden der Titelbildschirm und die 3D-Sequenzen korrekt ohne Überläufe oder die Notwendigkeit für ein Notfall-Buffer-Wachstum gerendert. Während die Uniform-Ringe weiterhin eine feste Größe verwenden und einen Überlauf protokollieren, falls die Kapazität erreicht wird, zeigen Tests, dass die aktuellen Grenzwerte für bestehende Arbeitslasten ausreichen. Entwickler können sich nun auf ein stabiles Synchronisations-Primitiv verlassen, das verhindert, dass die GPU während komplexer Rendering-Aufgaben veraltete oder überschriebene Speicherbereiche liest."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-vulkan-ring-buffer-gpu-synchronization-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "同步 Vulkan Ring Buffers 以防止几何图形损坏",
+  "summary": "Vita3K 现已为其 Vulkan ring buffers 实现了高级 GPU 同步功能，防止数据在使用过程中被覆盖。此修复解决了 macOS 等依赖内存拷贝的平台上严重的 3D 渲染问题。",
+  "heroAlt": "PlayStation Vita 正面的特写，展示了方向键和 OLED 屏幕。",
+  "searchKeywords": [
+    "Vita3K",
+    "Vulkan renderer",
+    "Vulkan 渲染器",
+    "ring buffer",
+    "环形缓冲区",
+    "GPU synchronization",
+    "GPU 同步",
+    "MoltenVK",
+    "geometry corruption",
+    "几何图形损坏"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4248",
+    "implementation": "补丁与审核"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "缓冲区过早覆盖的问题"
+    },
+    {
+      "type": "paragraph",
+      "text": "在 Vita3K 的 Vulkan 渲染器中，某些平台（特别是 macOS 上使用 MoltenVK 的平台）由于无法直接进行内存映射，因此依赖于顶点和索引数据的拷贝路径。此前，模拟器使用了一个在达到容量后会回绕到开头的 ring buffer。然而，该系统缺乏一种机制来确保在 CPU 用新的绘制调用覆盖数据之前，GPU 已经完成了对缓冲区开头数据的处理。这种竞态条件导致了诸如通过 vitaGL 运行的 Flycast 等游戏出现严重的视觉伪影，3D 几何图形表现为拉伸的尖刺，且纹理坐标错误，这是因为底层的顶点流在帧中途被后续的绘制操作损坏了。"
+    },
+    {
+      "type": "heading",
+      "text": "实现智能堆跟踪"
+    },
+    {
+      "type": "paragraph",
+      "text": "为了解决这些同步问题，开发人员实现了一种受 RPCS3 模拟器中数据堆架构启发的跟踪系统。渲染器现在会在每次提交时记录每个 ring buffer 的头部位置，并将其与一个 Vulkan fence 相关联。当分配函数确定新数据会与 GPU 仍在访问的内存重叠时，它会触发等待，直到最旧的挂起提交完成。此外，渲染器现在通过基于绘制调用中的最小值重新设置索引基准，执行更高效的拷贝。系统不再拷贝整个顶点缓冲区，而是仅传输该单个绘制所需的特定顶点范围。"
+    },
+    {
+      "type": "heading",
+      "text": "对性能和渲染精度的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "这些更改在提高渲染精度和改善拷贝密集型平台的性能方面带来了双重好处。通过对顶点流进行重基准化，一个以前需要拷贝 550 KiB 数据流（每帧总计可能达到 25 MiB）的绘制操作，现在仅传输必要的数据子集。对于 macOS 和其他使用拷贝路径的系统的玩家来说，这消除了在 3D 场景中看到的不可预测的几何图形爆炸现象。顶点和索引环现在还具备了动态增长至 256 MiB 的能力，以防单个场景的工作负载超过初始容量，从而确保即使是复杂的几何密集型序列也能在没有数据丢失或强制同步停顿的情况下进行渲染。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与未来稳定性"
+    },
+    {
+      "type": "paragraph",
+      "text": "此修复的验证是在 macOS 硬件上使用 Sonic Adventure 的吸引序列进行的。在实现之前，3D 场景遭受了持续的损坏，ring buffer 在十秒钟内循环覆盖了 150 多次。更新后，标题画面和 3D 序列渲染正确，没有出现溢出或需要紧急缓冲区增长的情况。虽然统一环仍使用固定大小，如果达到容量将记录溢出，但测试表明当前的限制足以满足现有的工作负载。开发人员现在可以依赖一种稳定的同步原语，防止 GPU 在复杂的渲染任务中读取过时或被覆盖的内存。"
+    }
+  ]
+}
