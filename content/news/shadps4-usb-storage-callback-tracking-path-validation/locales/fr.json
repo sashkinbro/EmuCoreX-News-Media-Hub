@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-usb-storage-callback-tracking-path-validation",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Affiner l'émulation du stockage USB et la validation des chemins",
+  "summary": "Les améliorations apportées au sous-système de stockage USB de shadPS4 introduisent une validation de chemin plus stricte, un suivi précis des rappels (callbacks) et des vérifications d'existence de périphérique appropriées pour une meilleure compatibilité avec les bibliothèques système.",
+  "heroAlt": "Une vue rapprochée des ports USB avant sur une console PlayStation 4.",
+  "searchKeywords": [
+    "shadPS4",
+    "stockage USB",
+    "sceUsbStorage",
+    "précision de l'émulation",
+    "validation de chemin",
+    "suivi des rappels"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "storage": "Stockage"
+  },
+  "sourceLabels": {
+    "change": "demande de tirage (pull request) shadPS4 #5791",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identification des incohérences du sous-système USB"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'implémentation du stockage USB dans shadPS4 manquait auparavant d'une gestion d'état rigoureuse pour les rappels de périphérique et le mappage des répertoires. Dans l'environnement matériel d'origine, le logiciel système maintient une liste stricte des événements enregistrés et des points de montage actifs pour gérer les médias externes. Sans ce suivi, l'émulateur ne pouvait pas simuler avec précision la manière dont la console gère plusieurs périphériques USB ni la façon dont elle réagit lorsque des applications tentent d'enregistrer des rappels en double. De plus, l'absence de validation stricte des chemins signifiait que les chaînes de répertoire mal formées — par exemple celles contenant des références au répertoire parent ou des doubles barres obliques — n'étaient pas rejetées avec les codes d'erreur appropriés, ce qui pouvait entraîner un comportement indéfini dans les applications invitées qui attendent des réponses précises du système de fichiers."
+    },
+    {
+      "type": "heading",
+      "text": "Mise en œuvre d'un suivi d'état strict et d'une validation"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les récents changements introduisent un suivi complet des rappels de périphérique et de mappage au sein de la bibliothèque usbstorage.cpp. L'émulateur conserve désormais des listes internes pour les événements de périphérique enregistrés, les rappels map-available/unavailable et les mappages actifs, avec une limite stricte de quatre mappages USB simultanés. Une nouvelle logique de validation garantit que l'émulateur vérifie l'existence du périphérique avant toute opération sur les chemins. De plus, les fonctions RequestMap appliquent désormais des règles strictes contre les pointeurs nuls, les chemins non ancrés et les caractères invalides tels que les doubles points ou les doubles barres obliques. Ces vérifications renvoient des codes d'erreur Orbis spécifiques, tels que ORBIS_AUTO_MOUNTER_ERROR_INVAL ou ORBIS_AUTO_MOUNTER_ERROR_LIMIT_EXCEEDED, reflétant le comportement du logiciel système natif de manière plus fidèle que les itérations précédentes."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur la compatibilité et la stabilité des applications"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour les joueurs, ces améliorations se traduisent par une stabilité et une compatibilité accrues pour les jeux ou les applications homebrew qui exploitent les fonctionnalités de stockage USB. De nombreux titres s'appuient sur l'auto-monteur du système pour détecter les disques externes afin d'importer des données, de sauvegarder des parties ou de lire des médias. En implémentant correctement la signature sceUsbStorageIsExist et en s'assurant que les indicateurs de fonctionnalités supplémentaires sont correctement effacés, l'émulateur évite les plantages ou les erreurs logiques qui surviennent lorsqu'un jeu attend une réponse spécifique du sous-système USB. Le suivi précis des rappels garantit également que les jeux reçoivent les notifications appropriées lorsqu'un périphérique USB virtuel est inséré ou retiré dans l'environnement émulé, permettant au logiciel invité de réagir correctement aux changements matériels."
+    },
+    {
+      "type": "heading",
+      "text": "Limites matérielles et procédures de vérification"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bien que ces mises à jour améliorent considérablement le sous-système USB, certaines contraintes demeurent pour correspondre aux limitations du matériel d'origine. La plus notable est la restriction à quatre mappages USB simultanés ; tenter de dépasser cette limite déclenchera désormais correctement une erreur de limite dépassée au lieu d'échouer silencieusement ou de provoquer une fuite de mémoire. Les développeurs et les testeurs peuvent vérifier ces changements en surveillant les valeurs de retour des appels système liés à l'USB dans les journaux de l'émulateur, en recherchant spécifiquement les nouveaux codes d'erreur tels que 0x80f40007 pour les périphériques manquants. La gestion correcte de la fonction de terminaison garantit également que tout l'état est nettoyé lorsque le service USB est arrêté, empêchant les données obsolètes d'affecter les sessions ultérieures ou les redémarrages d'applications."
+    }
+  ]
+}

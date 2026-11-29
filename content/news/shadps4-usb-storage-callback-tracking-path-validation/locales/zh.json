@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-usb-storage-callback-tracking-path-validation",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "优化 USB 存储模拟与路径验证",
+  "summary": "shadPS4 USB 存储子系统的改进引入了更严格的路径验证、准确的回调跟踪和适当的设备存在性检查，以提高系统库兼容性。",
+  "heroAlt": "PlayStation 4 主机前置 USB 接口的特写视图。",
+  "searchKeywords": [
+    "shadPS4",
+    "USB storage",
+    "USB 存储",
+    "sceUsbStorage",
+    "emulation accuracy",
+    "模拟精度",
+    "path validation",
+    "路径验证",
+    "callback tracking",
+    "回调跟踪"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "storage": "存储"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 拉取请求 #5791",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "识别 USB 子系统不一致性"
+    },
+    {
+      "type": "paragraph",
+      "text": "shadPS4 中的 USB 存储实现此前缺乏对设备回调和目录映射的严格状态管理。在原始硬件环境中，系统软件维护一份严格的已注册事件列表和活动挂载点列表来管理外部媒体。如果没有这种跟踪，模拟器就无法准确模拟主机如何处理多个 USB 设备，也无法模拟当应用程序尝试注册重复回调时主机如何响应。此外，由于缺少严格的路径验证，格式错误的目录字符串（例如包含父目录引用或双斜杠的字符串）不会被拒绝并返回适当的错误代码，这可能导致期望精确文件系统响应的客体应用程序出现未定义行为。"
+    },
+    {
+      "type": "heading",
+      "text": "实施严格的状态跟踪与验证"
+    },
+    {
+      "type": "paragraph",
+      "text": "最近的更改在 usbstorage.cpp 库中引入了对设备回调和映射回调的全面跟踪。模拟器现在维护已注册设备事件、映射可用/不可用回调以及活动映射的内部列表，并设有四个并发 USB 映射的硬性限制。新的验证逻辑确保模拟器在执行任何路径操作之前验证设备是否存在。此外，RequestMap 函数现在强制执行针对空指针、非根路径以及双点或双斜杠等无效字符的严格规则。这些检查返回特定的 Orbis 错误代码，例如 ORBIS_AUTO_MOUNTER_ERROR_INVAL 或 ORBIS_AUTO_MOUNTER_ERROR_LIMIT_EXCEEDED，比以往的实现更接近原生系统软件的行为。"
+    },
+    {
+      "type": "heading",
+      "text": "对应用兼容性与稳定性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "对玩家而言，这些改进转化为利用 USB 存储功能的游戏或自制应用程序的稳定性和兼容性提升。许多标题依赖系统的自动挂载器来检测外部驱动器以进行数据导入、存档备份或媒体播放。通过正确实现 sceUsbStorageIsExist 签名并确保正确清除额外功能标志，模拟器避免了当游戏期望从 USB 子系统获得特定响应时发生的崩溃或逻辑错误。准确的回调跟踪还确保游戏在模拟环境中虚拟 USB 设备插入或移除时收到正确的通知，使客体软件能对硬件变化做出适当反应。"
+    },
+    {
+      "type": "heading",
+      "text": "硬件限制与验证程序"
+    },
+    {
+      "type": "paragraph",
+      "text": "虽然这些更新显著增强了 USB 子系统，但为匹配原始硬件的限制，某些约束仍然存在。最显著的是限制为四个并发 USB 映射；尝试超过此限制现在将正确触发限制超出错误，而不是静默失败或导致内存泄漏。开发者和测试者可以通过监控模拟器日志中 USB 相关系统调用的返回值来验证这些更改，特别关注新的错误代码，如针对缺失设备的 0x80f40007。对终止函数的正确处理还确保在 USB 服务停止时清理所有状态，防止过时数据影响后续会话或应用程序重启。"
+    }
+  ]
+}

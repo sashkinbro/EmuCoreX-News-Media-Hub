@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-usb-storage-callback-tracking-path-validation",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Raffinamento dell'emulazione dello storage USB e validazione dei percorsi",
+  "summary": "I miglioramenti al sottosistema di storage USB di shadPS4 introducono una validazione dei percorsi più rigorosa, un tracciamento accurato dei callback e controlli appropriati sull'esistenza dei dispositivi per una migliore compatibilità con le librerie di sistema.",
+  "heroAlt": "Una vista ravvicinata delle porte USB frontali su una console PlayStation 4.",
+  "searchKeywords": [
+    "shadPS4",
+    "USB storage",
+    "storage USB",
+    "sceUsbStorage",
+    "emulation accuracy",
+    "accuratezza emulazione",
+    "path validation",
+    "validazione percorsi",
+    "callback tracking",
+    "tracciamento callback"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "storage": "Archiviazione"
+  },
+  "sourceLabels": {
+    "change": "pull request #5791 di shadPS4",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identificazione delle incongruenze del sottosistema USB"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'implementazione dello storage USB in shadPS4 in precedenza mancava di una gestione rigorosa dello stato per i callback dei dispositivi e il mapping delle directory. Nell'ambiente hardware originale, il software di sistema mantiene un elenco rigoroso di eventi registrati e punti di mount attivi per gestire i supporti esterni. Senza questo tracciamento, l'emulatore non poteva simulare accuratamente il modo in cui la console gestisce più dispositivi USB o come risponde quando le applicazioni tentano di registrare callback duplicati. Inoltre, l'assenza di una validazione rigorosa dei percorsi significava che stringhe di directory malformate — come quelle contenenti riferimenti a directory genitore o doppi slash — non venivano rifiutate con i codici di errore appropriati, portando potenzialmente a comportamenti indefiniti nelle applicazioni guest che si aspettano risposte precise dal filesystem."
+    },
+    {
+      "type": "heading",
+      "text": "Implementazione di tracciamento e validazione rigorosi dello stato"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le recenti modifiche introducono un tracciamento completo per i callback di dispositivo e map all'interno della libreria usbstorage.cpp. L'emulatore ora mantiene elenchi interni per gli eventi di dispositivo registrati, i callback map-available/unavailable e le map attive, con un limite rigido di quattro map USB concorrenti. Una nuova logica di validazione assicura che l'emulatore verifichi l'esistenza del dispositivo prima che avvenga qualsiasi operazione sui percorsi. Inoltre, le funzioni RequestMap ora applicano regole rigorose contro puntatori nulli, percorsi non radicati e caratteri non validi come doppi punti o doppi slash. Questi controlli restituiscono codici di errore Orbis specifici, come ORBIS_AUTO_MOUNTER_ERROR_INVAL o ORBIS_AUTO_MOUNTER_ERROR_LIMIT_EXCEEDED, rispecchiando il comportamento del software di sistema nativo più fedelmente rispetto alle iterazioni precedenti."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto sulla compatibilità e stabilità delle applicazioni"
+    },
+    {
+      "type": "paragraph",
+      "text": "Per i giocatori, questi raffinamenti si traducono in una stabilità e compatibilità migliorate per giochi o applicazioni homebrew che utilizzano le funzionalità di storage USB. Molti titoli si affidano all'auto-mounter di sistema per rilevare unità esterne per importazioni di dati, backup dei salvataggi o riproduzione multimediale. Implementando correttamente la firma sceUsbStorageIsExist e assicurando che i flag di funzionalità aggiuntivi vengano azzerati correttamente, l'emulatore evita crash o errori logici che si verificano quando un gioco si aspetta una risposta specifica dal sottosistema USB. Il tracciamento accurato dei callback assicura inoltre che i giochi ricevano le notifiche corrette quando un dispositivo USB virtuale viene inserito o rimosso all'interno dell'ambiente emulato, permettendo al software guest di reagire appropriatamente ai cambiamenti hardware."
+    },
+    {
+      "type": "heading",
+      "text": "Limiti hardware e procedure di verifica"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sebbene questi aggiornamenti migliorino significativamente il sottosistema USB, rimangono in vigore certi vincoli per corrispondere alle limitazioni dell'hardware originale. Il più notevole è la restrizione a quattro map USB concorrenti; tentare di superare questo limite ora attiverà correttamente un errore di limite superato invece di fallire silenziosamente o causare una perdita di memoria. Sviluppatori e tester possono verificare queste modifiche monitorando i valori di ritorno delle chiamate di sistema correlate a USB nei log dell'emulatore, cercando specificamente i nuovi codici di errore come 0x80f40007 per dispositivi mancanti. La corretta gestione della funzione di terminazione assicura inoltre che tutto lo stato venga ripulito quando il servizio USB viene arrestato, prevenendo dati obsoleti dall'affettare sessioni successive o riavvii delle applicazioni."
+    }
+  ]
+}

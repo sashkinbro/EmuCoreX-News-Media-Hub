@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-usb-storage-callback-tracking-path-validation",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Refining USB Storage Emulation and Path Validation",
+  "summary": "Improvements to the shadPS4 USB storage subsystem introduce stricter path validation, accurate callback tracking, and proper device existence checks for better system library compatibility.",
+  "heroAlt": "A close-up view of the front USB ports on a PlayStation 4 console.",
+  "searchKeywords": [
+    "shadPS4",
+    "USB storage",
+    "sceUsbStorage",
+    "emulation accuracy",
+    "path validation",
+    "callback tracking"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "storage": "Storage"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5791",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identifying USB Subsystem Inconsistencies"
+    },
+    {
+      "type": "paragraph",
+      "text": "The USB storage implementation in shadPS4 previously lacked rigorous state management for device callbacks and directory mapping. In the original hardware environment, the system software maintains a strict list of registered events and active mount points to manage external media. Without this tracking, the emulator could not accurately simulate how the console handles multiple USB devices or how it responds when applications attempt to register duplicate callbacks. Furthermore, the absence of strict path validation meant that malformed directory strings—such as those containing parent directory references or double slashes—were not being rejected with the appropriate error codes, potentially leading to undefined behavior in guest applications that expect precise filesystem responses."
+    },
+    {
+      "type": "heading",
+      "text": "Implementing Strict State Tracking and Validation"
+    },
+    {
+      "type": "paragraph",
+      "text": "The recent changes introduce comprehensive tracking for device and map callbacks within the usbstorage.cpp library. The emulator now maintains internal lists for registered device events, map-available/unavailable callbacks, and active maps, with a hard limit of four concurrent USB maps. New validation logic ensures that the emulator verifies device existence before any path operations occur. Additionally, the RequestMap functions now enforce strict rules against null pointers, non-rooted paths, and invalid characters like double dots or double slashes. These checks return specific Orbis error codes, such as ORBIS_AUTO_MOUNTER_ERROR_INVAL or ORBIS_AUTO_MOUNTER_ERROR_LIMIT_EXCEEDED, mirroring the behavior of the native system software more closely than previous iterations."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on Application Compatibility and Stability"
+    },
+    {
+      "type": "paragraph",
+      "text": "For players, these refinements translate to improved stability and compatibility for games or homebrew applications that utilize USB storage features. Many titles rely on the system's auto-mounter to detect external drives for data imports, save backups, or media playback. By correctly implementing the sceUsbStorageIsExist signature and ensuring that additional feature flags are properly cleared, the emulator avoids crashes or logic errors that occur when a game expects a specific response from the USB subsystem. The accurate tracking of callbacks also ensures that games receive the correct notifications when a virtual USB device is inserted or removed within the emulated environment, allowing the guest software to react appropriately to hardware changes."
+    },
+    {
+      "type": "heading",
+      "text": "Hardware Limits and Verification Procedures"
+    },
+    {
+      "type": "paragraph",
+      "text": "While these updates significantly enhance the USB subsystem, certain constraints remain in place to match the original hardware's limitations. The most notable is the restriction to four concurrent USB maps; attempting to exceed this limit will now correctly trigger a limit-exceeded error rather than failing silently or causing a memory leak. Developers and testers can verify these changes by monitoring the return values of USB-related system calls in the emulator's logs, specifically looking for the new error codes like 0x80f40007 for missing devices. The proper handling of the termination function also ensures that all state is cleaned up when the USB service is stopped, preventing stale data from affecting subsequent sessions or application restarts."
+    }
+  ]
+}

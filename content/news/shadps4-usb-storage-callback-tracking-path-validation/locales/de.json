@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-usb-storage-callback-tracking-path-validation",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Verfeinerung der USB-Speicheremulation und Pfadvalidierung",
+  "summary": "Verbesserungen am USB-Speicher-Subsystem von shadPS4 führen eine strengere Pfadvalidierung, eine präzise Callback-Verfolgung und ordnungsgemäße Prüfungen auf Geräteexistenz ein, um eine bessere Kompatibilität mit Systembibliotheken zu gewährleisten.",
+  "heroAlt": "Eine Nahaufnahme der vorderen USB-Anschlüsse einer PlayStation 4-Konsole.",
+  "searchKeywords": [
+    "shadPS4",
+    "USB-Speicher",
+    "sceUsbStorage",
+    "Emulationsgenauigkeit",
+    "Pfadvalidierung",
+    "Callback-Verfolgung"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "storage": "Speicher"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5791",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identifizierung von Inkonsistenzen im USB-Subsystem"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die USB-Speicherimplementierung in shadPS4 verfügte zuvor über kein strenges Zustandsmanagement für Geräte-Callbacks und Verzeichnis-Mapping. In der ursprünglichen Hardware-Umgebung führt die Systemsoftware eine strikte Liste registrierter Ereignisse und aktiver Mount-Points, um externe Medien zu verwalten. Ohne diese Verfolgung konnte der Emulator nicht genau simulieren, wie die Konsole mit mehreren USB-Geräten umgeht oder wie sie reagiert, wenn Anwendungen versuchen, doppelte Callbacks zu registrieren. Darüber hinaus bedeutete das Fehlen einer strengen Pfadvalidierung, dass fehlerhafte Verzeichnis-Strings – wie solche, die Verweise auf übergeordnete Verzeichnisse oder doppelte Schrägstriche enthalten – nicht mit den entsprechenden Fehlercodes abgelehnt wurden, was potenziell zu undefiniertem Verhalten in Gastanwendungen führen konnte, die präzise Dateisystem-Antworten erwarten."
+    },
+    {
+      "type": "heading",
+      "text": "Implementierung von strikter Zustandsverfolgung und Validierung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die jüngsten Änderungen führen eine umfassende Verfolgung für Geräte- und Map-Callbacks innerhalb der usbstorage.cpp-Bibliothek ein. Der Emulator führt nun interne Listen für registrierte Geräteereignisse, Map-Available/Unavailable-Callbacks und aktive Maps, mit einem harten Limit von vier gleichzeitigen USB-Maps. Eine neue Validierungslogik stellt sicher, dass der Emulator die Existenz des Geräts überprüft, bevor Pfadoperationen stattfinden. Zusätzlich erzwingen die RequestMap-Funktionen nun strenge Regeln gegen Null-Pointer, nicht-verwurzelte Pfade und ungültige Zeichen wie doppelte Punkte oder doppelte Schrägstriche. Diese Prüfungen geben spezifische Orbis-Fehlercodes zurück, wie ORBIS_AUTO_MOUNTER_ERROR_INVAL oder ORBIS_AUTO_MOUNTER_ERROR_LIMIT_EXCEEDED, wodurch das Verhalten der nativen Systemsoftware enger als in früheren Iterationen widergespiegelt wird."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Anwendungskompatibilität und Stabilität"
+    },
+    {
+      "type": "paragraph",
+      "text": "Für Spieler bedeuten diese Verfeinerungen eine verbesserte Stabilität und Kompatibilität für Spiele oder Homebrew-Anwendungen, die USB-Speicherfunktionen nutzen. Viele Titel verlassen sich auf den Auto-Mounter des Systems, um externe Laufwerke für Datenimporte, Speicher-Backups oder Medienwiedergabe zu erkennen. Durch die korrekte Implementierung der sceUsbStorageIsExist-Signatur und die Sicherstellung, dass zusätzliche Feature-Flags ordnungsgemäß gelöscht werden, vermeidet der Emulator Abstürze oder Logikfehler, die auftreten, wenn ein Spiel eine spezifische Antwort vom USB-Subsystem erwartet. Die präzise Verfolgung von Callbacks stellt zudem sicher, dass Spiele die korrekten Benachrichtigungen erhalten, wenn ein virtuelles USB-Gerät innerhalb der emulierten Umgebung angeschlossen oder entfernt wird, was es der Gastsoftware ermöglicht, angemessen auf Hardwareänderungen zu reagieren."
+    },
+    {
+      "type": "heading",
+      "text": "Hardware-Limits und Verifizierungsverfahren"
+    },
+    {
+      "type": "paragraph",
+      "text": "Während diese Updates das USB-Subsystem erheblich verbessern, bleiben bestimmte Einschränkungen bestehen, um den Limitierungen der Original-Hardware zu entsprechen. Die bemerkenswerteste ist die Beschränkung auf vier gleichzeitige USB-Maps; der Versuch, dieses Limit zu überschreiten, löst nun korrekt einen Fehler wegen Limitüberschreitung aus, anstatt lautlos fehlzuschlagen oder ein Speicherleck zu verursachen. Entwickler und Tester können diese Änderungen verifizieren, indem sie die Rückgabewerte von USB-bezogenen Systemaufrufen in den Logs des Emulators überwachen, insbesondere im Hinblick auf die neuen Fehlercodes wie 0x80f40007 für fehlende Geräte. Die ordnungsgemäße Handhabung der Beendigungsfunktion stellt zudem sicher, dass der gesamte Zustand bereinigt wird, wenn der USB-Dienst gestoppt wird, wodurch verhindert wird, dass veraltete Daten nachfolgende Sitzungen oder Anwendungsneustarts beeinträchtigen."
+    }
+  ]
+}
