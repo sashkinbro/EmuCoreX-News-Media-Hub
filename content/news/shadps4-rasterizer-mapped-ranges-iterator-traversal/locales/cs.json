@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-rasterizer-mapped-ranges-iterator-traversal",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Eliminace kopírování intervalových sad ve Vulkan rasterizéru shadPS4",
+  "summary": "Refaktorizace v shadPS4 nahrazuje průniky intervalů založené na kopírování hodnot průchody iterátorem ve Vulkan rasterizéru, čímž řeší závažná úzká hrdla při alokaci paměti.",
+  "heroAlt": "Matně černá konzole PlayStation 4 ležící vodorovně na rovném povrchu.",
+  "searchKeywords": [
+    "shadPS4",
+    "Vulkan rasterizer",
+    "Vulkan rasterizér",
+    "boost icl",
+    "memory allocation overhead",
+    "režie alokace paměti",
+    "PlayStation 4 emulator",
+    "emulátor PlayStation 4",
+    "frame rate regression",
+    "pokles snímkové frekvence"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "core": "Jádro"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5796",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Úzká hrdla alokace na haldě při kontrolách rozsahu paměti"
+    },
+    {
+      "type": "paragraph",
+      "text": "V návaznosti na změny ve sledování ochrany paměti začaly rutiny sledování stránek spouštět vyhledávání ve virtuální paměti napříč každým chráněným rozsahem prostřednictvím Vulkan rasterizéru. V pomocné funkci pro iteraci mapovaných rozsahů rasterizéru byly výpočty intervalů prováděny pomocí operátoru průniku z knihovny Boost Interval Container Library. Protože tento operátor přijímá intervalové kontejnery hodnotou, každé vyvolání duplikovalo celou sadu mapovaných rozsahů paměti. Profilování CPU pomocí nástroje perf prokázalo, že toto chování spotřebovalo zhruba 30 procent výpočetních cyklů uvnitř rutin alokace standardní knihovny, jako jsou malloc a free. Výsledné kopírování a následná destrukce červeno-černých stromů výrazně zpomalovaly jak pracovní vlákno GPU, tak vlákna úloh hosta napříč mnoha aktivními tituly."
+    },
+    {
+      "type": "heading",
+      "text": "Nahrazení úplného kopírování sad ohraničenými iterátory"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tato optimalizace upravuje pomocnou funkci pro iteraci mapovaných rozsahů v hlavičkovém souboru Vulkan rasterizéru tak, aby dotazovala hranice bez kopírování podkladového kontejneru. Místo vyhodnocování průniku nad celou sadou kód volá metodu equal_range na mapovaném intervalovém kontejneru, aby získal přesné hranice iterátoru pro cílové okno virtuální adresy. Smyčka poté prochází pouze relevantní položky od počátečního iterátoru ke koncovému a vypočítává průnik individuálně pro každý prvek před provedením zpětného volání. To eliminuje neustálou realokaci paměti během kontrol ochrany stránek a snižuje cykly správy paměti standardní knihovny z 30 procent na přibližně 4 procenta."
+    },
+    {
+      "type": "heading",
+      "text": "Obnovení výkonu u náročných úloh"
+    },
+    {
+      "type": "paragraph",
+      "text": "Omezením dynamické aktivity haldy během aktualizací stránek oprava obnovuje snímkovou frekvenci u několika náročných her, které trpěly výraznými poklesy. Ve hře Assassin's Creed Valhalla, kde výkon klesl na 15–16 snímků za sekundu, se propustnost vrátila na hodnoty mezi 24 a 29 snímky za sekundu. God of War se zotavil z přibližně 8 snímků za sekundu na 21,7 snímků za sekundu, zatímco Marvel's Spider-Man: Miles Morales se během úvodních sekvencí vrátil z jednociferných hodnot až na 44,3 snímků za sekundu. Hry, které tuto konkrétní cestu ochrany stránek intenzivně nevyužívaly, jako například Days Gone a Shadow of the Tomb Raider, nevykázaly žádné změny ve snímkové frekvenci."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření prostředí a metriky profilování"
+    },
+    {
+      "type": "paragraph",
+      "text": "Výkonnostní chování bylo validováno na systému Linux pomocí procesoru AMD Ryzen 7 PRO 8845HS spárovaného s integrovanou grafikou Radeon 780M běžící na ovladači RADV Vulkan. Vývojáři a testeři mohou ověřit podobné optimalizace paměti kontrolou vláken procesu emulátoru pomocí systémových profilovacích nástrojů. Kontrola, zda rutiny správy paměti – jako jsou alokace a dealokace uzlů stromu – zůstávají během náročného přemapování paměti zanedbatelné, potvrzuje, že se předešlo kopírování kontejnerů. Neustálé sledování aktivity vláken napříč různými herními enginy pomáhá zajistit, aby synchronizační zámky a kontroly intervalů znovu nezavedly záseky CPU do backendu Vulkan rasterizace."
+    }
+  ]
+}

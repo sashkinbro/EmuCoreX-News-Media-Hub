@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-rasterizer-mapped-ranges-iterator-traversal",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Eliminierung von Intervall-Set-Kopien im shadPS4 Vulkan-Rasterizer",
+  "summary": "Ein Refactoring in shadPS4 ersetzt wertbasierte Intervall-Schnittmengen durch Iterator-Durchläufe im Vulkan-Rasterizer und behebt damit schwerwiegende Engpässe bei der Speicherallokation.",
+  "heroAlt": "Eine mattschwarze PlayStation 4-Konsole, die horizontal auf einer flachen Oberfläche steht.",
+  "searchKeywords": [
+    "shadPS4",
+    "Vulkan rasterizer",
+    "Vulkan-Rasterizer",
+    "boost icl",
+    "memory allocation overhead",
+    "Speicherallokations-Overhead",
+    "PlayStation 4 emulator",
+    "PlayStation 4-Emulator",
+    "frame rate regression",
+    "Bildraten-Regression"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5796",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Heap-Allokations-Engpässe bei Speicherbereichsprüfungen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Nach Änderungen an der Speicherschutzverfolgung begannen Page-Watcher-Routinen, virtuelle Speicherabfragen über jeden geschützten Bereich hinweg durch den Vulkan-Rasterizer auszulösen. Im Hilfsprogramm für die Iteration gemappter Bereiche des Rasterizers wurden Intervallberechnungen unter Verwendung des Schnittmengen-Operators der Boost Interval Container Library ausgeführt. Da dieser Operator Intervall-Container als Wert akzeptiert, duplizierte jeder Aufruf den gesamten Satz gemappter Speicherbereiche. CPU-Profiling mit perf zeigte, dass dieses Verhalten etwa 30 Prozent der Ausführungszyklen innerhalb von Standardbibliotheks-Allokationsroutinen wie malloc und free beanspruchte. Das resultierende Kopieren und Zerstören von Rot-Schwarz-Bäumen blockierte sowohl den GPU-Worker-Thread als auch die Gast-Task-Threads bei mehreren aktiven Titeln massiv."
+    },
+    {
+      "type": "heading",
+      "text": "Ersetzung vollständiger Set-Kopien durch begrenzte Iteratoren"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Optimierung modifiziert das Hilfsprogramm für die Iteration gemappter Bereiche innerhalb des Vulkan-Rasterizer-Headers, um Grenzen abzufragen, ohne den zugrunde liegenden Container zu kopieren. Anstatt eine Schnittmenge über das gesamte Set auszuwerten, ruft der Code die Methode equal_range auf dem gemappten Intervall-Container auf, um präzise Iterator-Grenzen für das anvisierte virtuelle Adressfenster zu erhalten. Die Schleife durchläuft dann nur die relevanten Einträge vom Anfangs-Iterator bis zum End-Iterator und berechnet die Schnittmenge individuell für jedes Element, bevor der Callback ausgeführt wird. Dies eliminiert kontinuierliche Speicher-Reallokationen während Page-Protection-Sweeps und reduziert die Speicherverwaltungszyklen der Standardbibliothek von 30 Prozent auf etwa 4 Prozent."
+    },
+    {
+      "type": "heading",
+      "text": "Leistungswiederherstellung bei hoher Arbeitslast"
+    },
+    {
+      "type": "paragraph",
+      "text": "Durch die Reduzierung der dynamischen Heap-Aktivität bei Page-Updates stellt der Fix die Bildraten in mehreren anspruchsvollen Spielen wieder her, die unter starken Regressionen litten. In Assassin's Creed Valhalla, wo die Leistung auf 15–16 Bilder pro Sekunde gefallen war, stieg der Durchsatz wieder auf 24 bis 29 Bilder pro Sekunde. God of War erholte sich von etwa 8 Bildern pro Sekunde auf 21,7 Bilder pro Sekunde, während Marvel's Spider-Man: Miles Morales während der Intro-Sequenzen von einstelligen Raten auf 44,3 Bilder pro Sekunde zulegte. Spiele, die diesen spezifischen Page-Protection-Pfad nicht stark beanspruchten, wie Days Gone und Shadow of the Tomb Raider, zeigten keine Änderungen der Bildrate."
+    },
+    {
+      "type": "heading",
+      "text": "Umgebungsüberprüfung und Profiling-Metriken"
+    },
+    {
+      "type": "paragraph",
+      "text": "Das Leistungsverhalten wurde unter Linux mit einem AMD Ryzen 7 PRO 8845HS Prozessor in Verbindung mit einer integrierten Radeon 780M Grafik unter Verwendung des RADV Vulkan-Treibers validiert. Entwickler und Tester können ähnliche Speicheroptimierungen überprüfen, indem sie die Emulator-Prozessthreads mit System-Profiling-Tools untersuchen. Die Bestätigung, dass Speicherverwaltungsroutinen – wie die Allokation und Deallokation von Baumknoten – bei starkem Speicher-Remapping vernachlässigbar bleiben, bestätigt, dass Container-Kopien vermieden werden. Die fortlaufende Beobachtung der Thread-Aktivität über verschiedene Game-Engines hinweg hilft sicherzustellen, dass Synchronisations-Locks und Intervallprüfungen keine CPU-Stalls in das Vulkan-Rasterisierungs-Backend zurückbringen."
+    }
+  ]
+}

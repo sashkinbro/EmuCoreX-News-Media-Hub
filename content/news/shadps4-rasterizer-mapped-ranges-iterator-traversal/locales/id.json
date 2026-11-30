@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-rasterizer-mapped-ranges-iterator-traversal",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Menghilangkan Penyalinan Set Interval pada Rasterizer Vulkan shadPS4",
+  "summary": "Sebuah refactor di shadPS4 menggantikan persimpangan interval penyalinan nilai dengan penelusuran iterator di rasterizer Vulkan, yang menyelesaikan hambatan alokasi memori yang parah.",
+  "heroAlt": "Konsol PlayStation 4 berwarna hitam matte yang diletakkan secara horizontal di atas permukaan datar.",
+  "searchKeywords": [
+    "shadPS4",
+    "Vulkan rasterizer",
+    "rasterizer Vulkan",
+    "boost icl",
+    "memory allocation overhead",
+    "overhead alokasi memori",
+    "PlayStation 4 emulator",
+    "emulator PlayStation 4",
+    "frame rate regression",
+    "regresi frame rate"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5796",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Hambatan Alokasi Heap dalam Pemeriksaan Rentang Memori"
+    },
+    {
+      "type": "paragraph",
+      "text": "Menyusul perubahan pada pelacakan perlindungan memori, rutinitas pengawas halaman mulai memicu pencarian memori virtual di setiap rentang yang dilindungi melalui rasterizer Vulkan. Dalam pembantu iterasi rentang yang dipetakan pada rasterizer, perhitungan interval dilakukan menggunakan operator persimpangan dari Boost Interval Container Library. Karena operator tersebut menerima kontainer interval berdasarkan nilai, setiap pemanggilan menduplikasi seluruh set rentang memori yang dipetakan. Pemrofilan CPU menggunakan perf menunjukkan bahwa perilaku ini menghabiskan sekitar 30 persen siklus eksekusi di dalam rutinitas alokasi pustaka standar seperti malloc dan free. Penyalinan dan penghancuran pohon red-black yang dihasilkan sangat menghambat thread pekerja GPU dan thread tugas tamu di berbagai judul game yang aktif."
+    },
+    {
+      "type": "heading",
+      "text": "Mengganti Penyalinan Set Penuh dengan Iterator Terikat"
+    },
+    {
+      "type": "paragraph",
+      "text": "Optimasi ini memodifikasi pembantu iterasi rentang yang dipetakan di dalam header rasterizer Vulkan untuk meminta batas tanpa menyalin kontainer yang mendasarinya. Alih-alih mengevaluasi persimpangan di seluruh set, kode tersebut memanggil metode equal_range pada kontainer interval yang dipetakan untuk mendapatkan batas iterator yang tepat bagi jendela alamat virtual yang ditargetkan. Loop kemudian hanya menelusuri entri yang relevan dari iterator awal hingga iterator akhir, menghitung persimpangan secara individual untuk setiap elemen sebelum menjalankan callback. Hal ini menghilangkan realokasi memori yang terus-menerus selama pemindaian perlindungan halaman, mengurangi siklus manajemen memori pustaka standar dari 30 persen menjadi sekitar 4 persen."
+    },
+    {
+      "type": "heading",
+      "text": "Pemulihan Performa pada Beban Kerja Berat"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dengan mengurangi aktivitas heap dinamis selama pembaruan halaman, perbaikan ini memulihkan frame rate di beberapa game berat yang mengalami regresi parah. Dalam Assassin's Creed Valhalla, di mana performa sempat turun menjadi 15–16 frame per detik, throughput kembali ke kisaran 24 hingga 29 frame per detik. God of War bangkit dari sekitar 8 frame per detik menjadi 21,7 frame per detik, sementara Marvel's Spider-Man: Miles Morales pulih dari tingkat satu digit hingga 44,3 frame per detik selama bagian intro. Game yang tidak terlalu banyak menggunakan jalur perlindungan halaman khusus ini, seperti Days Gone dan Shadow of the Tomb Raider, tidak menunjukkan perubahan frame rate."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi Lingkungan dan Metrik Pemrofilan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perilaku performa divalidasi di Linux menggunakan prosesor AMD Ryzen 7 PRO 8845HS yang dipasangkan dengan grafis terintegrasi Radeon 780M yang menjalankan driver Vulkan RADV. Pengembang dan penguji dapat memverifikasi optimasi memori serupa dengan memeriksa thread proses emulator di bawah alat pemrofilan sistem. Memastikan bahwa rutinitas manajemen memori—seperti alokasi dan dealokasi node pohon—tetap dapat diabaikan selama pemetaan ulang memori yang berat mengonfirmasi bahwa penyalinan kontainer telah dihindari. Terus mengamati aktivitas thread di berbagai mesin game membantu memastikan bahwa kunci sinkronisasi dan pemeriksaan interval tidak memperkenalkan kembali hambatan CPU ke dalam backend rasterisasi Vulkan."
+    }
+  ]
+}

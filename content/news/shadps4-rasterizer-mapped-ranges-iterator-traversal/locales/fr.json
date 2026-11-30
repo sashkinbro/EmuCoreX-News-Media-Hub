@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-rasterizer-mapped-ranges-iterator-traversal",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Élimination des copies d'ensembles d'intervalles dans le rastériseur Vulkan de shadPS4",
+  "summary": "Une refonte dans shadPS4 remplace les intersections d'intervalles par copie de valeur par des parcours d'itérateurs dans le rastériseur Vulkan, résolvant ainsi d'importants goulots d'étranglement liés à l'allocation mémoire.",
+  "heroAlt": "Une console PlayStation 4 noir mat posée horizontalement sur une surface plane.",
+  "searchKeywords": [
+    "shadPS4",
+    "rastériseur Vulkan",
+    "boost icl",
+    "surcharge d'allocation mémoire",
+    "émulateur PlayStation 4",
+    "régression de fréquence d'images",
+    "Vulkan rasterizer",
+    "memory allocation overhead",
+    "PlayStation 4 emulator",
+    "frame rate regression"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "core": "Cœur"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5796",
+    "implementation": "Correctif et revue"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Goulots d'étranglement de l'allocation tas dans les vérifications de plages mémoire"
+    },
+    {
+      "type": "paragraph",
+      "text": "Suite aux modifications apportées au suivi de la protection mémoire, les routines de surveillance des pages ont commencé à déclencher des recherches de mémoire virtuelle sur chaque plage protégée via le rastériseur Vulkan. Dans l'assistant d'itération de plage mappée du rastériseur, les calculs d'intervalles étaient effectués en utilisant l'opérateur d'intersection de la bibliothèque Boost Interval Container Library. Étant donné que cet opérateur accepte les conteneurs d'intervalles par valeur, chaque invocation dupliquait l'intégralité de l'ensemble des plages mémoire mappées. Le profilage CPU utilisant perf a démontré que ce comportement consommait environ 30 pour cent des cycles d'exécution au sein des routines d'allocation de la bibliothèque standard comme malloc et free. La copie et la destruction résultantes de l'arbre rouge-noir ont fortement ralenti à la fois le thread de travail GPU et les threads de tâches invités sur plusieurs titres actifs."
+    },
+    {
+      "type": "heading",
+      "text": "Remplacement des copies d'ensembles complets par des itérateurs bornés"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'optimisation modifie l'assistant d'itération de plage mappée à l'intérieur de l'en-tête du rastériseur Vulkan pour interroger les limites sans copier le conteneur sous-jacent. Au lieu d'évaluer une intersection sur l'ensemble complet, le code appelle la méthode equal_range sur le conteneur d'intervalles mappé pour obtenir des limites d'itérateur précises pour la fenêtre d'adresse virtuelle ciblée. La boucle parcourt ensuite uniquement les entrées pertinentes de l'itérateur de début à l'itérateur de fin, calculant l'intersection individuellement pour chaque élément avant d'exécuter le rappel. Cela élimine la réallocation mémoire continue lors des balayages de protection des pages, réduisant les cycles de gestion mémoire de la bibliothèque standard de 30 pour cent à environ 4 pour cent."
+    },
+    {
+      "type": "heading",
+      "text": "Restauration des performances sur les charges de travail lourdes"
+    },
+    {
+      "type": "paragraph",
+      "text": "En réduisant l'activité dynamique du tas lors des mises à jour des pages, le correctif rétablit les fréquences d'images dans plusieurs jeux exigeants qui subissaient de graves régressions. Dans Assassin's Creed Valhalla, où les performances étaient tombées à 15–16 images par seconde, le débit est revenu entre 24 et 29 images par seconde. God of War a rebondi d'environ 8 images par seconde à 21,7 images par seconde, tandis que Marvel's Spider-Man: Miles Morales est passé de taux à un chiffre jusqu'à 44,3 images par seconde lors des séquences d'introduction. Les jeux qui n'utilisaient pas intensivement ce chemin spécifique de protection des pages, tels que Days Gone et Shadow of the Tomb Raider, n'ont montré aucun changement de fréquence d'images."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification de l'environnement et métriques de profilage"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le comportement de performance a été validé sous Linux en utilisant un processeur AMD Ryzen 7 PRO 8845HS associé à une carte graphique intégrée Radeon 780M exécutant le pilote Vulkan RADV. Les développeurs et les testeurs peuvent vérifier des optimisations mémoire similaires en inspectant les threads du processus de l'émulateur sous des outils de profilage système. Vérifier que les routines de gestion mémoire — telles que les allocations et désallocations de nœuds d'arbre — restent négligeables lors d'un remappage mémoire intensif confirme que les copies de conteneurs sont évitées. Continuer à observer l'activité des threads sur différents moteurs de jeu aide à garantir que les verrous de synchronisation et les vérifications d'intervalles ne réintroduisent pas de blocages CPU dans le backend de rastérisation Vulkan."
+    }
+  ]
+}

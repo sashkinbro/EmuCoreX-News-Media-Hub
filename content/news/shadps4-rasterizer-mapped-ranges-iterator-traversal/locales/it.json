@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-rasterizer-mapped-ranges-iterator-traversal",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Eliminazione delle copie di Interval Set nel rasterizzatore Vulkan di shadPS4",
+  "summary": "Un refactoring in shadPS4 sostituisce le intersezioni di intervalli basate sulla copia dei valori con attraversamenti tramite iteratori nel rasterizzatore Vulkan, risolvendo gravi colli di bottiglia nell'allocazione della memoria.",
+  "heroAlt": "Una console PlayStation 4 nero opaco posizionata orizzontalmente su una superficie piana.",
+  "searchKeywords": [
+    "shadPS4",
+    "Vulkan rasterizer",
+    "rasterizzatore Vulkan",
+    "boost icl",
+    "memory allocation overhead",
+    "sovraccarico allocazione memoria",
+    "PlayStation 4 emulator",
+    "emulatore PlayStation 4",
+    "frame rate regression",
+    "regressione frame rate"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5796",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Colli di bottiglia nell'allocazione heap durante i controlli dell'intervallo di memoria"
+    },
+    {
+      "type": "paragraph",
+      "text": "In seguito alle modifiche al tracciamento della protezione della memoria, le routine di monitoraggio delle pagine hanno iniziato a innescare ricerche nella memoria virtuale su ogni intervallo protetto tramite il rasterizzatore Vulkan. Nell'helper di iterazione degli intervalli mappati del rasterizzatore, i calcoli degli intervalli venivano eseguiti utilizzando l'operatore di intersezione della Boost Interval Container Library. Poiché tale operatore accetta i contenitori di intervalli per valore, ogni invocazione duplicava l'intero set di intervalli di memoria mappati. La profilazione della CPU tramite perf ha dimostrato che questo comportamento consumava circa il 30 percento dei cicli di esecuzione all'interno delle routine di allocazione della libreria standard come malloc e free. La conseguente copia e distruzione dell'albero rosso-nero bloccava pesantemente sia il thread di lavoro della GPU che i thread delle attività guest su diversi titoli attivi."
+    },
+    {
+      "type": "heading",
+      "text": "Sostituzione delle copie complete dei set con iteratori limitati"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'ottimizzazione modifica l'helper di iterazione degli intervalli mappati all'interno dell'header del rasterizzatore Vulkan per interrogare i limiti senza copiare il contenitore sottostante. Invece di valutare un'intersezione sull'intero set, il codice chiama il metodo equal_range sul contenitore di intervalli mappati per ottenere confini precisi dell'iteratore per la finestra di indirizzi virtuali target. Il ciclo attraversa quindi solo le voci rilevanti dall'iteratore iniziale a quello finale, calcolando l'intersezione individualmente per ogni elemento prima di eseguire il callback. Ciò elimina la continua riallocazione della memoria durante le scansioni di protezione delle pagine, riducendo i cicli di gestione della memoria della libreria standard dal 30 percento a circa il 4 percento."
+    },
+    {
+      "type": "heading",
+      "text": "Ripristino delle prestazioni su carichi di lavoro intensi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Riducendo l'attività dell'heap dinamico durante gli aggiornamenti delle pagine, la correzione recupera i frame rate in diversi giochi impegnativi che avevano subito gravi regressioni. In Assassin's Creed Valhalla, dove le prestazioni erano scese a 15-16 frame al secondo, il throughput è tornato tra i 24 e i 29 frame al secondo. God of War è risalito da circa 8 frame al secondo a 21,7 frame al secondo, mentre Marvel's Spider-Man: Miles Morales ha recuperato da tassi a una cifra fino a 44,3 frame al secondo durante le sezioni introduttive. I giochi che non sollecitavano pesantemente questo specifico percorso di protezione delle pagine, come Days Gone e Shadow of the Tomb Raider, non hanno mostrato variazioni nel frame rate."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica dell'ambiente e metriche di profilazione"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il comportamento delle prestazioni è stato convalidato su Linux utilizzando un processore AMD Ryzen 7 PRO 8845HS abbinato a una grafica integrata Radeon 780M con driver Vulkan RADV. Sviluppatori e tester possono verificare ottimizzazioni della memoria simili ispezionando i thread del processo dell'emulatore tramite strumenti di profilazione di sistema. Verificare che le routine di gestione della memoria, come le allocazioni e deallocazioni dei nodi dell'albero, rimangano trascurabili durante la rimappatura intensiva della memoria conferma che le copie dei contenitori vengono evitate. Continuare a osservare l'attività dei thread su diversi motori di gioco aiuta a garantire che i lock di sincronizzazione e i controlli degli intervalli non reintroducano stalli della CPU nel backend di rasterizzazione Vulkan."
+    }
+  ]
+}

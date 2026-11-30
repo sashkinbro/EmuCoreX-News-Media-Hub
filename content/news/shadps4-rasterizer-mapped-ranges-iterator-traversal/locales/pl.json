@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-rasterizer-mapped-ranges-iterator-traversal",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Eliminacja kopiowania zbiorów przedziałów w rasteryzatorze Vulkan w shadPS4",
+  "summary": "Refaktoryzacja w shadPS4 zastępuje operacje kopiowania wartości przy wyznaczaniu części wspólnych przedziałów iteracją za pomocą iteratorów w rasteryzatorze Vulkan, co rozwiązuje poważne wąskie gardła alokacji pamięci.",
+  "heroAlt": "Matowa czarna konsola PlayStation 4 leżąca poziomo na płaskiej powierzchni.",
+  "searchKeywords": [
+    "shadPS4",
+    "Vulkan rasterizer",
+    "rasteryzator Vulkan",
+    "boost icl",
+    "memory allocation overhead",
+    "narzut alokacji pamięci",
+    "PlayStation 4 emulator",
+    "emulator PlayStation 4",
+    "frame rate regression",
+    "spadek liczby klatek na sekundę"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "core": "Rdzeń"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5796",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Wąskie gardła alokacji na stercie w sprawdzaniu zakresów pamięci"
+    },
+    {
+      "type": "paragraph",
+      "text": "W następstwie zmian w śledzeniu ochrony pamięci, procedury obserwatora stron zaczęły wywoływać wyszukiwania w pamięci wirtualnej dla każdego chronionego zakresu za pośrednictwem rasteryzatora Vulkan. W pomocniczej funkcji iteracji po odwzorowanych zakresach w rasteryzatorze, obliczenia przedziałów były wykonywane przy użyciu operatora przecięcia z biblioteki Boost Interval Container Library. Ponieważ operator ten przyjmuje kontenery przedziałów przez wartość, każde wywołanie duplikowało cały zestaw odwzorowanych zakresów pamięci. Profilowanie procesora przy użyciu narzędzia perf wykazało, że to zachowanie zużywało około 30 procent cykli wykonawczych wewnątrz procedur alokacji biblioteki standardowej, takich jak malloc i free. Wynikające z tego kopiowanie i niszczenie drzew czerwono-czarnych poważnie wstrzymywało zarówno wątek roboczy GPU, jak i wątki zadań gościa w wielu aktywnych tytułach."
+    },
+    {
+      "type": "heading",
+      "text": "Zastąpienie pełnego kopiowania zbiorów ograniczonymi iteratorami"
+    },
+    {
+      "type": "paragraph",
+      "text": "Optymalizacja modyfikuje pomocniczą funkcję iteracji po odwzorowanych zakresach w nagłówku rasteryzatora Vulkan, aby odpytywać granice bez kopiowania bazowego kontenera. Zamiast obliczać część wspólną dla całego zbioru, kod wywołuje metodę equal_range na kontenerze odwzorowanych przedziałów, aby uzyskać precyzyjne granice iteratorów dla docelowego okna adresów wirtualnych. Pętla następnie przechodzi tylko przez odpowiednie wpisy od iteratora początkowego do końcowego, obliczając część wspólną indywidualnie dla każdego elementu przed wykonaniem wywołania zwrotnego. Eliminuje to ciągłą realokację pamięci podczas skanowania ochrony stron, redukując cykle zarządzania pamięcią biblioteki standardowej z 30 procent do około 4 procent."
+    },
+    {
+      "type": "heading",
+      "text": "Przywrócenie wydajności w wymagających obciążeniach"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dzięki ograniczeniu dynamicznej aktywności sterty podczas aktualizacji stron, poprawka przywraca liczbę klatek na sekundę w kilku wymagających grach, które cierpiały z powodu poważnych regresji. W Assassin's Creed Valhalla, gdzie wydajność spadła do 15–16 klatek na sekundę, przepustowość powróciła do poziomu między 24 a 29 klatek na sekundę. God of War odnotował wzrost z około 8 klatek na sekundę do 21,7 klatek na sekundę, podczas gdy Marvel's Spider-Man: Miles Morales odzyskał płynność z wartości jednocyfrowych do 44,3 klatek na sekundę w sekwencjach wprowadzających. Gry, które nie obciążały intensywnie tej konkretnej ścieżki ochrony stron, takie jak Days Gone i Shadow of the Tomb Raider, nie wykazały żadnych zmian w liczbie klatek na sekundę."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja środowiska i metryki profilowania"
+    },
+    {
+      "type": "paragraph",
+      "text": "Zachowanie wydajności zostało zweryfikowane w systemie Linux przy użyciu procesora AMD Ryzen 7 PRO 8845HS w połączeniu ze zintegrowaną grafiką Radeon 780M, działającą na sterowniku RADV Vulkan. Deweloperzy i testerzy mogą zweryfikować podobne optymalizacje pamięci, sprawdzając wątki procesu emulatora za pomocą narzędzi do profilowania systemu. Potwierdzenie, że procedury zarządzania pamięcią — takie jak alokacje i dealokacje węzłów drzewa — pozostają pomijalne podczas intensywnego mapowania pamięci, potwierdza, że unika się kopiowania kontenerów. Dalsza obserwacja aktywności wątków w różnych silnikach gier pomaga zapewnić, że blokady synchronizacji i sprawdzanie przedziałów nie wprowadzą ponownie przestojów procesora w backendzie rasteryzacji Vulkan."
+    }
+  ]
+}

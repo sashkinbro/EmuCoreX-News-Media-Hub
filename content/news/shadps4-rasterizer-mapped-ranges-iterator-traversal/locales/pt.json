@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-rasterizer-mapped-ranges-iterator-traversal",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Eliminando cópias de conjuntos de intervalos no rasterizador Vulkan do shadPS4",
+  "summary": "Uma refatoração no shadPS4 substitui interseções de intervalos por cópia de valor por travessias de iteradores no rasterizador Vulkan, resolvendo gargalos severos de alocação de memória.",
+  "heroAlt": "Um console PlayStation 4 preto fosco posicionado horizontalmente em uma superfície plana.",
+  "searchKeywords": [
+    "shadPS4",
+    "rasterizador Vulkan",
+    "boost icl",
+    "overhead de alocação de memória",
+    "emulador de PlayStation 4",
+    "regressão de taxa de quadros",
+    "emulação",
+    "núcleo"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "core": "Núcleo"
+  },
+  "sourceLabels": {
+    "change": "pull request #5796 do shadPS4",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Gargalos de alocação de heap em verificações de intervalo de memória"
+    },
+    {
+      "type": "paragraph",
+      "text": "Após mudanças no rastreamento de proteção de memória, as rotinas de observação de página começaram a disparar consultas de memória virtual em cada intervalo protegido através do rasterizador Vulkan. No auxiliar de iteração de intervalo mapeado do rasterizador, os cálculos de intervalo eram executados usando o operador de interseção da Boost Interval Container Library. Como esse operador aceita contêineres de intervalo por valor, cada invocação duplicava todo o conjunto de intervalos de memória mapeados. O perfil de CPU usando perf demonstrou que esse comportamento consumia cerca de 30 por cento dos ciclos de execução dentro de rotinas de alocação da biblioteca padrão, como malloc e free. A cópia e destruição resultante da árvore rubro-negra travava pesadamente tanto a thread de trabalho da GPU quanto as threads de tarefas convidadas em vários títulos ativos."
+    },
+    {
+      "type": "heading",
+      "text": "Substituindo cópias completas de conjuntos por iteradores limitados"
+    },
+    {
+      "type": "paragraph",
+      "text": "A otimização modifica o auxiliar de iteração de intervalo mapeado dentro do cabeçalho do rasterizador Vulkan para consultar limites sem copiar o contêiner subjacente. Em vez de avaliar uma interseção sobre todo o conjunto, o código chama o método equal_range no contêiner de intervalo mapeado para obter limites de iterador precisos para a janela de endereço virtual alvo. O loop então percorre apenas as entradas relevantes do iterador inicial ao iterador final, calculando a interseção individualmente para cada elemento antes de executar o callback. Isso elimina a realocação contínua de memória durante varreduras de proteção de página, reduzindo os ciclos de gerenciamento de memória da biblioteca padrão de 30 por cento para aproximadamente 4 por cento."
+    },
+    {
+      "type": "heading",
+      "text": "Restauração de desempenho em cargas de trabalho pesadas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ao reduzir a atividade de heap dinâmica durante atualizações de página, a correção recupera taxas de quadros em vários jogos exigentes que sofriam regressões severas. Em Assassin's Creed Valhalla, onde o desempenho havia caído para 15–16 quadros por segundo, o throughput retornou para entre 24 e 29 quadros por segundo. God of War saltou de aproximadamente 8 quadros por segundo para 21,7 quadros por segundo, enquanto Marvel's Spider-Man: Miles Morales recuperou-se de taxas de um dígito para até 44,3 quadros por segundo durante as seções de introdução. Jogos que não exercitavam pesadamente esse caminho específico de proteção de página, como Days Gone e Shadow of the Tomb Raider, não mostraram mudanças na taxa de quadros."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação de ambiente e métricas de perfil"
+    },
+    {
+      "type": "paragraph",
+      "text": "O comportamento de desempenho foi validado no Linux usando um processador AMD Ryzen 7 PRO 8845HS emparelhado com gráficos integrados Radeon 780M executando o driver Vulkan RADV. Desenvolvedores e testadores podem verificar otimizações de memória semelhantes inspecionando as threads do processo do emulador sob ferramentas de perfil de sistema. Verificar se as rotinas de gerenciamento de memória — como alocações e desalocações de nós de árvore — permanecem insignificantes durante o remapeamento de memória pesado confirma que as cópias de contêineres são evitadas. Continuar a observar a atividade das threads em diferentes motores de jogo ajuda a garantir que travas de sincronização e verificações de intervalo não reintroduzam travamentos de CPU no backend de rasterização Vulkan."
+    }
+  ]
+}

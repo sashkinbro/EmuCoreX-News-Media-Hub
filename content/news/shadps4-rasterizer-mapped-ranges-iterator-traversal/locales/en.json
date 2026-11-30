@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-rasterizer-mapped-ranges-iterator-traversal",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Eliminating Interval Set Copies in shadPS4 Vulkan Rasterizer",
+  "summary": "A refactor in shadPS4 replaces value-copy interval intersections with iterator traversals in the Vulkan rasterizer, resolving severe memory allocation bottlenecks.",
+  "heroAlt": "A matte black PlayStation 4 console sitting horizontally on a flat surface.",
+  "searchKeywords": [
+    "shadPS4",
+    "Vulkan rasterizer",
+    "boost icl",
+    "memory allocation overhead",
+    "PlayStation 4 emulator",
+    "frame rate regression"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5796",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Heap Allocation Bottlenecks in Memory Range Checks"
+    },
+    {
+      "type": "paragraph",
+      "text": "Following changes to memory protection tracking, page watcher routines began triggering virtual memory lookups across every protected range through the Vulkan rasterizer. In the rasterizer's mapped range iteration helper, interval calculations were executed using the Boost Interval Container Library's intersection operator. Because that operator accepts interval containers by value, every invocation duplicated the entire set of mapped memory ranges. CPU profiling using perf demonstrated that this behavior consumed roughly 30 percent of execution cycles inside standard library allocation routines like malloc and free. The resulting red-black tree copying and destruction heavily stalled both the GPU worker thread and guest task threads across multiple active titles."
+    },
+    {
+      "type": "heading",
+      "text": "Replacing Full Set Copies with Bounded Iterators"
+    },
+    {
+      "type": "paragraph",
+      "text": "The optimization modifies the mapped range iteration helper inside the Vulkan rasterizer header to query bounds without copying the underlying container. Instead of evaluating an intersection over the entire set, the code calls the equal_range method on the mapped interval container to obtain precise iterator boundaries for the targeted virtual address window. The loop then traverses only the relevant entries from the beginning iterator to the end iterator, calculating the intersection individually for each element before executing the callback. This eliminates continuous memory reallocation during page protection sweeps, reducing standard library memory management cycles from 30 percent down to approximately 4 percent."
+    },
+    {
+      "type": "heading",
+      "text": "Performance Restoration Across Heavy Workloads"
+    },
+    {
+      "type": "paragraph",
+      "text": "By cutting down dynamic heap activity during page updates, the fix recovers frame rates in several demanding games that suffered severe regressions. In Assassin's Creed Valhalla, where performance had dropped to 15–16 frames per second, throughput returned to between 24 and 29 frames per second. God of War rebounded from roughly 8 frames per second to 21.7 frames per second, while Marvel's Spider-Man: Miles Morales recovered from single-digit rates up to 44.3 frames per second during intro sections. Games that did not heavily exercise this specific page protection path, such as Days Gone and Shadow of the Tomb Raider, showed no frame rate changes."
+    },
+    {
+      "type": "heading",
+      "text": "Environment Verification and Profiling Metrics"
+    },
+    {
+      "type": "paragraph",
+      "text": "The performance behavior was validated on Linux using an AMD Ryzen 7 PRO 8845HS processor paired with integrated Radeon 780M graphics running the RADV Vulkan driver. Developers and testers can verify similar memory optimizations by inspecting emulator process threads under system profiling tools. Checking that memory management routines—such as tree node allocations and deallocations—remain negligible during heavy memory remapping confirms that container copies are avoided. Continuing to observe thread activity across varying game engines helps ensure that synchronization locks and interval checks do not reintroduce CPU stalls into the Vulkan rasterization backend."
+    }
+  ]
+}

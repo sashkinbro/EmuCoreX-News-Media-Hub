@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-rasterizer-mapped-ranges-iterator-traversal",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "在 shadPS4 Vulkan 光栅化器中消除区间集拷贝",
+  "summary": "shadPS4 的一次重构将 Vulkan 光栅化器中的值拷贝区间交集运算替换为迭代器遍历，解决了严重的内存分配瓶颈。",
+  "heroAlt": "一台哑光黑色 PlayStation 4 主机水平放置在平坦表面上。",
+  "searchKeywords": [
+    "shadPS4",
+    "Vulkan rasterizer",
+    "Vulkan 光栅化器",
+    "boost icl",
+    "memory allocation overhead",
+    "内存分配开销",
+    "PlayStation 4 emulator",
+    "PlayStation 4 模拟器",
+    "frame rate regression",
+    "帧率回归"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "core": "核心"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5796",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "内存范围检查中的堆分配瓶颈"
+    },
+    {
+      "type": "paragraph",
+      "text": "在对内存保护追踪进行更改后，页面监视程序例程开始通过 Vulkan 光栅化器对每个受保护的范围触发虚拟内存查找。在光栅化器的映射范围迭代辅助程序中，区间计算是使用 Boost Interval Container Library 的交集运算符执行的。由于该运算符按值接收区间容器，因此每次调用都会复制整个映射内存范围集。使用 perf 进行的 CPU 分析表明，此行为消耗了 malloc 和 free 等标准库分配例程中约 30% 的执行周期。由此产生的红黑树复制和销毁操作严重阻塞了多个活动游戏中的 GPU 工作线程和客户机任务线程。"
+    },
+    {
+      "type": "heading",
+      "text": "用有界迭代器替换全集拷贝"
+    },
+    {
+      "type": "paragraph",
+      "text": "该优化修改了 Vulkan 光栅化器头文件中的映射范围迭代辅助程序，以便在不拷贝底层容器的情况下查询边界。代码不再对整个集合进行交集评估，而是对映射区间容器调用 equal_range 方法，以获取目标虚拟地址窗口的精确迭代器边界。随后，循环仅遍历从起始迭代器到结束迭代器之间的相关条目，在执行回调之前为每个元素单独计算交集。这消除了页面保护扫描期间持续的内存重新分配，将标准库内存管理周期从 30% 降低至约 4%。"
+    },
+    {
+      "type": "heading",
+      "text": "重负载下的性能恢复"
+    },
+    {
+      "type": "paragraph",
+      "text": "通过减少页面更新期间的动态堆活动，该修复程序恢复了多个遭受严重性能回归的高负载游戏的帧率。在《刺客信条：英灵殿》（Assassin's Creed Valhalla）中，性能曾降至每秒 15-16 帧，现已恢复至每秒 24-29 帧。《战神》（God of War）从每秒约 8 帧回升至每秒 21.7 帧，而《漫威蜘蛛侠：迈尔斯·莫拉莱斯》（Marvel's Spider-Man: Miles Morales）在序章部分的帧率从个位数恢复至每秒 44.3 帧。未大量使用此特定页面保护路径的游戏（如《往日不再》（Days Gone）和《古墓丽影：暗影》（Shadow of the Tomb Raider））则未表现出帧率变化。"
+    },
+    {
+      "type": "heading",
+      "text": "环境验证与分析指标"
+    },
+    {
+      "type": "paragraph",
+      "text": "该性能表现已在 Linux 上使用 AMD Ryzen 7 PRO 8845HS 处理器搭配集成 Radeon 780M 显卡并运行 RADV Vulkan 驱动程序进行了验证。开发者和测试人员可以通过系统分析工具检查模拟器进程线程来验证类似的内存优化。确认内存管理例程（如树节点分配和释放）在大量内存重映射期间保持在可忽略水平，即可证明避免了容器拷贝。持续观察不同游戏引擎的线程活动，有助于确保同步锁和区间检查不会在 Vulkan 光栅化后端重新引入 CPU 停顿。"
+    }
+  ]
+}

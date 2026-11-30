@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-rasterizer-mapped-ranges-iterator-traversal",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "shadPS4 Vulkan 래스터라이저에서 인터벌 세트 복사 제거",
+  "summary": "shadPS4의 리팩토링을 통해 Vulkan 래스터라이저에서 값 복사 방식의 인터벌 교차 연산을 반복자 순회 방식으로 교체하여 심각한 메모리 할당 병목 현상을 해결했습니다.",
+  "heroAlt": "평평한 표면에 가로로 놓여 있는 무광 검은색 PlayStation 4 콘솔.",
+  "searchKeywords": [
+    "shadPS4",
+    "Vulkan 래스터라이저",
+    "boost icl",
+    "메모리 할당 오버헤드",
+    "PlayStation 4 에뮬레이터",
+    "프레임 레이트 회귀",
+    "성능 최적화"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "core": "코어"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5796",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "메모리 범위 검사에서의 힙 할당 병목 현상"
+    },
+    {
+      "type": "paragraph",
+      "text": "메모리 보호 추적에 대한 변경 사항 이후, 페이지 감시 루틴이 Vulkan 래스터라이저를 통해 모든 보호된 범위에서 가상 메모리 조회를 트리거하기 시작했습니다. 래스터라이저의 매핑된 범위 반복 헬퍼에서 인터벌 계산은 Boost Interval Container Library의 교차 연산자를 사용하여 수행되었습니다. 해당 연산자는 인터벌 컨테이너를 값으로 전달받기 때문에, 호출될 때마다 매핑된 전체 메모리 범위 세트가 복제되었습니다. perf를 사용한 CPU 프로파일링 결과, 이 동작이 malloc 및 free와 같은 표준 라이브러리 할당 루틴 내 실행 주기의 약 30%를 소비하는 것으로 나타났습니다. 그 결과 발생하는 레드-블랙 트리 복사 및 파괴 작업은 여러 활성 타이틀에서 GPU 워커 스레드와 게스트 작업 스레드 모두를 심각하게 지연시켰습니다."
+    },
+    {
+      "type": "heading",
+      "text": "전체 세트 복사를 바운드 반복자로 대체"
+    },
+    {
+      "type": "paragraph",
+      "text": "이번 최적화는 Vulkan 래스터라이저 헤더 내부의 매핑된 범위 반복 헬퍼를 수정하여 기본 컨테이너를 복사하지 않고도 범위를 쿼리하도록 했습니다. 전체 세트에 대해 교차 연산을 평가하는 대신, 코드는 매핑된 인터벌 컨테이너에서 equal_range 메서드를 호출하여 대상 가상 주소 창에 대한 정확한 반복자 경계를 얻습니다. 이후 루프는 시작 반복자부터 끝 반복자까지 관련 항목만 순회하며, 콜백을 실행하기 전에 각 요소에 대해 개별적으로 교차 연산을 계산합니다. 이를 통해 페이지 보호 스윕 중에 발생하는 지속적인 메모리 재할당이 제거되어, 표준 라이브러리 메모리 관리 주기가 30%에서 약 4% 수준으로 감소했습니다."
+    },
+    {
+      "type": "heading",
+      "text": "고부하 작업에서의 성능 복구"
+    },
+    {
+      "type": "paragraph",
+      "text": "페이지 업데이트 중 동적 힙 활동을 줄임으로써, 이 수정 사항은 심각한 성능 회귀를 겪었던 여러 고사양 게임의 프레임 레이트를 회복시켰습니다. 성능이 15~16 FPS로 떨어졌던 Assassin's Creed Valhalla의 경우 처리량이 24~29 FPS 사이로 복구되었습니다. God of War는 약 8 FPS에서 21.7 FPS로 반등했으며, Marvel's Spider-Man: Miles Morales는 인트로 구간에서 한 자릿수였던 프레임 레이트가 44.3 FPS까지 회복되었습니다. Days Gone 및 Shadow of the Tomb Raider와 같이 이 특정 페이지 보호 경로를 크게 사용하지 않는 게임에서는 프레임 레이트 변화가 없었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "환경 검증 및 프로파일링 지표"
+    },
+    {
+      "type": "paragraph",
+      "text": "성능 동작은 RADV Vulkan 드라이버를 실행하는 AMD Ryzen 7 PRO 8845HS 프로세서와 통합 Radeon 780M 그래픽이 탑재된 Linux 환경에서 검증되었습니다. 개발자와 테스터는 시스템 프로파일링 도구에서 에뮬레이터 프로세스 스레드를 검사하여 유사한 메모리 최적화를 확인할 수 있습니다. 트리 노드 할당 및 할당 해제와 같은 메모리 관리 루틴이 대규모 메모리 재매핑 중에도 미미한 수준으로 유지되는 것을 확인하면 컨테이너 복사가 방지되었음을 알 수 있습니다. 다양한 게임 엔진 전반에서 스레드 활동을 지속적으로 관찰함으로써 동기화 잠금 및 인터벌 검사가 Vulkan 래스터라이제이션 백엔드에 CPU 지연을 다시 유발하지 않도록 보장할 수 있습니다."
+    }
+  ]
+}
