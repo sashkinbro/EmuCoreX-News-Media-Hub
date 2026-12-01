@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-vulkan-depth-format-texture-cache-fix",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 behebt invertierte Tiefenformat-Zuordnung im Vulkan-Textur-Cache",
+  "summary": "Ein Logikfehler mit nur einem Zeichen im Vulkan-Backend vertauschte 16-Bit- und 24-Bit-Tiefentexturformate, was das Auslesen der Tiefe bei betroffenen Titeln unterbrach. Der Fix stellt die korrekte Formatzuweisung für z16- und z24s8-Oberflächen wieder her.",
+  "heroAlt": "Nahaufnahme eines PlayStation 3-Mainboards mit dem RSX-Grafikchip und umliegenden Speichermodulen",
+  "searchKeywords": [
+    "RPCS3",
+    "Vulkan",
+    "depth format",
+    "Tiefenformat",
+    "texture cache",
+    "Textur-Cache",
+    "z16",
+    "z24s8",
+    "RSX emulation",
+    "RSX-Emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 Pull Request #20181",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Was war das Problem"
+    },
+    {
+      "type": "paragraph",
+      "text": "Im Vulkan-Textur-Cache enthielt die Funktion `vk::cached_texture_section::create()` eine invertierte Bedingung bei der Zuweisung von GCM-Texturformaten für Tiefenoberflächen. Der ursprüngliche Code verwendete `!= rsx::surface_depth_format::z16`, um zwischen `CELL_GCM_TEXTURE_DEPTH16` und `CELL_GCM_TEXTURE_DEPTH24_D8` zu entscheiden. Dies bedeutete, dass eine Oberfläche, die das 16-Bit-Tiefenformat (z16) meldete, die Konstante für das 24-Bit-plus-Stencil-Format erhielt, während eine 24-Bit-Tiefenoberfläche (z24s8) die 16-Bit-Konstante erhielt. Die Diskrepanz führte dazu, dass der GPU-Treiber die Tiefendaten mit dem falschen Bit-Layout interpretierte, was Tiefenvergleiche, Shadow Mapping und jeden Effekt, der den Tiefenpuffer ausliest, beschädigte."
+    },
+    {
+      "type": "heading",
+      "text": "Wie die Änderung funktioniert"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Patch ändert den Operator von `!=` zu `==`, sodass der ternäre Ausdruck nun lautet: `(surface->get_surface_depth_format() == rsx::surface_depth_format::z16) ? CELL_GCM_TEXTURE_DEPTH16 : CELL_GCM_TEXTURE_DEPTH24_D8`. Wenn die RSX-Oberfläche z16 meldet, speichert der Cache `CELL_GCM_TEXTURE_DEPTH16`; für jedes andere Tiefenformat – derzeit nur z24s8 – speichert er `CELL_GCM_TEXTURE_DEPTH24_D8`. Das `swap_bytes`-Flag bleibt für beide Pfade auf true gesetzt, da beide Formate auf Little-Endian-Hosts ein Byte-Swapping erfordern. Keine andere Logik im Textur-Cache wird verändert, wodurch das Risiko minimal bleibt."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Spieler"
+    },
+    {
+      "type": "paragraph",
+      "text": "Spiele, die auf 16-Bit-Tiefenpuffer angewiesen sind – oft zur Speichereinsparung in frühen PS3-Titeln verwendet – oder die z16- und z24s8-Render-Targets mischen, zeigen nun eine korrekte Tiefenrekonstruktion. Symptome des Fehlers waren flackernde Schatten, fehlerhaftes Occlusion Culling und Z-Fighting in Szenen, in denen der Emulator zuvor das falsche Format an den Vulkan-Treiber lieferte. Da sich der Fix auf den Format-Auswahlzweig beschränkt, bleibt die Leistung unverändert; der einzige Unterschied besteht darin, dass Tiefentexturen nun der Hardwarespezifikation entsprechen, was die visuelle Genauigkeit verbessert, ohne ein Regressionsrisiko für Titel, die zuvor zufällig funktionierten."
+    },
+    {
+      "type": "heading",
+      "text": "Verifizierung und nächste Schritte"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Autor erstellte und testete die Änderung lokal unter Linux Vulkan und entdeckte das Problem bei der Verfolgung des Tiefen-Readbacks mit KI-gestützter Analyse. Eine breitere Überprüfung sollte sich auf Titel konzentrieren, von denen bekannt ist, dass sie 16-Bit-Tiefenoberflächen verwenden (zum Beispiel bestimmte plattformübergreifende Launch-Titel), sowie auf Szenen, die mitten im Frame zwischen z16- und z24s8-Render-Targets wechseln. Automatisierte Regressions-Suites, die Prüfsummen des Tiefenpuffers mit einem Referenz-Renderer vergleichen, können verbleibende Format-Diskrepanzen aufdecken. Im Pull Request sind keine weiteren Codeänderungen beschrieben, daher gilt der aktuelle Fix vorbehaltlich der Community-Tests als vollständig."
+    }
+  ]
+}

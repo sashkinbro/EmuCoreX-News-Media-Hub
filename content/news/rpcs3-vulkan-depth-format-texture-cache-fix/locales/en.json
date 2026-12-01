@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-vulkan-depth-format-texture-cache-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 Fixes Inverted Depth Format Mapping in Vulkan Texture Cache",
+  "summary": "A single-character logic error in the Vulkan backend swapped 16-bit and 24-bit depth texture formats, breaking depth readback for affected titles. The fix restores correct format assignment for z16 and z24s8 surfaces.",
+  "heroAlt": "Close-up of a PlayStation 3 motherboard showing the RSX graphics chip and surrounding memory modules",
+  "searchKeywords": [
+    "RPCS3",
+    "Vulkan",
+    "depth format",
+    "texture cache",
+    "z16",
+    "z24s8",
+    "RSX emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20181",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "What was wrong"
+    },
+    {
+      "type": "paragraph",
+      "text": "In the Vulkan texture cache, the function `vk::cached_texture_section::create()` contained an inverted conditional when assigning GCM texture formats for depth surfaces. The original code used `!= rsx::surface_depth_format::z16` to decide between `CELL_GCM_TEXTURE_DEPTH16` and `CELL_GCM_TEXTURE_DEPTH24_D8`. This meant a surface reporting the 16-bit depth format (z16) received the 24-bit plus stencil format constant, while a 24-bit depth surface (z24s8) received the 16-bit constant. The mismatch caused the GPU driver to interpret depth data with the wrong bit layout, corrupting depth comparisons, shadow mapping, and any effect that reads back the depth buffer."
+    },
+    {
+      "type": "heading",
+      "text": "How the change works"
+    },
+    {
+      "type": "paragraph",
+      "text": "The patch flips the operator from `!=` to `==` so the ternary expression now reads `(surface->get_surface_depth_format() == rsx::surface_depth_format::z16) ? CELL_GCM_TEXTURE_DEPTH16 : CELL_GCM_TEXTURE_DEPTH24_D8`. When the RSX surface reports z16, the cache stores `CELL_GCM_TEXTURE_DEPTH16`; for any other depth format—currently only z24s8—it stores `CELL_GCM_TEXTURE_DEPTH24_D8`. The `swap_bytes` flag remains true for both paths because both formats require byte-swapping on little-endian hosts. No other logic in the texture cache is altered, keeping the risk surface minimal."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on players"
+    },
+    {
+      "type": "paragraph",
+      "text": "Games that rely on 16-bit depth buffers—often used for memory savings in early PS3 titles—or that mix z16 and z24s8 render targets will now see correct depth reconstruction. Symptoms of the bug included flickering shadows, incorrect occlusion culling, and z-fighting in scenes where the emulator previously fed the wrong format to the Vulkan driver. Because the fix is limited to the format selection branch, performance is unchanged; the only difference is that depth textures now match the hardware specification, improving visual accuracy without regression risk for titles that already worked by coincidence."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and next steps"
+    },
+    {
+      "type": "paragraph",
+      "text": "The author built and tested the change locally on Linux Vulkan and spotted the issue while tracing depth readback with AI-assisted analysis. Wider verification should focus on titles known to use 16-bit depth surfaces (for example, certain cross-platform launch titles) and on scenes that switch between z16 and z24s8 render targets mid-frame. Automated regression suites that compare depth buffer checksums against a reference renderer can catch any remaining format mismatches. No further code changes are described in the pull request, so the current fix is considered complete pending community testing."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-lightweight-mutex-work-area-state",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K 将轻量级互斥锁状态移至客户机内存工作区",
+  "summary": "内核现在直接从客户机内存的工作区读取和写入互斥锁所有者及锁定计数，而不是镜像一份宿主机端的副本。此前几个失败的一致性测试现已通过。",
+  "heroAlt": "一台放置在深色表面上的 PlayStation Vita 游戏机，屏幕关闭，展示了其独特的椭圆形外观和背部触摸板。",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "模拟器",
+    "emulator",
+    "内核",
+    "kernel",
+    "互斥锁",
+    "mutex",
+    "同步",
+    "synchronization"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "core": "核心"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4499",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "旧设计为何偏离硬件行为"
+    },
+    {
+      "type": "paragraph",
+      "text": "在真实的 PlayStation Vita 上，轻量级互斥锁（lightweight mutex）不过是调用者在自身地址空间内分配的一个小型结构体。内核不会保存所有者线程 ID 或递归锁定计数的私有影子副本；它在每次系统调用时都会直接读取和写入用户提供的工作区中的这些字段。Vita3K 之前的实现将宿主机端的副本保留在 LwMutex 对象内，并仅在特定路径上将其镜像回客户机内存。这种设计导致模拟器在游戏复制、移动或手动编辑工作区，或者当拥有该锁的线程退出导致内存无法访问时产生偏差。这种偏差表现为项目自动化一致性测试套件中错误的错误代码和缺失的状态变更。"
+    },
+    {
+      "type": "heading",
+      "text": "新实现如何保持同步"
+    },
+    {
+      "type": "paragraph",
+      "text": "该 pull request 从内核的 LwMutex 类中移除了重复的 owner 和 lockCount 字段。现在，所有的锁定（lock）、解锁（unlock）、尝试锁定（trylock）和信息（info）操作都会解引用客户机内存中的工作区指针，验证对齐和可访问性，并直接对该结构进行操作。创建操作会原子化地写入整个 SceKernelLwMutexWork 结构，包括计数非零时的初始所有者。当工作区无法读取或写入时，会返回一个新的错误代码 SCE_KERNEL_ERROR_LW_MUTEX_CAN_NOT_ACCESS (0x80028187)，取代了之前静默回退到陈旧宿主机数据的做法。调试组件也已更新，当工作区不可读时，它会显示“不可用”（unavailable）的计数和所有者，而不是完全隐藏该互斥锁。"
+    },
+    {
+      "type": "heading",
+      "text": "玩家和开发者将注意到什么"
+    },
+    {
+      "type": "paragraph",
+      "text": "此前失败的四个一致性测试现已通过：lw_copied_work_kernel_paths、lw_deleted_work_contended、lw_hand_built_work_areas 和 lw_work_area_freed。在实践中，这意味着游戏如果复制互斥锁工作区、手动构建工作区，或在另一线程阻塞于此时释放内存，将获得与真实硬件相同的错误代码和状态转换。依赖于跨复制结构进行递归锁定，或在锁定后直接检查工作区的游戏将表现正确。此项更改还消除了一类因内存管理序列异常导致内核内部副本与客户机内存不同步的错误。"
+    },
+    {
+      "type": "heading",
+      "text": "剩余差距与验证步骤"
+    },
+    {
+      "type": "paragraph",
+      "text": "测试预期文件仍列出若干轻量级互斥锁和条件变量测试为失败，包括 lw_hand_built_work_edits、lw_info_by_id_uid 和 lw_cond_errors。这些失败与工作区重构无关，反映了条件变量语义和 UID 查找中存在的其他已知差距。开发者可以通过运行内核测试套件并确认四个新通过的案例来验证此项更改，或者编写一个小型自制程序模块，在锁定互斥锁后复制其工作区，然后通过该副本进行解锁——在真实硬件和更新后的模拟器上，解锁操作均会成功，且原始工作区会反映出新的计数。"
+    }
+  ]
+}

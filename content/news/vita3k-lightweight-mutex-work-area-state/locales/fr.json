@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-lightweight-mutex-work-area-state",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K déplace l'état des mutex légers dans la zone de travail de la mémoire invité",
+  "summary": "Le noyau lit et écrit désormais le propriétaire du mutex et le compteur de verrouillage directement depuis la zone de travail dans la mémoire invité au lieu de refléter une copie côté hôte. Plusieurs tests de conformité qui échouaient auparavant sont désormais réussis.",
+  "heroAlt": "Une console PlayStation Vita posée sur une surface sombre, écran éteint, montrant sa forme ovale caractéristique et son pavé tactile arrière.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "émulateur",
+    "noyau",
+    "mutex",
+    "synchronisation",
+    "précision",
+    "emulation",
+    "kernel"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "core": "Noyau"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4499",
+    "implementation": "Correctif et revue"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Pourquoi l'ancienne conception s'écartait du comportement matériel"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sur la véritable PlayStation Vita, un mutex léger n'est rien de plus qu'une petite structure que l'appelant alloue dans son propre espace d'adressage. Le noyau ne conserve pas de copie privée de l'ID du thread propriétaire ou du compteur de verrouillage récursif ; il lit et écrit ces champs directement dans la zone de travail fournie par l'utilisateur à chaque appel système. L'implémentation précédente de Vita3K conservait une copie côté hôte à l'intérieur de l'objet LwMutex et la répercutait dans la mémoire invité uniquement sur certains chemins. Cette conception faisait diverger l'émulateur lorsque les jeux copiaient, déplaçaient ou modifiaient manuellement la zone de travail, ou lorsque la mémoire devenait inaccessible après la fin du thread propriétaire. La divergence se manifestait par des codes d'erreur erronés et des changements d'état manqués dans la suite de conformité automatisée du projet."
+    },
+    {
+      "type": "heading",
+      "text": "Comment la nouvelle implémentation reste synchronisée"
+    },
+    {
+      "type": "paragraph",
+      "text": "La pull request supprime les champs dupliqués owner et lockCount de la classe LwMutex du noyau. Toutes les opérations lock, unlock, trylock et info déréférencent désormais le pointeur de la zone de travail dans la mémoire invité, valident l'alignement et l'accessibilité, et opèrent sur la structure à cet endroit. La création écrit l'intégralité de la structure SceKernelLwMutexWork de manière atomique, y compris le propriétaire initial lorsque le compteur est non nul. Un nouveau code d'erreur, SCE_KERNEL_ERROR_LW_MUTEX_CAN_NOT_ACCESS (0x80028187), est renvoyé lorsque la zone de travail ne peut pas être lue ou écrite, remplaçant l'ancien repli silencieux vers des données hôtes obsolètes. Le widget de débogage a été mis à jour pour afficher \"indisponible\" pour le compteur et le propriétaire lorsque la zone de travail est illisible au lieu de masquer complètement le mutex."
+    },
+    {
+      "type": "heading",
+      "text": "Ce que les joueurs et les développeurs remarqueront"
+    },
+    {
+      "type": "paragraph",
+      "text": "Quatre tests de conformité qui échouaient auparavant sont désormais réussis : lw_copied_work_kernel_paths, lw_deleted_work_contended, lw_hand_built_work_areas et lw_work_area_freed. En pratique, cela signifie que les jeux qui dupliquent une zone de travail de mutex, en construisent une manuellement ou libèrent la mémoire alors qu'un autre thread est bloqué dessus recevront les mêmes codes d'erreur et transitions d'état que sur le matériel réel. Les titres qui reposent sur le verrouillage récursif via des structures copiées ou qui inspectent la zone de travail directement après un verrouillage se comporteront correctement. Ce changement élimine également une classe de bugs de désynchronisation où la copie interne du noyau dérivait de la mémoire invité après des séquences de gestion de mémoire inhabituelles."
+    },
+    {
+      "type": "heading",
+      "text": "Lacunes restantes et étapes de vérification"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le fichier des attentes de test liste toujours plusieurs tests de mutex légers et de variables de condition comme échoués, notamment lw_hand_built_work_edits, lw_info_by_id_uid et lw_cond_errors. Ces échecs ne sont pas liés à la refonte de la zone de travail et reflètent d'autres lacunes connues dans la sémantique des variables de condition et la recherche d'UID. Les développeurs peuvent vérifier le changement en exécutant la suite de tests du noyau et en confirmant les quatre nouveaux cas réussis, ou en écrivant un petit module homebrew qui copie une zone de travail de mutex après l'avoir verrouillée, puis la déverrouille via la copie — sur le matériel réel et sur l'émulateur mis à jour, le déverrouillage réussit et la zone de travail d'origine reflète le nouveau compteur."
+    }
+  ]
+}

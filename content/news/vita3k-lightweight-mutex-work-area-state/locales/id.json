@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-lightweight-mutex-work-area-state",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Memindahkan Status Mutex Ringan ke Area Kerja Memori Tamu",
+  "summary": "Kernel sekarang membaca dan menulis pemilik mutex serta jumlah kunci secara langsung dari area kerja di memori tamu, alih-alih mencerminkan salinan di sisi host. Beberapa pengujian kesesuaian yang sebelumnya gagal kini berhasil.",
+  "heroAlt": "Konsol PlayStation Vita diletakkan di atas permukaan gelap, layarnya mati, memperlihatkan bentuk oval yang khas dan panel sentuh belakang.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "kernel",
+    "mutex",
+    "sinkronisasi",
+    "akurasi",
+    "emulasi"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4499",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mengapa desain lama menyimpang dari perilaku perangkat keras"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pada PlayStation Vita asli, mutex ringan tidak lebih dari struktur kecil yang dialokasikan oleh pemanggil di ruang alamatnya sendiri. Kernel tidak menyimpan bayangan pribadi dari ID thread pemilik atau jumlah kunci rekursif; kernel membaca dan menulis bidang tersebut secara langsung di area kerja yang disediakan pengguna pada setiap panggilan sistem. Implementasi Vita3K sebelumnya menyimpan salinan di sisi host di dalam objek LwMutex dan mencerminkannya kembali ke memori tamu hanya pada jalur tertentu. Desain tersebut membuat emulator menyimpang ketika game menyalin, memindahkan, atau mengedit area kerja secara manual, atau ketika memori menjadi tidak dapat diakses setelah thread pemilik keluar. Penyimpangan tersebut muncul sebagai kode kesalahan yang salah dan perubahan status yang terlewatkan dalam rangkaian pengujian kesesuaian otomatis proyek."
+    },
+    {
+      "type": "heading",
+      "text": "Bagaimana implementasi baru tetap sinkron"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request ini menghapus bidang owner dan lockCount yang diduplikasi dari kelas LwMutex kernel. Semua operasi lock, unlock, trylock, dan info sekarang melakukan dereferensi penunjuk area kerja di memori tamu, memvalidasi penyelarasan dan aksesibilitas, serta beroperasi pada struktur di sana. Pembuatan menulis seluruh struktur SceKernelLwMutexWork secara atomik, termasuk pemilik awal ketika jumlahnya bukan nol. Kode kesalahan baru, SCE_KERNEL_ERROR_LW_MUTEX_CAN_NOT_ACCESS (0x80028187), dikembalikan ketika area kerja tidak dapat dibaca atau ditulis, menggantikan fallback diam sebelumnya ke data host yang usang. Widget debug diperbarui untuk menampilkan \"tidak tersedia\" untuk jumlah dan pemilik ketika area kerja tidak dapat dibaca, alih-alih menyembunyikan mutex sepenuhnya."
+    },
+    {
+      "type": "heading",
+      "text": "Apa yang akan diperhatikan oleh pemain dan pengembang"
+    },
+    {
+      "type": "paragraph",
+      "text": "Empat pengujian kesesuaian yang sebelumnya gagal kini berhasil: lw_copied_work_kernel_paths, lw_deleted_work_contended, lw_hand_built_work_areas, dan lw_work_area_freed. Dalam praktiknya, ini berarti game yang menduplikasi area kerja mutex, membangunnya secara manual, atau membebaskan memori saat thread lain diblokir di atasnya akan menerima kode kesalahan dan transisi status yang sama seperti pada perangkat keras asli. Judul yang mengandalkan penguncian rekursif di seluruh struktur yang disalin atau yang memeriksa area kerja secara langsung setelah penguncian akan berperilaku dengan benar. Perubahan ini juga menghilangkan kelas bug desinkronisasi di mana salinan internal kernel menyimpang dari memori tamu setelah urutan manajemen memori yang tidak biasa."
+    },
+    {
+      "type": "heading",
+      "text": "Kesenjangan yang tersisa dan langkah verifikasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "File ekspektasi pengujian masih mencantumkan beberapa pengujian lightweight-mutex dan condition-variable sebagai gagal, termasuk lw_hand_built_work_edits, lw_info_by_id_uid, dan lw_cond_errors. Kegagalan tersebut tidak terkait dengan refaktor area kerja dan mencerminkan kesenjangan lain yang diketahui dalam semantik condition-variable dan pencarian UID. Pengembang dapat memverifikasi perubahan ini dengan menjalankan rangkaian pengujian kernel dan mengonfirmasi empat kasus yang baru berhasil, atau dengan menulis modul homebrew kecil yang menyalin area kerja mutex setelah menguncinya dan kemudian membuka kunci melalui salinan tersebut — pada perangkat keras asli dan pada emulator yang diperbarui, pembukaan kunci berhasil dan area kerja asli mencerminkan jumlah yang baru."
+    }
+  ]
+}

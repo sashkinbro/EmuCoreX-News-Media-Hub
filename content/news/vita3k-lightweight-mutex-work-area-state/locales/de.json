@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-lightweight-mutex-work-area-state",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K verschiebt Lightweight Mutex-Status in den Guest Memory-Arbeitsbereich",
+  "summary": "Der Kernel liest und schreibt Mutex-Besitzer und Sperrzähler nun direkt aus dem Arbeitsbereich im Guest Memory, anstatt eine Kopie auf der Host-Seite zu spiegeln. Mehrere zuvor fehlerhafte Konformitätstests bestehen nun.",
+  "heroAlt": "Eine PlayStation Vita-Konsole auf einer dunklen Oberfläche, der Bildschirm ist aus, die charakteristische ovale Form und das hintere Touchpad sind zu sehen.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "Emulator",
+    "Kernel",
+    "Mutex",
+    "Synchronisation",
+    "Genauigkeit",
+    "Emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "Vita3K Pull Request #4499",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Warum das alte Design vom Hardware-Verhalten abwich"
+    },
+    {
+      "type": "paragraph",
+      "text": "Auf der echten PlayStation Vita ist ein Lightweight Mutex nichts weiter als eine kleine Struktur, die der Aufrufer in seinem eigenen Adressraum zuweist. Der Kernel führt keine private Schattenkopie der Besitzer-Thread-ID oder des rekursiven Sperrzählers; er liest und schreibt diese Felder bei jedem Systemaufruf direkt im vom Benutzer bereitgestellten Arbeitsbereich. Die vorherige Implementierung von Vita3K behielt eine Host-seitige Kopie innerhalb des LwMutex-Objekts bei und spiegelte diese nur auf bestimmten Pfaden zurück in den Guest Memory. Dieses Design führte dazu, dass der Emulator abwich, wenn Spiele den Arbeitsbereich kopierten, verschoben oder manuell bearbeiteten, oder wenn der Speicher nach dem Beenden des besitzenden Threads unzugänglich wurde. Die Abweichung zeigte sich in falschen Fehlercodes und verpassten Zustandsänderungen in der automatisierten Konformitätssuite des Projekts."
+    },
+    {
+      "type": "heading",
+      "text": "Wie die neue Implementierung synchron bleibt"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Pull Request entfernt die duplizierten Felder owner und lockCount aus der LwMutex-Klasse des Kernels. Alle Operationen für lock, unlock, trylock und info dereferenzieren nun den Arbeitsbereichszeiger im Guest Memory, validieren Ausrichtung und Zugriffsbarkeit und arbeiten direkt auf der dortigen Struktur. Die Erstellung schreibt die gesamte SceKernelLwMutexWork-Struktur atomar, einschließlich des anfänglichen Besitzers, wenn der Zähler ungleich Null ist. Ein neuer Fehlercode, SCE_KERNEL_ERROR_LW_MUTEX_CAN_NOT_ACCESS (0x80028187), wird zurückgegeben, wenn der Arbeitsbereich nicht gelesen oder geschrieben werden kann, was den vorherigen stillen Rückgriff auf veraltete Host-Daten ersetzt. Das Debug-Widget wurde aktualisiert, um bei nicht lesbarem Arbeitsbereich „nicht verfügbar“ für Zähler und Besitzer anzuzeigen, anstatt den Mutex vollständig auszublenden."
+    },
+    {
+      "type": "heading",
+      "text": "Was Spieler und Entwickler bemerken werden"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vier Konformitätstests, die zuvor fehlschlugen, bestehen nun: lw_copied_work_kernel_paths, lw_deleted_work_contended, lw_hand_built_work_areas und lw_work_area_freed. In der Praxis bedeutet dies, dass Spiele, die einen Mutex-Arbeitsbereich duplizieren, manuell erstellen oder den Speicher freigeben, während ein anderer Thread darauf blockiert ist, dieselben Fehlercodes und Zustandsübergänge erhalten wie auf echter Hardware. Titel, die sich auf rekursives Sperren über kopierte Strukturen verlassen oder den Arbeitsbereich direkt nach einer Sperre untersuchen, werden sich korrekt verhalten. Die Änderung eliminiert zudem eine Klasse von Desynchronisationsfehlern, bei denen die interne Kopie des Kernels nach ungewöhnlichen Speicherverwaltungssequenzen vom Guest Memory abwich."
+    },
+    {
+      "type": "heading",
+      "text": "Verbleibende Lücken und Verifizierungsschritte"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Test-Erwartungsdatei listet weiterhin mehrere Lightweight-Mutex- und Condition-Variable-Tests als fehlerhaft auf, darunter lw_hand_built_work_edits, lw_info_by_id_uid und lw_cond_errors. Diese Fehler stehen nicht im Zusammenhang mit der Umstrukturierung des Arbeitsbereichs und spiegeln andere bekannte Lücken in der Semantik von Condition-Variablen und der UID-Suche wider. Entwickler können die Änderung verifizieren, indem sie die Kernel-Testsuite ausführen und die vier neu bestandenen Fälle bestätigen, oder indem sie ein kleines Homebrew-Modul schreiben, das einen Mutex-Arbeitsbereich nach dem Sperren kopiert und dann über die Kopie entsperrt – auf echter Hardware und auf dem aktualisierten Emulator ist das Entsperren erfolgreich und der ursprüngliche Arbeitsbereich spiegelt den neuen Zähler wider."
+    }
+  ]
+}

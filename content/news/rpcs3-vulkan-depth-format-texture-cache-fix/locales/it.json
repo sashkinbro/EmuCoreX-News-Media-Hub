@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-vulkan-depth-format-texture-cache-fix",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 corregge la mappatura del formato di profondità invertito nella cache delle texture Vulkan",
+  "summary": "Un errore logico di un singolo carattere nel backend Vulkan scambiava i formati di texture di profondità a 16-bit e 24-bit, compromettendo la lettura della profondità per i titoli interessati. La correzione ripristina la corretta assegnazione del formato per le superfici z16 e z24s8.",
+  "heroAlt": "Primo piano di una scheda madre PlayStation 3 che mostra il chip grafico RSX e i moduli di memoria circostanti",
+  "searchKeywords": [
+    "RPCS3",
+    "Vulkan",
+    "depth format",
+    "formato di profondità",
+    "texture cache",
+    "cache delle texture",
+    "z16",
+    "z24s8",
+    "RSX emulation",
+    "emulazione RSX"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20181",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Cosa non funzionava"
+    },
+    {
+      "type": "paragraph",
+      "text": "Nella cache delle texture Vulkan, la funzione `vk::cached_texture_section::create()` conteneva una condizione invertita durante l'assegnazione dei formati di texture GCM per le superfici di profondità. Il codice originale utilizzava `!= rsx::surface_depth_format::z16` per decidere tra `CELL_GCM_TEXTURE_DEPTH16` e `CELL_GCM_TEXTURE_DEPTH24_D8`. Ciò significava che una superficie che riportava il formato di profondità a 16-bit (z16) riceveva la costante del formato a 24-bit più stencil, mentre una superficie di profondità a 24-bit (z24s8) riceveva la costante a 16-bit. La discrepanza causava l'interpretazione dei dati di profondità da parte del driver GPU con il layout di bit errato, corrompendo i confronti di profondità, lo shadow mapping e qualsiasi effetto che leggesse il buffer di profondità."
+    },
+    {
+      "type": "heading",
+      "text": "Come funziona la modifica"
+    },
+    {
+      "type": "paragraph",
+      "text": "La patch inverte l'operatore da `!=` a `==`, in modo che l'espressione ternaria ora legga `(surface->get_surface_depth_format() == rsx::surface_depth_format::z16) ? CELL_GCM_TEXTURE_DEPTH16 : CELL_GCM_TEXTURE_DEPTH24_D8`. Quando la superficie RSX riporta z16, la cache memorizza `CELL_GCM_TEXTURE_DEPTH16`; per qualsiasi altro formato di profondità—attualmente solo z24s8—memorizza `CELL_GCM_TEXTURE_DEPTH24_D8`. Il flag `swap_bytes` rimane true per entrambi i percorsi poiché entrambi i formati richiedono lo scambio di byte su host little-endian. Nessun'altra logica nella cache delle texture viene alterata, mantenendo il rischio minimo."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto sui giocatori"
+    },
+    {
+      "type": "paragraph",
+      "text": "I giochi che si basano su buffer di profondità a 16-bit—spesso utilizzati per risparmiare memoria nei primi titoli PS3—o che mescolano render target z16 e z24s8 vedranno ora una corretta ricostruzione della profondità. I sintomi del bug includevano ombre tremolanti, occlusion culling errato e z-fighting nelle scene in cui l'emulatore in precedenza forniva il formato sbagliato al driver Vulkan. Poiché la correzione è limitata al ramo di selezione del formato, le prestazioni rimangono invariate; l'unica differenza è che le texture di profondità ora corrispondono alle specifiche hardware, migliorando la precisione visiva senza rischi di regressione per i titoli che funzionavano già per coincidenza."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e passi successivi"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'autore ha compilato e testato la modifica localmente su Linux Vulkan e ha individuato il problema durante il tracciamento della lettura della profondità con un'analisi assistita dall'IA. Una verifica più ampia dovrebbe concentrarsi sui titoli noti per l'utilizzo di superfici di profondità a 16-bit (ad esempio, alcuni titoli di lancio multipiattaforma) e sulle scene che passano da render target z16 a z24s8 a metà frame. Suite di regressione automatizzate che confrontano i checksum del buffer di profondità con un renderer di riferimento possono rilevare eventuali discrepanze di formato rimanenti. Non sono descritte ulteriori modifiche al codice nella pull request, quindi la correzione attuale è considerata completa in attesa dei test della community."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-lightweight-mutex-work-area-state",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Moves Lightweight Mutex State Into Guest Memory Work Area",
+  "summary": "The kernel now reads and writes mutex owner and lock count directly from the work area in guest memory instead of mirroring a host-side copy. Several previously failing conformance tests now pass.",
+  "heroAlt": "A PlayStation Vita console resting on a dark surface, its screen off, showing the distinctive oval shape and rear touchpad.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "kernel",
+    "mutex",
+    "synchronization",
+    "accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4499",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Why the old design drifted from hardware behavior"
+    },
+    {
+      "type": "paragraph",
+      "text": "On the real PlayStation Vita, a lightweight mutex is nothing more than a small structure the caller allocates in its own address space. The kernel does not keep a private shadow of the owner thread ID or the recursive lock count; it reads and writes those fields directly in the user-provided work area on every system call. Vita3K's previous implementation kept a host-side copy inside the LwMutex object and mirrored it back to guest memory only on certain paths. That design made the emulator diverge when games copied, moved, or manually edited the work area, or when the memory became inaccessible after the owning thread exited. The divergence showed up as wrong error codes and missed state changes in the project's automated conformance suite."
+    },
+    {
+      "type": "heading",
+      "text": "How the new implementation stays in sync"
+    },
+    {
+      "type": "paragraph",
+      "text": "The pull request removes the duplicated owner and lockCount fields from the kernel's LwMutex class. All lock, unlock, trylock, and info operations now dereference the work-area pointer in guest memory, validate alignment and accessibility, and operate on the structure there. Creation writes the entire SceKernelLwMutexWork structure atomically, including the initial owner when the count is non-zero. A new error code, SCE_KERNEL_ERROR_LW_MUTEX_CAN_NOT_ACCESS (0x80028187), is returned when the work area cannot be read or written, replacing the previous silent fallback to stale host data. The debug widget was updated to show \"unavailable\" for count and owner when the work area is unreadable instead of hiding the mutex entirely."
+    },
+    {
+      "type": "heading",
+      "text": "What players and developers will notice"
+    },
+    {
+      "type": "paragraph",
+      "text": "Four conformance tests that previously failed now pass: lw_copied_work_kernel_paths, lw_deleted_work_contended, lw_hand_built_work_areas, and lw_work_area_freed. In practice this means games that duplicate a mutex work area, build one by hand, or free the memory while another thread is blocked on it will receive the same error codes and state transitions as on real hardware. Titles that rely on recursive locking across copied structures or that inspect the work area directly after a lock will behave correctly. The change also eliminates a class of desynchronization bugs where the kernel's internal copy drifted from guest memory after unusual memory-management sequences."
+    },
+    {
+      "type": "heading",
+      "text": "Remaining gaps and verification steps"
+    },
+    {
+      "type": "paragraph",
+      "text": "The test expectations file still lists several lightweight-mutex and condition-variable tests as failing, including lw_hand_built_work_edits, lw_info_by_id_uid, and lw_cond_errors. Those failures are unrelated to the work-area refactor and reflect other known gaps in condition-variable semantics and UID lookup. Developers can verify the change by running the kernel test suite and confirming the four newly passing cases, or by writing a small homebrew module that copies a mutex work area after locking it and then unlocks through the copy — on real hardware and on the updated emulator the unlock succeeds and the original work area reflects the new count."
+    }
+  ]
+}

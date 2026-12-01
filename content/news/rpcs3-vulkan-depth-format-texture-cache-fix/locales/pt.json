@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-vulkan-depth-format-texture-cache-fix",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 corrige mapeamento de formato de profundidade invertido no cache de texturas Vulkan",
+  "summary": "Um erro de lógica de um único caractere no backend Vulkan trocou os formatos de textura de profundidade de 16 bits e 24 bits, quebrando a leitura de profundidade para títulos afetados. A correção restaura a atribuição correta de formato para superfícies z16 e z24s8.",
+  "heroAlt": "Close-up de uma placa-mãe de PlayStation 3 mostrando o chip gráfico RSX e os módulos de memória ao redor",
+  "searchKeywords": [
+    "RPCS3",
+    "Vulkan",
+    "depth format",
+    "formato de profundidade",
+    "texture cache",
+    "cache de texturas",
+    "z16",
+    "z24s8",
+    "RSX emulation",
+    "emulação RSX"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Pull request do RPCS3 #20181",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "O que estava errado"
+    },
+    {
+      "type": "paragraph",
+      "text": "No cache de texturas Vulkan, a função `vk::cached_texture_section::create()` continha uma condicional invertida ao atribuir formatos de textura GCM para superfícies de profundidade. O código original usava `!= rsx::surface_depth_format::z16` para decidir entre `CELL_GCM_TEXTURE_DEPTH16` e `CELL_GCM_TEXTURE_DEPTH24_D8`. Isso significava que uma superfície reportando o formato de profundidade de 16 bits (z16) recebia a constante de formato de 24 bits mais stencil, enquanto uma superfície de profundidade de 24 bits (z24s8) recebia a constante de 16 bits. A incompatibilidade fazia com que o driver da GPU interpretasse os dados de profundidade com o layout de bits incorreto, corrompendo comparações de profundidade, mapeamento de sombras e qualquer efeito que faça a leitura do buffer de profundidade."
+    },
+    {
+      "type": "heading",
+      "text": "Como a mudança funciona"
+    },
+    {
+      "type": "paragraph",
+      "text": "O patch inverte o operador de `!=` para `==`, de modo que a expressão ternária agora seja lida como `(surface->get_surface_depth_format() == rsx::surface_depth_format::z16) ? CELL_GCM_TEXTURE_DEPTH16 : CELL_GCM_TEXTURE_DEPTH24_D8`. Quando a superfície RSX reporta z16, o cache armazena `CELL_GCM_TEXTURE_DEPTH16`; para qualquer outro formato de profundidade — atualmente apenas z24s8 — ele armazena `CELL_GCM_TEXTURE_DEPTH24_D8`. A flag `swap_bytes` permanece verdadeira para ambos os caminhos, pois ambos os formatos exigem troca de bytes em hosts little-endian. Nenhuma outra lógica no cache de texturas é alterada, mantendo a superfície de risco mínima."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto nos jogadores"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jogos que dependem de buffers de profundidade de 16 bits — frequentemente usados para economia de memória em títulos iniciais do PS3 — ou que misturam render targets z16 e z24s8 agora verão a reconstrução de profundidade correta. Os sintomas do bug incluíam sombras tremeluzentes, occlusion culling incorreto e z-fighting em cenas onde o emulador alimentava anteriormente o formato errado para o driver Vulkan. Como a correção é limitada ao branch de seleção de formato, o desempenho permanece inalterado; a única diferença é que as texturas de profundidade agora correspondem à especificação do hardware, melhorando a precisão visual sem risco de regressão para títulos que já funcionavam por coincidência."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e próximos passos"
+    },
+    {
+      "type": "paragraph",
+      "text": "O autor compilou e testou a mudança localmente no Linux Vulkan e detectou o problema ao rastrear a leitura de profundidade com análise assistida por IA. Uma verificação mais ampla deve focar em títulos conhecidos por usar superfícies de profundidade de 16 bits (por exemplo, certos títulos de lançamento multiplataforma) e em cenas que alternam entre render targets z16 e z24s8 no meio do frame. Suítes de regressão automatizadas que comparam checksums do buffer de profundidade contra um renderizador de referência podem detectar quaisquer incompatibilidades de formato restantes. Nenhuma outra alteração de código é descrita no pull request, portanto, a correção atual é considerada completa, aguardando testes da comunidade."
+    }
+  ]
+}

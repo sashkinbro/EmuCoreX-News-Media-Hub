@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-vulkan-depth-format-texture-cache-fix",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 Memperbaiki Pemetaan Format Kedalaman Terbalik pada Cache Tekstur Vulkan",
+  "summary": "Kesalahan logika satu karakter pada backend Vulkan menyebabkan tertukarnya format tekstur kedalaman 16-bit dan 24-bit, yang merusak pembacaan kedalaman pada judul game yang terdampak. Perbaikan ini mengembalikan penugasan format yang benar untuk permukaan z16 dan z24s8.",
+  "heroAlt": "Tampilan jarak dekat motherboard PlayStation 3 yang memperlihatkan chip grafis RSX dan modul memori di sekitarnya",
+  "searchKeywords": [
+    "RPCS3",
+    "Vulkan",
+    "depth format",
+    "format kedalaman",
+    "texture cache",
+    "cache tekstur",
+    "z16",
+    "z24s8",
+    "RSX emulation",
+    "emulasi RSX"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20181",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Apa yang salah"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pada cache tekstur Vulkan, fungsi `vk::cached_texture_section::create()` berisi kondisi terbalik saat menetapkan format tekstur GCM untuk permukaan kedalaman. Kode aslinya menggunakan `!= rsx::surface_depth_format::z16` untuk menentukan pilihan antara `CELL_GCM_TEXTURE_DEPTH16` dan `CELL_GCM_TEXTURE_DEPTH24_D8`. Ini berarti permukaan yang melaporkan format kedalaman 16-bit (z16) menerima konstanta format 24-bit plus stencil, sementara permukaan kedalaman 24-bit (z24s8) menerima konstanta 16-bit. Ketidakcocokan ini menyebabkan driver GPU menginterpretasikan data kedalaman dengan tata letak bit yang salah, sehingga merusak perbandingan kedalaman, shadow mapping, dan efek apa pun yang membaca kembali buffer kedalaman."
+    },
+    {
+      "type": "heading",
+      "text": "Bagaimana perubahan ini bekerja"
+    },
+    {
+      "type": "paragraph",
+      "text": "Patch ini membalik operator dari `!=` menjadi `==` sehingga ekspresi ternary sekarang terbaca `(surface->get_surface_depth_format() == rsx::surface_depth_format::z16) ? CELL_GCM_TEXTURE_DEPTH16 : CELL_GCM_TEXTURE_DEPTH24_D8`. Ketika permukaan RSX melaporkan z16, cache menyimpan `CELL_GCM_TEXTURE_DEPTH16`; untuk format kedalaman lainnya—saat ini hanya z24s8—cache menyimpan `CELL_GCM_TEXTURE_DEPTH24_D8`. Flag `swap_bytes` tetap bernilai true untuk kedua jalur karena kedua format memerlukan pertukaran byte pada host little-endian. Tidak ada logika lain dalam cache tekstur yang diubah, sehingga menjaga risiko seminimal mungkin."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak bagi pemain"
+    },
+    {
+      "type": "paragraph",
+      "text": "Game yang mengandalkan buffer kedalaman 16-bit—sering digunakan untuk penghematan memori pada judul-judul awal PS3—atau yang mencampur target render z16 dan z24s8 sekarang akan melihat rekonstruksi kedalaman yang benar. Gejala bug ini termasuk bayangan yang berkedip, occlusion culling yang salah, dan z-fighting pada adegan di mana emulator sebelumnya memberikan format yang salah ke driver Vulkan. Karena perbaikan terbatas pada cabang pemilihan format, performa tidak berubah; satu-satunya perbedaan adalah tekstur kedalaman sekarang sesuai dengan spesifikasi perangkat keras, meningkatkan akurasi visual tanpa risiko regresi untuk judul yang sebelumnya sudah berjalan secara kebetulan."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan langkah selanjutnya"
+    },
+    {
+      "type": "paragraph",
+      "text": "Penulis membangun dan menguji perubahan ini secara lokal di Linux Vulkan dan menemukan masalah tersebut saat melacak pembacaan kembali kedalaman dengan analisis berbantuan AI. Verifikasi yang lebih luas harus difokuskan pada judul yang diketahui menggunakan permukaan kedalaman 16-bit (misalnya, judul peluncuran lintas platform tertentu) dan pada adegan yang beralih antara target render z16 dan z24s8 di tengah frame. Rangkaian regresi otomatis yang membandingkan checksum buffer kedalaman dengan perender referensi dapat menangkap ketidakcocokan format yang tersisa. Tidak ada perubahan kode lebih lanjut yang dijelaskan dalam pull request tersebut, sehingga perbaikan saat ini dianggap lengkap sambil menunggu pengujian komunitas."
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-lightweight-mutex-work-area-state",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K traslada el estado de Mutex ligero al área de trabajo de memoria del invitado",
+  "summary": "El kernel ahora lee y escribe el propietario del mutex y el recuento de bloqueos directamente desde el área de trabajo en la memoria del invitado en lugar de reflejar una copia en el lado del host. Varias pruebas de conformidad que fallaban anteriormente ahora se superan.",
+  "heroAlt": "Una consola PlayStation Vita descansando sobre una superficie oscura, con la pantalla apagada, mostrando su distintiva forma ovalada y el panel táctil trasero.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulador",
+    "kernel",
+    "mutex",
+    "sincronización",
+    "precisión",
+    "emulación",
+    "núcleo"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "core": "Núcleo"
+  },
+  "sourceLabels": {
+    "change": "Pull request #4499 de Vita3K",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Por qué el diseño antiguo se alejaba del comportamiento del hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "En la PlayStation Vita real, un mutex ligero no es más que una pequeña estructura que el llamador asigna en su propio espacio de direcciones. El kernel no mantiene una sombra privada del ID del hilo propietario o del recuento de bloqueos recursivos; lee y escribe esos campos directamente en el área de trabajo proporcionada por el usuario en cada llamada al sistema. La implementación anterior de Vita3K mantenía una copia en el lado del host dentro del objeto LwMutex y la reflejaba de vuelta a la memoria del invitado solo en ciertas rutas. Ese diseño hacía que el emulador divergiera cuando los juegos copiaban, movían o editaban manualmente el área de trabajo, o cuando la memoria se volvía inaccesible después de que el hilo propietario terminaba. La divergencia se manifestaba como códigos de error incorrectos y cambios de estado omitidos en la suite de conformidad automatizada del proyecto."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo la nueva implementación se mantiene sincronizada"
+    },
+    {
+      "type": "paragraph",
+      "text": "El pull request elimina los campos duplicados owner y lockCount de la clase LwMutex del kernel. Todas las operaciones de lock, unlock, trylock e info ahora desreferencian el puntero del área de trabajo en la memoria del invitado, validan la alineación y la accesibilidad, y operan sobre la estructura allí. La creación escribe toda la estructura SceKernelLwMutexWork de forma atómica, incluido el propietario inicial cuando el recuento no es cero. Se devuelve un nuevo código de error, SCE_KERNEL_ERROR_LW_MUTEX_CAN_NOT_ACCESS (0x80028187), cuando el área de trabajo no se puede leer o escribir, reemplazando la anterior alternativa silenciosa de usar datos obsoletos del host. El widget de depuración se actualizó para mostrar \"no disponible\" para el recuento y el propietario cuando el área de trabajo es ilegible, en lugar de ocultar el mutex por completo."
+    },
+    {
+      "type": "heading",
+      "text": "Lo que notarán los jugadores y desarrolladores"
+    },
+    {
+      "type": "paragraph",
+      "text": "Cuatro pruebas de conformidad que fallaban anteriormente ahora se superan: lw_copied_work_kernel_paths, lw_deleted_work_contended, lw_hand_built_work_areas y lw_work_area_freed. En la práctica, esto significa que los juegos que duplican un área de trabajo de mutex, construyen una manualmente o liberan la memoria mientras otro hilo está bloqueado en ella, recibirán los mismos códigos de error y transiciones de estado que en el hardware real. Los títulos que dependen del bloqueo recursivo a través de estructuras copiadas o que inspeccionan el área de trabajo directamente después de un bloqueo se comportarán correctamente. El cambio también elimina una clase de errores de desincronización donde la copia interna del kernel se desviaba de la memoria del invitado después de secuencias inusuales de gestión de memoria."
+    },
+    {
+      "type": "heading",
+      "text": "Brechas restantes y pasos de verificación"
+    },
+    {
+      "type": "paragraph",
+      "text": "El archivo de expectativas de prueba todavía enumera varias pruebas de mutex ligero y variables de condición como fallidas, incluyendo lw_hand_built_work_edits, lw_info_by_id_uid y lw_cond_errors. Esos fallos no están relacionados con la refactorización del área de trabajo y reflejan otras brechas conocidas en la semántica de las variables de condición y la búsqueda de UID. Los desarrolladores pueden verificar el cambio ejecutando la suite de pruebas del kernel y confirmando los cuatro casos que ahora se superan, o escribiendo un pequeño módulo homebrew que copie un área de trabajo de mutex después de bloquearla y luego desbloquee a través de la copia; en el hardware real y en el emulador actualizado, el desbloqueo tiene éxito y el área de trabajo original refleja el nuevo recuento."
+    }
+  ]
+}

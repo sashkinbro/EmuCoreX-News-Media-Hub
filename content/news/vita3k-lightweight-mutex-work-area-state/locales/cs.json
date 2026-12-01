@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-lightweight-mutex-work-area-state",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K přesouvá stav lightweight mutexu do pracovní oblasti paměti hosta",
+  "summary": "Jádro nyní čte a zapisuje vlastníka mutexu a počet zámků přímo z pracovní oblasti v paměti hosta namísto zrcadlení kopie na straně hostitele. Několik dříve selhávajících testů shody nyní prochází.",
+  "heroAlt": "Konzole PlayStation Vita ležící na tmavém povrchu, její obrazovka je vypnutá, ukazující charakteristický oválný tvar a zadní touchpad.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulátor",
+    "jádro",
+    "mutex",
+    "synchronizace",
+    "přesnost"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "core": "Jádro"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4499",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Proč se starý návrh odchyloval od chování hardwaru"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na skutečné konzoli PlayStation Vita není lightweight mutex nic jiného než malá struktura, kterou si volající alokuje ve svém vlastním adresním prostoru. Jádro si neudržuje soukromou stínovou kopii ID vlákna vlastníka ani počet rekurzivních zámků; čte a zapisuje tato pole přímo v uživatelem poskytnuté pracovní oblasti při každém systémovém volání. Předchozí implementace Vita3K udržovala kopii na straně hostitele uvnitř objektu LwMutex a zrcadlila ji zpět do paměti hosta pouze v určitých cestách. Tento návrh způsobil, že se emulátor odchýlil, když hry kopírovaly, přesouvaly nebo ručně upravovaly pracovní oblast, nebo když se paměť stala nepřístupnou poté, co vlastnické vlákno skončilo. Odchylka se projevila jako chybné chybové kódy a chybějící změny stavu v automatizované sadě testů shody projektu."
+    },
+    {
+      "type": "heading",
+      "text": "Jak nová implementace udržuje synchronizaci"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tento pull request odstraňuje duplicitní pole owner a lockCount z třídy LwMutex v jádře. Všechny operace lock, unlock, trylock a info nyní dereferencují ukazatel na pracovní oblast v paměti hosta, ověřují zarovnání a přístupnost a pracují se strukturou přímo tam. Vytvoření atomicky zapíše celou strukturu SceKernelLwMutexWork, včetně počátečního vlastníka, pokud je počet nenulový. Nový chybový kód, SCE_KERNEL_ERROR_LW_MUTEX_CAN_NOT_ACCESS (0x80028187), je vrácen, když pracovní oblast nelze číst nebo zapisovat, čímž nahrazuje předchozí tiché selhání na zastaralá data hostitele. Widget ladění byl aktualizován tak, aby zobrazoval „nedostupné“ (unavailable) pro počet a vlastníka, pokud je pracovní oblast nečitelná, namísto úplného skrytí mutexu."
+    },
+    {
+      "type": "heading",
+      "text": "Co hráči a vývojáři zaznamenají"
+    },
+    {
+      "type": "paragraph",
+      "text": "Čtyři testy shody, které dříve selhávaly, nyní procházejí: lw_copied_work_kernel_paths, lw_deleted_work_contended, lw_hand_built_work_areas a lw_work_area_freed. V praxi to znamená, že hry, které duplikují pracovní oblast mutexu, vytvoří ji ručně nebo uvolní paměť, zatímco je na ní jiné vlákno zablokováno, obdrží stejné chybové kódy a přechody stavů jako na skutečném hardwaru. Tituly, které spoléhají na rekurzivní zamykání napříč zkopírovanými strukturami nebo které kontrolují pracovní oblast přímo po zamknutí, se budou chovat správně. Změna také eliminuje třídu chyb desynchronizace, kdy se interní kopie jádra rozešla s pamětí hosta po neobvyklých sekvencích správy paměti."
+    },
+    {
+      "type": "heading",
+      "text": "Zbývající mezery a kroky ověření"
+    },
+    {
+      "type": "paragraph",
+      "text": "Soubor s očekávanými výsledky testů stále uvádí několik testů lightweight-mutex a condition-variable jako selhávající, včetně lw_hand_built_work_edits, lw_info_by_id_uid a lw_cond_errors. Tato selhání nesouvisejí s refaktoringem pracovní oblasti a odrážejí další známé mezery v sémantice condition-variable a vyhledávání UID. Vývojáři mohou změnu ověřit spuštěním sady testů jádra a potvrzením čtyř nově procházejících případů, nebo napsáním malého homebrew modulu, který zkopíruje pracovní oblast mutexu po jeho zamknutí a poté jej odemkne skrze kopii — na skutečném hardwaru i na aktualizovaném emulátoru odemknutí proběhne úspěšně a původní pracovní oblast odráží nový počet."
+    }
+  ]
+}

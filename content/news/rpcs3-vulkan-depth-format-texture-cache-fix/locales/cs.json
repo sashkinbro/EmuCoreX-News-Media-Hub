@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-vulkan-depth-format-texture-cache-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 opravuje převrácené mapování formátu hloubky ve Vulkan texture cache",
+  "summary": "Logická chyba jediného znaku v backendu Vulkan způsobila záměnu 16bitových a 24bitových formátů hloubkových textur, což narušilo zpětné čtení hloubky u dotčených titulů. Oprava obnovuje správné přiřazení formátu pro povrchy z16 a z24s8.",
+  "heroAlt": "Detail základní desky PlayStation 3 zobrazující grafický čip RSX a okolní paměťové moduly",
+  "searchKeywords": [
+    "RPCS3",
+    "Vulkan",
+    "depth format",
+    "formát hloubky",
+    "texture cache",
+    "mezipaměť textur",
+    "z16",
+    "z24s8",
+    "RSX emulation",
+    "emulace RSX"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20181",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co bylo špatně"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ve Vulkan texture cache obsahovala funkce `vk::cached_texture_section::create()` převrácenou podmínku při přiřazování formátů textur GCM pro hloubkové povrchy. Původní kód používal `!= rsx::surface_depth_format::z16` k rozhodování mezi `CELL_GCM_TEXTURE_DEPTH16` a `CELL_GCM_TEXTURE_DEPTH24_D8`. To znamenalo, že povrch hlásící 16bitový formát hloubky (z16) obdržel konstantu pro 24bitový formát se stencil bufferem, zatímco 24bitový hloubkový povrch (z24s8) obdržel 16bitovou konstantu. Tato neshoda způsobila, že ovladač GPU interpretoval hloubková data se špatným bitovým rozložením, což poškodilo porovnávání hloubky, stínování (shadow mapping) a jakýkoli efekt, který čte hloubkový buffer."
+    },
+    {
+      "type": "heading",
+      "text": "Jak změna funguje"
+    },
+    {
+      "type": "paragraph",
+      "text": "Patch mění operátor z `!=` na `==`, takže ternární výraz nyní vypadá takto: `(surface->get_surface_depth_format() == rsx::surface_depth_format::z16) ? CELL_GCM_TEXTURE_DEPTH16 : CELL_GCM_TEXTURE_DEPTH24_D8`. Když povrch RSX nahlásí z16, mezipaměť uloží `CELL_GCM_TEXTURE_DEPTH16`; pro jakýkoli jiný formát hloubky – v současnosti pouze z24s8 – uloží `CELL_GCM_TEXTURE_DEPTH24_D8`. Příznak `swap_bytes` zůstává pro obě cesty pravdivý, protože oba formáty vyžadují prohození bajtů na hostitelích s little-endian architekturou. Žádná další logika v texture cache není změněna, čímž je riziko vedlejších účinků minimální."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na hráče"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hry, které spoléhají na 16bitové hloubkové buffery – často používané pro úsporu paměti u raných titulů pro PS3 – nebo které kombinují renderovací cíle z16 a z24s8, nyní uvidí správnou rekonstrukci hloubky. Mezi příznaky chyby patřilo blikání stínů, nesprávné ořezávání okluze (occlusion culling) a z-fighting ve scénách, kde emulátor dříve předával ovladači Vulkan nesprávný formát. Protože je oprava omezena na větev výběru formátu, výkon zůstává nezměněn; jediným rozdílem je, že hloubkové textury nyní odpovídají hardwarové specifikaci, což zlepšuje vizuální přesnost bez rizika regrese u titulů, které již fungovaly náhodou."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a další kroky"
+    },
+    {
+      "type": "paragraph",
+      "text": "Autor změnu lokálně sestavil a otestoval na Linuxu s Vulkanem a problém odhalil při sledování zpětného čtení hloubky pomocí analýzy s asistencí AI. Širší ověření by se mělo zaměřit na tituly, o kterých je známo, že používají 16bitové hloubkové povrchy (například některé multiplatformní startovní tituly), a na scény, které během snímku přepínají mezi renderovacími cíli z16 a z24s8. Automatizované regresní sady, které porovnávají kontrolní součty hloubkového bufferu s referenčním rendererem, mohou zachytit jakékoli zbývající neshody formátů. V pull requestu nejsou popsány žádné další změny kódu, takže současná oprava je považována za kompletní a čeká na komunitní testování."
+    }
+  ]
+}

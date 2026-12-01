@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-vulkan-depth-format-texture-cache-fix",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3, Vulkan 텍스처 캐시의 반전된 깊이 형식 매핑 수정",
+  "summary": "Vulkan 백엔드의 한 글자 논리 오류로 인해 16비트 및 24비트 깊이 텍스처 형식이 서로 바뀌어, 영향을 받는 타이틀의 깊이 리드백(depth readback)이 손상되었습니다. 이번 수정으로 z16 및 z24s8 표면에 대한 올바른 형식 할당이 복구되었습니다.",
+  "heroAlt": "RSX 그래픽 칩과 주변 메모리 모듈이 보이는 PlayStation 3 메인보드 근접 촬영",
+  "searchKeywords": [
+    "RPCS3",
+    "Vulkan",
+    "depth format",
+    "깊이 형식",
+    "texture cache",
+    "텍스처 캐시",
+    "z16",
+    "z24s8",
+    "RSX emulation",
+    "RSX 에뮬레이션"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "graphics": "그래픽"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20181",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "문제점"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vulkan 텍스처 캐시의 `vk::cached_texture_section::create()` 함수 내에서 깊이 표면에 대한 GCM 텍스처 형식을 할당할 때 조건문이 반전되어 있었습니다. 기존 코드는 `CELL_GCM_TEXTURE_DEPTH16`과 `CELL_GCM_TEXTURE_DEPTH24_D8` 사이를 결정하기 위해 `!= rsx::surface_depth_format::z16`을 사용했습니다. 이는 16비트 깊이 형식(z16)을 보고하는 표면이 24비트 플러스 스텐실 형식 상수를 할당받고, 24비트 깊이 표면(z24s8)이 16비트 상수를 할당받게 됨을 의미했습니다. 이러한 불일치로 인해 GPU 드라이버가 잘못된 비트 레이아웃으로 깊이 데이터를 해석하게 되어, 깊이 비교, 섀도우 매핑 및 깊이 버퍼를 읽어오는 모든 효과가 손상되었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "변경 사항의 작동 방식"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 패치는 연산자를 `!=`에서 `==`로 변경하여 삼항 연산식이 `(surface->get_surface_depth_format() == rsx::surface_depth_format::z16) ? CELL_GCM_TEXTURE_DEPTH16 : CELL_GCM_TEXTURE_DEPTH24_D8`가 되도록 수정했습니다. RSX 표면이 z16을 보고하면 캐시는 `CELL_GCM_TEXTURE_DEPTH16`을 저장하고, 그 외 다른 깊이 형식(현재는 z24s8만 해당)의 경우 `CELL_GCM_TEXTURE_DEPTH24_D8`을 저장합니다. `swap_bytes` 플래그는 두 형식 모두 리틀 엔디안 호스트에서 바이트 스와핑이 필요하므로 두 경로 모두에서 true로 유지됩니다. 텍스처 캐시의 다른 논리는 변경되지 않아 위험 요소를 최소화했습니다."
+    },
+    {
+      "type": "heading",
+      "text": "플레이어에게 미치는 영향"
+    },
+    {
+      "type": "paragraph",
+      "text": "초기 PS3 타이틀에서 메모리 절약을 위해 자주 사용되었거나 z16과 z24s8 렌더 타겟을 혼용하는 게임들은 이제 올바른 깊이 재구성을 확인할 수 있게 됩니다. 이 버그의 증상으로는 그림자 깜빡임, 잘못된 오클루전 컬링, 그리고 에뮬레이터가 Vulkan 드라이버에 잘못된 형식을 전달했던 장면에서의 z-파이팅 등이 있었습니다. 수정 사항이 형식 선택 분기에만 국한되어 성능 변화는 없으며, 유일한 차이점은 깊이 텍스처가 이제 하드웨어 사양과 일치하게 되어 우연히 정상 작동하던 타이틀에 대한 퇴행 위험 없이 시각적 정확도가 향상되었다는 점입니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 다음 단계"
+    },
+    {
+      "type": "paragraph",
+      "text": "작성자는 Linux Vulkan 환경에서 로컬로 변경 사항을 빌드 및 테스트했으며, AI 보조 분석을 통해 깊이 리드백을 추적하던 중 문제를 발견했습니다. 더 광범위한 검증은 16비트 깊이 표면을 사용하는 것으로 알려진 타이틀(예: 특정 크로스 플랫폼 출시 타이틀)과 프레임 중간에 z16과 z24s8 렌더 타겟을 전환하는 장면을 중심으로 이루어져야 합니다. 깊이 버퍼 체크섬을 참조 렌더러와 비교하는 자동화된 회귀 테스트 스위트를 통해 남아 있는 형식 불일치를 찾아낼 수 있습니다. Pull request에는 추가적인 코드 변경 사항이 설명되어 있지 않으므로, 현재 수정 사항은 커뮤니티 테스트를 거쳐 완료된 것으로 간주됩니다."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-vulkan-depth-format-texture-cache-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 修复了 Vulkan 纹理缓存中深度格式映射颠倒的问题",
+  "summary": "Vulkan 后端的一个单字符逻辑错误导致 16 位和 24 位深度纹理格式被交换，从而破坏了受影响游戏的深度回读功能。该修复程序恢复了 z16 和 z24s8 表面的正确格式分配。",
+  "heroAlt": "展示 RSX 图形芯片及周围内存模块的 PlayStation 3 主板特写",
+  "searchKeywords": [
+    "RPCS3",
+    "Vulkan",
+    "depth format",
+    "深度格式",
+    "texture cache",
+    "纹理缓存",
+    "z16",
+    "z24s8",
+    "RSX emulation",
+    "RSX 模拟"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20181",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "问题所在"
+    },
+    {
+      "type": "paragraph",
+      "text": "在 Vulkan 纹理缓存中，`vk::cached_texture_section::create()` 函数在为深度表面分配 GCM 纹理格式时包含一个颠倒的条件判断。原始代码使用 `!= rsx::surface_depth_format::z16` 来决定使用 `CELL_GCM_TEXTURE_DEPTH16` 还是 `CELL_GCM_TEXTURE_DEPTH24_D8`。这意味着报告 16 位深度格式 (z16) 的表面被分配了 24 位加模板格式常量，而 24 位深度表面 (z24s8) 则被分配了 16 位常量。这种不匹配导致 GPU 驱动程序以错误的位布局解释深度数据，从而破坏了深度比较、阴影映射以及任何读取深度缓冲区的效果。"
+    },
+    {
+      "type": "heading",
+      "text": "更改原理"
+    },
+    {
+      "type": "paragraph",
+      "text": "该补丁将运算符从 `!=` 更改为 `==`，因此三元表达式现在变为 `(surface->get_surface_depth_format() == rsx::surface_depth_format::z16) ? CELL_GCM_TEXTURE_DEPTH16 : CELL_GCM_TEXTURE_DEPTH24_D8`。当 RSX 表面报告 z16 时，缓存会存储 `CELL_GCM_TEXTURE_DEPTH16`；对于任何其他深度格式（目前仅为 z24s8），它会存储 `CELL_GCM_TEXTURE_DEPTH24_D8`。`swap_bytes` 标志在两条路径中均保持为 true，因为这两种格式在小端序主机上都需要进行字节交换。纹理缓存中的其他逻辑未作任何更改，从而将风险控制在最小范围内。"
+    },
+    {
+      "type": "heading",
+      "text": "对玩家的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "依赖 16 位深度缓冲区（常用于早期 PS3 游戏以节省内存）或混合使用 z16 和 z24s8 渲染目标的游戏，现在将获得正确的深度重建。该错误的症状包括阴影闪烁、遮挡剔除错误以及在模拟器之前向 Vulkan 驱动程序提供错误格式的场景中出现 z-fighting（深度冲突）。由于此修复仅限于格式选择分支，因此性能保持不变；唯一的区别是深度纹理现在符合硬件规范，在不增加已正常运行的游戏出现回归风险的前提下，提高了视觉准确性。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与后续步骤"
+    },
+    {
+      "type": "paragraph",
+      "text": "作者在 Linux Vulkan 上本地构建并测试了此更改，并在使用 AI 辅助分析追踪深度回读时发现了该问题。更广泛的验证应侧重于已知使用 16 位深度表面的游戏（例如某些跨平台的首发游戏），以及在帧中间切换 z16 和 z24s8 渲染目标的场景。将深度缓冲区校验和与参考渲染器进行比较的自动化回归测试套件可以捕获任何剩余的格式不匹配问题。pull request 中未描述进一步的代码更改，因此在社区测试完成之前，当前的修复被视为已完成。"
+    }
+  ]
+}

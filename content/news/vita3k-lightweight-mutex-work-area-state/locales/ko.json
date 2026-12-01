@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-lightweight-mutex-work-area-state",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K, 경량 뮤텍스 상태를 게스트 메모리 작업 영역으로 이전",
+  "summary": "이제 커널이 호스트 측 복사본을 미러링하는 대신 게스트 메모리의 작업 영역에서 뮤텍스 소유자와 잠금 횟수를 직접 읽고 씁니다. 이전에 실패했던 여러 적합성 테스트가 이제 통과됩니다.",
+  "heroAlt": "어두운 표면 위에 놓인 PlayStation Vita 콘솔, 화면은 꺼져 있으며 독특한 타원형 모양과 후면 터치패드가 보입니다.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "플레이스테이션 비타",
+    "emulator",
+    "에뮬레이터",
+    "kernel",
+    "커널",
+    "mutex",
+    "뮤텍스",
+    "synchronization"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "core": "코어"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4499",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "기존 설계가 하드웨어 동작에서 벗어난 이유"
+    },
+    {
+      "type": "paragraph",
+      "text": "실제 PlayStation Vita에서 경량 뮤텍스는 호출자가 자신의 주소 공간에 할당하는 작은 구조체에 불과합니다. 커널은 소유자 스레드 ID나 재귀적 잠금 횟수에 대한 비공개 섀도우 복사본을 유지하지 않으며, 모든 시스템 호출 시 사용자 제공 작업 영역의 해당 필드를 직접 읽고 씁니다. Vita3K의 이전 구현은 LwMutex 객체 내부에 호스트 측 복사본을 유지하고 특정 경로에서만 게스트 메모리로 다시 미러링했습니다. 이러한 설계는 게임이 작업 영역을 복사, 이동 또는 수동으로 편집하거나 소유 스레드가 종료된 후 메모리에 액세스할 수 없게 될 때 에뮬레이터의 동작을 다르게 만들었습니다. 이러한 차이는 프로젝트의 자동화된 적합성 테스트 모음에서 잘못된 오류 코드와 누락된 상태 변경으로 나타났습니다."
+    },
+    {
+      "type": "heading",
+      "text": "새로운 구현이 동기화를 유지하는 방법"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 pull request는 커널의 LwMutex 클래스에서 중복된 owner 및 lockCount 필드를 제거합니다. 이제 모든 lock, unlock, trylock 및 info 작업은 게스트 메모리의 작업 영역 포인터를 역참조하고, 정렬 및 액세스 가능성을 검증하며, 해당 구조체에서 직접 작동합니다. 생성 시에는 횟수가 0이 아닐 때의 초기 소유자를 포함하여 전체 SceKernelLwMutexWork 구조체를 원자적으로 기록합니다. 작업 영역을 읽거나 쓸 수 없을 때 새로운 오류 코드인 SCE_KERNEL_ERROR_LW_MUTEX_CAN_NOT_ACCESS (0x80028187)가 반환되며, 이는 이전의 오래된 호스트 데이터를 조용히 사용하던 방식에서 대체되었습니다. 디버그 위젯은 작업 영역을 읽을 수 없을 때 뮤텍스를 완전히 숨기는 대신 횟수와 소유자에 대해 \"사용 불가(unavailable)\"를 표시하도록 업데이트되었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "플레이어와 개발자가 주목할 점"
+    },
+    {
+      "type": "paragraph",
+      "text": "이전에 실패했던 4개의 적합성 테스트(lw_copied_work_kernel_paths, lw_deleted_work_contended, lw_hand_built_work_areas, lw_work_area_freed)가 이제 통과됩니다. 실제로 이는 뮤텍스 작업 영역을 복사하거나, 수동으로 생성하거나, 다른 스레드가 차단된 상태에서 메모리를 해제하는 게임들이 실제 하드웨어와 동일한 오류 코드 및 상태 전환을 수신하게 됨을 의미합니다. 복사된 구조체 전반에서 재귀적 잠금을 사용하거나 잠금 직후 작업 영역을 검사하는 타이틀이 올바르게 작동할 것입니다. 이번 변경은 비정상적인 메모리 관리 시퀀스 이후 커널의 내부 복사본이 게스트 메모리와 어긋나는 일련의 비동기화 버그도 제거합니다."
+    },
+    {
+      "type": "heading",
+      "text": "남은 과제 및 검증 단계"
+    },
+    {
+      "type": "paragraph",
+      "text": "테스트 기대값 파일에는 여전히 lw_hand_built_work_edits, lw_info_by_id_uid, lw_cond_errors를 포함하여 여러 경량 뮤텍스 및 조건 변수 테스트가 실패로 나열되어 있습니다. 이러한 실패는 작업 영역 리팩토링과는 무관하며, 조건 변수 의미론 및 UID 조회와 관련된 다른 알려진 격차를 반영합니다. 개발자는 커널 테스트 모음을 실행하여 새로 통과된 4가지 사례를 확인하거나, 뮤텍스를 잠근 후 작업 영역을 복사하고 복사본을 통해 잠금을 해제하는 작은 홈브류 모듈을 작성하여 변경 사항을 검증할 수 있습니다. 실제 하드웨어와 업데이트된 에뮬레이터 모두에서 잠금 해제는 성공하며 원래 작업 영역에는 새로운 횟수가 반영됩니다."
+    }
+  ]
+}

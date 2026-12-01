@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-lightweight-mutex-work-area-state",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K sposta lo stato dei mutex leggeri nell'area di lavoro della memoria guest",
+  "summary": "Il kernel ora legge e scrive il proprietario del mutex e il conteggio dei blocchi direttamente dall'area di lavoro nella memoria guest, invece di rispecchiare una copia lato host. Diversi test di conformità precedentemente falliti ora vengono superati.",
+  "heroAlt": "Una console PlayStation Vita appoggiata su una superficie scura, con lo schermo spento, che mostra la caratteristica forma ovale e il touchpad posteriore.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulatore",
+    "emulazione",
+    "kernel",
+    "mutex",
+    "sincronizzazione",
+    "accuratezza"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "Pull request di Vita3K #4499",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Perché il vecchio design si discostava dal comportamento dell'hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sulla vera PlayStation Vita, un mutex leggero non è altro che una piccola struttura che il chiamante alloca nel proprio spazio di indirizzamento. Il kernel non mantiene una copia shadow privata dell'ID del thread proprietario o del conteggio dei blocchi ricorsivi; legge e scrive tali campi direttamente nell'area di lavoro fornita dall'utente a ogni chiamata di sistema. La precedente implementazione di Vita3K manteneva una copia lato host all'interno dell'oggetto LwMutex e la rispecchiava nella memoria guest solo in determinati percorsi. Quel design faceva divergere l'emulatore quando i giochi copiavano, spostavano o modificavano manualmente l'area di lavoro, o quando la memoria diventava inaccessibile dopo l'uscita del thread proprietario. La divergenza si manifestava come codici di errore errati e cambiamenti di stato mancati nella suite di conformità automatizzata del progetto."
+    },
+    {
+      "type": "heading",
+      "text": "Come la nuova implementazione rimane sincronizzata"
+    },
+    {
+      "type": "paragraph",
+      "text": "La pull request rimuove i campi duplicati owner e lockCount dalla classe LwMutex del kernel. Tutte le operazioni di lock, unlock, trylock e info ora dereferenziano il puntatore all'area di lavoro nella memoria guest, convalidano l'allineamento e l'accessibilità, e operano sulla struttura presente in loco. La creazione scrive l'intera struttura SceKernelLwMutexWork in modo atomico, incluso il proprietario iniziale quando il conteggio è diverso da zero. Un nuovo codice di errore, SCE_KERNEL_ERROR_LW_MUTEX_CAN_NOT_ACCESS (0x80028187), viene restituito quando l'area di lavoro non può essere letta o scritta, sostituendo il precedente fallback silenzioso su dati host obsoleti. Il widget di debug è stato aggiornato per mostrare \"non disponibile\" per il conteggio e il proprietario quando l'area di lavoro è illeggibile, invece di nascondere completamente il mutex."
+    },
+    {
+      "type": "heading",
+      "text": "Cosa noteranno giocatori e sviluppatori"
+    },
+    {
+      "type": "paragraph",
+      "text": "Quattro test di conformità che in precedenza fallivano ora vengono superati: lw_copied_work_kernel_paths, lw_deleted_work_contended, lw_hand_built_work_areas e lw_work_area_freed. In pratica, ciò significa che i giochi che duplicano un'area di lavoro mutex, ne costruiscono una manualmente o liberano la memoria mentre un altro thread è bloccato su di essa riceveranno gli stessi codici di errore e le stesse transizioni di stato dell'hardware reale. I titoli che si basano sul blocco ricorsivo attraverso strutture copiate o che ispezionano l'area di lavoro direttamente dopo un blocco si comporteranno correttamente. La modifica elimina anche una classe di bug di desincronizzazione in cui la copia interna del kernel si discostava dalla memoria guest dopo sequenze insolite di gestione della memoria."
+    },
+    {
+      "type": "heading",
+      "text": "Lacune rimanenti e passaggi di verifica"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il file delle aspettative dei test elenca ancora diversi test sui mutex leggeri e sulle variabili di condizione come falliti, inclusi lw_hand_built_work_edits, lw_info_by_id_uid e lw_cond_errors. Tali fallimenti non sono correlati al refactoring dell'area di lavoro e riflettono altre lacune note nella semantica delle variabili di condizione e nella ricerca UID. Gli sviluppatori possono verificare la modifica eseguendo la suite di test del kernel e confermando i quattro casi appena superati, oppure scrivendo un piccolo modulo homebrew che copia un'area di lavoro mutex dopo averla bloccata e poi la sblocca attraverso la copia: sull'hardware reale e sull'emulatore aggiornato lo sblocco ha successo e l'area di lavoro originale riflette il nuovo conteggio."
+    }
+  ]
+}

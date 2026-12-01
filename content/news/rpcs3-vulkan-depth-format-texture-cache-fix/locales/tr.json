@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-vulkan-depth-format-texture-cache-fix",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3, Vulkan Doku Önbelleğindeki Ters Derinlik Formatı Eşlemesini Düzeltiyor",
+  "summary": "Vulkan arka ucundaki tek karakterlik bir mantık hatası, 16-bit ve 24-bit derinlik doku formatlarının yerini değiştirerek etkilenen oyunlarda derinlik geri okumasını bozuyordu. Düzeltme, z16 ve z24s8 yüzeyleri için doğru format atamasını geri yüklüyor.",
+  "heroAlt": "RSX grafik çipini ve çevresindeki bellek modüllerini gösteren bir PlayStation 3 anakartının yakın çekimi",
+  "searchKeywords": [
+    "RPCS3",
+    "Vulkan",
+    "depth format",
+    "derinlik formatı",
+    "texture cache",
+    "doku önbelleği",
+    "z16",
+    "z24s8",
+    "RSX emulation",
+    "RSX emülasyonu"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20181",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Sorun neydi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vulkan doku önbelleğinde, `vk::cached_texture_section::create()` fonksiyonu, derinlik yüzeyleri için GCM doku formatlarını atarken ters bir koşullu ifade içeriyordu. Orijinal kod, `CELL_GCM_TEXTURE_DEPTH16` ve `CELL_GCM_TEXTURE_DEPTH24_D8` arasında karar vermek için `!= rsx::surface_depth_format::z16` kullanıyordu. Bu, 16-bit derinlik formatını (z16) bildiren bir yüzeyin 24-bit artı stencil format sabitini alması, 24-bit derinlik yüzeyinin (z24s8) ise 16-bit sabitini alması anlamına geliyordu. Bu uyumsuzluk, GPU sürücüsünün derinlik verilerini yanlış bit düzeniyle yorumlamasına neden olarak derinlik karşılaştırmalarını, gölge haritalamayı ve derinlik arabelleğini geri okuyan tüm efektleri bozuyordu."
+    },
+    {
+      "type": "heading",
+      "text": "Değişiklik nasıl çalışıyor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Yama, operatörü `!=` yerine `==` olarak değiştiriyor, böylece üçlü ifade artık `(surface->get_surface_depth_format() == rsx::surface_depth_format::z16) ? CELL_GCM_TEXTURE_DEPTH16 : CELL_GCM_TEXTURE_DEPTH24_D8` şeklinde okunuyor. RSX yüzeyi z16 bildirdiğinde, önbellek `CELL_GCM_TEXTURE_DEPTH16` değerini saklıyor; diğer tüm derinlik formatları için (şu anda sadece z24s8) ise `CELL_GCM_TEXTURE_DEPTH24_D8` değerini saklıyor. `swap_bytes` bayrağı her iki yol için de doğru (true) kalmaya devam ediyor çünkü her iki format da little-endian ana bilgisayarlarda bayt değişimi gerektiriyor. Doku önbelleğindeki başka hiçbir mantık değiştirilmedi, bu da risk alanını minimumda tutuyor."
+    },
+    {
+      "type": "heading",
+      "text": "Oyuncular üzerindeki etkisi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Genellikle erken dönem PS3 oyunlarında bellek tasarrufu için kullanılan 16-bit derinlik arabelleklerine dayanan veya z16 ile z24s8 render hedeflerini karıştıran oyunlar artık doğru derinlik yeniden yapılandırmasını görecek. Hatanın belirtileri arasında titreyen gölgeler, yanlış tıkanıklık ayıklama (occlusion culling) ve emülatörün daha önce Vulkan sürücüsüne yanlış format gönderdiği sahnelerde z-fighting yer alıyordu. Düzeltme sadece format seçimi dalıyla sınırlı olduğundan performans değişmedi; tek fark, derinlik dokularının artık donanım spesifikasyonuyla eşleşmesi ve tesadüfen çalışan oyunlar için gerileme riski olmaksızın görsel doğruluğun artmasıdır."
+    },
+    {
+      "type": "heading",
+      "text": "Doğrulama ve sonraki adımlar"
+    },
+    {
+      "type": "paragraph",
+      "text": "Yazar, değişikliği yerel olarak Linux Vulkan üzerinde derleyip test etti ve derinlik geri okumasını yapay zeka destekli analizle izlerken sorunu tespit etti. Daha geniş kapsamlı doğrulama, 16-bit derinlik yüzeylerini kullandığı bilinen oyunlara (örneğin, belirli çapraz platform lansman oyunları) ve kare ortasında z16 ile z24s8 render hedefleri arasında geçiş yapan sahnelere odaklanmalıdır. Derinlik arabelleği sağlama toplamlarını referans bir renderlayıcı ile karşılaştıran otomatik gerileme testleri, kalan format uyumsuzluklarını yakalayabilir. Pull request içerisinde başka bir kod değişikliği tanımlanmadığından, mevcut düzeltme topluluk testleri beklenirken tamamlanmış kabul edilmektedir."
+    }
+  ]
+}

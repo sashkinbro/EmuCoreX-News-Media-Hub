@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-vulkan-depth-format-texture-cache-fix",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 naprawia odwrócone mapowanie formatu głębi w pamięci podręcznej tekstur Vulkan",
+  "summary": "Jednoznakowy błąd logiczny w backendzie Vulkan powodował zamianę 16-bitowych i 24-bitowych formatów tekstur głębi, co psuło odczyt głębi w dotkniętych tym problemem tytułach. Poprawka przywraca prawidłowe przypisanie formatów dla powierzchni z16 i z24s8.",
+  "heroAlt": "Zbliżenie na płytę główną PlayStation 3 z widocznym układem graficznym RSX i otaczającymi go modułami pamięci",
+  "searchKeywords": [
+    "RPCS3",
+    "Vulkan",
+    "depth format",
+    "format głębi",
+    "texture cache",
+    "pamięć podręczna tekstur",
+    "z16",
+    "z24s8",
+    "RSX emulation",
+    "emulacja RSX"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20181",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co było nie tak"
+    },
+    {
+      "type": "paragraph",
+      "text": "W pamięci podręcznej tekstur Vulkan funkcja `vk::cached_texture_section::create()` zawierała odwrócony warunek podczas przypisywania formatów tekstur GCM dla powierzchni głębi. Oryginalny kod używał `!= rsx::surface_depth_format::z16` do wyboru między `CELL_GCM_TEXTURE_DEPTH16` a `CELL_GCM_TEXTURE_DEPTH24_D8`. Oznaczało to, że powierzchnia zgłaszająca 16-bitowy format głębi (z16) otrzymywała stałą formatu 24-bitowego z kanałem stencil, podczas gdy 24-bitowa powierzchnia głębi (z24s8) otrzymywała stałą 16-bitową. Niedopasowanie to powodowało, że sterownik GPU interpretował dane głębi z błędnym układem bitów, co prowadziło do uszkodzenia porównań głębi, mapowania cieni oraz wszelkich efektów wymagających odczytu bufora głębi."
+    },
+    {
+      "type": "heading",
+      "text": "Jak działa ta zmiana"
+    },
+    {
+      "type": "paragraph",
+      "text": "Poprawka zmienia operator z `!=` na `==`, dzięki czemu wyrażenie trójskładnikowe brzmi teraz: `(surface->get_surface_depth_format() == rsx::surface_depth_format::z16) ? CELL_GCM_TEXTURE_DEPTH16 : CELL_GCM_TEXTURE_DEPTH24_D8`. Gdy powierzchnia RSX zgłasza z16, pamięć podręczna przechowuje `CELL_GCM_TEXTURE_DEPTH16`; dla każdego innego formatu głębi — obecnie tylko z24s8 — przechowuje `CELL_GCM_TEXTURE_DEPTH24_D8`. Flaga `swap_bytes` pozostaje ustawiona na true dla obu ścieżek, ponieważ oba formaty wymagają zamiany bajtów na hostach typu little-endian. Żadna inna logika w pamięci podręcznej tekstur nie została zmieniona, co minimalizuje ryzyko wystąpienia błędów."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na graczy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gry polegające na 16-bitowych buforach głębi — często używanych w celu oszczędności pamięci we wczesnych tytułach na PS3 — lub te, które łączą cele renderowania z16 i z24s8, będą teraz poprawnie rekonstruować głębię. Objawy błędu obejmowały migoczące cienie, nieprawidłowe usuwanie niewidocznych powierzchni (occlusion culling) oraz z-fighting w scenach, w których emulator wcześniej przekazywał błędny format do sterownika Vulkan. Ponieważ poprawka ogranicza się tylko do gałęzi wyboru formatu, wydajność pozostaje bez zmian; jedyną różnicą jest to, że tekstury głębi są teraz zgodne ze specyfikacją sprzętową, co poprawia dokładność wizualną bez ryzyka regresji dla tytułów, które działały poprawnie przez przypadek."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i kolejne kroki"
+    },
+    {
+      "type": "paragraph",
+      "text": "Autor zbudował i przetestował zmianę lokalnie na systemie Linux z Vulkanem i wykrył problem podczas śledzenia odczytu głębi przy użyciu analizy wspomaganej przez AI. Szersza weryfikacja powinna skupić się na tytułach znanych z używania 16-bitowych powierzchni głębi (na przykład niektórych międzyplatformowych tytułach startowych) oraz na scenach, które przełączają się między celami renderowania z16 i z24s8 w trakcie klatki. Zautomatyzowane zestawy testów regresyjnych, porównujące sumy kontrolne bufora głębi z referencyjnym rendererem, mogą wykryć wszelkie pozostałe niedopasowania formatów. W pull request nie opisano żadnych dalszych zmian w kodzie, więc obecna poprawka jest uważana za kompletną, oczekując na testy społeczności."
+    }
+  ]
+}

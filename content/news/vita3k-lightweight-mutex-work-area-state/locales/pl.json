@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-lightweight-mutex-work-area-state",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K przenosi stan Lightweight Mutex do obszaru roboczego pamięci gościa",
+  "summary": "Jądro odczytuje i zapisuje teraz właściciela mutexa oraz licznik blokad bezpośrednio z obszaru roboczego w pamięci gościa, zamiast korzystać z kopii po stronie hosta. Kilka testów zgodności, które wcześniej kończyły się niepowodzeniem, teraz przechodzi pomyślnie.",
+  "heroAlt": "Konsola PlayStation Vita spoczywająca na ciemnej powierzchni, z wyłączonym ekranem, ukazująca charakterystyczny owalny kształt i tylny panel dotykowy.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "jądro",
+    "kernel",
+    "mutex",
+    "synchronizacja",
+    "dokładność",
+    "accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "core": "Rdzeń"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4499",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Dlaczego stary projekt odbiegał od zachowania sprzętu"
+    },
+    {
+      "type": "paragraph",
+      "text": "W prawdziwej konsoli PlayStation Vita, lightweight mutex to nic innego jak mała struktura, którą wywołujący przydziela we własnej przestrzeni adresowej. Jądro nie przechowuje prywatnej kopii identyfikatora wątku właściciela ani rekurencyjnego licznika blokad; odczytuje i zapisuje te pola bezpośrednio w dostarczonym przez użytkownika obszarze roboczym przy każdym wywołaniu systemowym. Poprzednia implementacja Vita3K przechowywała kopię po stronie hosta wewnątrz obiektu LwMutex i synchronizowała ją z pamięcią gościa tylko w określonych ścieżkach. Taki projekt powodował rozbieżności w emulatorze, gdy gry kopiowały, przenosiły lub ręcznie edytowały obszar roboczy, albo gdy pamięć stawała się niedostępna po zakończeniu wątku będącego właścicielem. Rozbieżności te objawiały się błędnymi kodami błędów i pominiętymi zmianami stanu w zautomatyzowanym pakiecie testów zgodności projektu."
+    },
+    {
+      "type": "heading",
+      "text": "Jak nowa implementacja utrzymuje synchronizację"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request usuwa zduplikowane pola owner i lockCount z klasy LwMutex jądra. Wszystkie operacje lock, unlock, trylock oraz info odwołują się teraz do wskaźnika obszaru roboczego w pamięci gościa, weryfikują wyrównanie i dostępność oraz operują na znajdującej się tam strukturze. Operacja tworzenia zapisuje całą strukturę SceKernelLwMutexWork atomowo, włącznie z początkowym właścicielem, gdy licznik jest niezerowy. Nowy kod błędu, SCE_KERNEL_ERROR_LW_MUTEX_CAN_NOT_ACCESS (0x80028187), jest zwracany, gdy obszar roboczy nie może zostać odczytany lub zapisany, zastępując poprzedni cichy powrót do nieaktualnych danych hosta. Widżet debugowania został zaktualizowany, aby wyświetlać \"niedostępne\" dla licznika i właściciela, gdy obszar roboczy jest nieczytelny, zamiast całkowitego ukrywania mutexa."
+    },
+    {
+      "type": "heading",
+      "text": "Co zauważą gracze i programiści"
+    },
+    {
+      "type": "paragraph",
+      "text": "Cztery testy zgodności, które wcześniej kończyły się niepowodzeniem, teraz przechodzą pomyślnie: lw_copied_work_kernel_paths, lw_deleted_work_contended, lw_hand_built_work_areas oraz lw_work_area_freed. W praktyce oznacza to, że gry, które kopiują obszar roboczy mutexa, budują go ręcznie lub zwalniają pamięć, podczas gdy inny wątek jest na niej zablokowany, otrzymają te same kody błędów i przejścia stanów, co na prawdziwym sprzęcie. Tytuły polegające na rekurencyjnym blokowaniu skopiowanych struktur lub sprawdzające obszar roboczy bezpośrednio po blokadzie będą działać poprawnie. Zmiana eliminuje również klasę błędów desynchronizacji, w których wewnętrzna kopia jądra odbiegała od pamięci gościa po nietypowych sekwencjach zarządzania pamięcią."
+    },
+    {
+      "type": "heading",
+      "text": "Pozostałe luki i kroki weryfikacji"
+    },
+    {
+      "type": "paragraph",
+      "text": "Plik oczekiwań testowych nadal wymienia kilka testów lightweight-mutex i condition-variable jako nieudane, w tym lw_hand_built_work_edits, lw_info_by_id_uid oraz lw_cond_errors. Te niepowodzenia nie są związane z refaktoryzacją obszaru roboczego i odzwierciedlają inne znane luki w semantyce zmiennych warunkowych i wyszukiwaniu UID. Programiści mogą zweryfikować zmianę, uruchamiając pakiet testów jądra i potwierdzając cztery nowo zaliczone przypadki, lub pisząc mały moduł homebrew, który kopiuje obszar roboczy mutexa po jego zablokowaniu, a następnie odblokowuje go poprzez kopię — na prawdziwym sprzęcie oraz na zaktualizowanym emulatorze odblokowanie kończy się sukcesem, a oryginalny obszar roboczy odzwierciedla nowy stan licznika."
+    }
+  ]
+}
