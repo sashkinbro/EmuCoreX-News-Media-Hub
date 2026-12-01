@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-savestate-serialization-data-discard-fix",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Behebung von Savestate-Beschädigungen und Abstürzen bei großen Serialisierungsdateien",
+  "summary": "Ein Logik-Fix in den Serialisierungs-Handlern von RPCS3 verhindert Abstürze und Datenverlust beim Laden großer Savestates, was insbesondere Titel wie Resident Evil 6 und The Last of Us betrifft.",
+  "heroAlt": "Eine Nahaufnahme des glänzend schwarzen Gehäuses und der silbernen Zierleiste einer PlayStation 3 Konsole.",
+  "searchKeywords": [
+    "RPCS3",
+    "Savestates",
+    "Serialisierung",
+    "Resident Evil 6",
+    "Emulationsgenauigkeit",
+    "Zstd-Komprimierung",
+    "Speicherstände"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "savestates": "Savestates"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 Pull-Request #20179",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Logikfehler in der Verwaltung von Serialisierungsdaten"
+    },
+    {
+      "type": "paragraph",
+      "text": "RPCS3 verwendet ein Serialisierungssystem zur Verwaltung von Savestates, was das Lesen und Schreiben großer Datenmengen auf den Datenträger beinhaltet. Ein spezifischer Logikfehler trat auf, wenn der Emulator versuchte, den Speicher zu verwalten, indem er bereits verarbeitete Daten durch einen Prozess namens „Breathing“ verwarf. Wenn die aktuelle Leseposition exakt mit dem Beginn der gepufferten Daten übereinstimmte, erkannte das System nicht, dass noch ungelesene Daten vorhanden waren. Anstatt den Puffer beizubehalten, wurde ein Pfad eingeschlagen, der alle geladenen Daten verwarf. In komprimierten Handlern führte dies zu einer fehlerhaften Offset-Berechnung, die einen Absturz bei der Verifizierungsprüfung auslöste. In unkomprimierten Szenarien wurden einfach valide Daten gelöscht, die für den Ladevorgang noch benötigt wurden."
+    },
+    {
+      "type": "heading",
+      "text": "Implementierung von Early-Returns für Puffersicherheit"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Lösung umfasst einen gezielten Early-Return innerhalb des Dateioperations-Handlers über drei primäre Serialisierungs-Handler hinweg: unkomprimiert, standardmäßig komprimiert und Zstandard-komprimiert. Durch die Prüfung, ob die aktuelle Position dem Daten-Offset zu Beginn eines Verwerfungsvorgangs entspricht, erkennt der Code nun, dass noch keine Daten tatsächlich verworfen werden müssen. Dies verhindert, dass der Emulator in die Logik eintritt, die den Daten-Offset über die aktuelle Position hinaus erhöht oder den Puffer vorzeitig leert. Diese kleine, aber kritische Prüfung stellt sicher, dass der interne Zustand des Serialisierungsarchivs mit den tatsächlichen Dateidaten synchronisiert bleibt, die vom Speicherlaufwerk verarbeitet werden, wodurch die Datenintegrität bei komplexen Lesevorgängen gewahrt bleibt."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf die Stabilität bei großen Savestates"
+    },
+    {
+      "type": "paragraph",
+      "text": "Für Spieler bedeutet diese Änderung direkt eine verbesserte Zuverlässigkeit bei der Nutzung der Savestate-Funktion, insbesondere bei komplexen Titeln mit massivem Speicherbedarf. Spiele wie Resident Evil 6, die Zstd-komprimierte Savestates von über 1,5 GB erzeugen, litten zuvor aufgrund dieses Pufferverwaltungsfehlers unter deterministischen Abstürzen während der Ladephase. Andere anspruchsvolle Titel wie The Last of Us profitieren ebenfalls von stabileren Round-Trip-Speicher- und Ladevorgängen. Indem sichergestellt wird, dass große Dateien korrekt verarbeitet werden, ohne interne Verifizierungsfehler auszulösen, bietet der Emulator eine nahtlosere Erfahrung für Benutzer, die auf Savestates angewiesen sind, um ihren Fortschritt in umfangreichen PlayStation 3 Titeln zu verwalten."
+    },
+    {
+      "type": "heading",
+      "text": "Verifizierung und zukünftige Zuverlässigkeit"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Fix wurde bei mehreren hochkarätigen Spielen streng verifiziert, um sicherzustellen, dass keine Regressionen eingeführt wurden. Tests in Linux-Umgebungen mit High-End-Hardware bestätigten, dass Resident Evil 6 nun ohne den bisherigen deterministischen Absturz in Zeile 942 des Serialisierungs-Erweiterungscodes lädt. Darüber hinaus zeigten Tests bei Killzone 2 und Ghost Recon: Future Soldier keinerlei Fehler während des Ladevorgangs. Dieses Update stärkt die Stabilität des Serialisierungs-Backends, das eine grundlegende Komponente für Funktionen wie Savestates und Netzwerksynchronisation darstellt. Entwickler und Benutzer können nun ein konsistentes Verhalten erwarten, unabhängig von der verwendeten Komprimierungsmethode oder der Größe der vom Emulator generierten Speicherdaten."
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-savestate-serialization-data-discard-fix",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Correction de la corruption des savestates et des plantages dans les fichiers de sérialisation volumineux",
+  "summary": "Une correction logique dans les gestionnaires de sérialisation de RPCS3 empêche les plantages et la perte de données lors du chargement de savestates volumineuses, affectant spécifiquement des titres comme Resident Evil 6 et The Last of Us.",
+  "heroAlt": "Un gros plan sur la finition noire brillante et les garnitures argentées d'une console PlayStation 3.",
+  "searchKeywords": [
+    "RPCS3",
+    "savestates",
+    "états de sauvegarde",
+    "serialization",
+    "sérialisation",
+    "Resident Evil 6",
+    "emulation accuracy",
+    "précision de l'émulation",
+    "Zstd compression"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "savestates": "États de sauvegarde"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20179",
+    "implementation": "Patch et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Erreur logique dans la gestion des données de sérialisation"
+    },
+    {
+      "type": "paragraph",
+      "text": "RPCS3 utilise un système de sérialisation pour gérer les savestates, ce qui implique la lecture et l'écriture de grandes quantités de données sur le disque. Une erreur logique spécifique se produisait lorsque l'émulateur tentait de gérer la mémoire en rejetant les données déjà traitées via un processus appelé « breathing ». Si la position de lecture actuelle correspondait exactement au début des données mises en mémoire tampon, le système ne parvenait pas à reconnaître qu'il restait des données non lues. Au lieu de maintenir le tampon, il passait par un chemin qui rejetait toutes les données chargées. Dans les gestionnaires compressés, cela entraînait un calcul d'offset incorrect, déclenchant un plantage par échec de vérification. Dans les scénarios non compressés, cela effaçait simplement des données valides encore nécessaires au processus de chargement."
+    },
+    {
+      "type": "heading",
+      "text": "Implémentation de retours anticipés pour la sécurité du tampon"
+    },
+    {
+      "type": "paragraph",
+      "text": "La solution consiste en un retour anticipé (early return) ciblé dans le gestionnaire d'opérations de fichiers à travers trois gestionnaires de sérialisation principaux : non compressé, compressé standard et compressé Zstandard. En vérifiant si la position actuelle est égale à l'offset des données au début d'une opération de rejet, le code identifie désormais qu'aucune donnée n'a encore besoin d'être rejetée. Cela empêche l'émulateur d'entrer dans la logique qui incrémente l'offset des données au-delà de la position actuelle ou d'effacer le tampon prématurément. Cette vérification mineure mais critique garantit que l'état interne de l'archive de sérialisation reste synchronisé avec les données réelles du fichier traitées depuis le disque de stockage, préservant l'intégrité des données lors d'opérations de lecture complexes."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur la stabilité pour les savestates volumineuses"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour les joueurs, ce changement se traduit directement par une fiabilité accrue lors de l'utilisation de la fonction savestate, en particulier dans les titres complexes ayant une empreinte mémoire massive. Des jeux comme Resident Evil 6, qui génère des savestates compressées en Zstd de plus de 1,5 Go, souffraient auparavant de plantages déterministes pendant la phase de chargement en raison de cette erreur de gestion de tampon. D'autres titres lourds, tels que The Last of Us, bénéficient également d'opérations de sauvegarde et de rechargement plus stables. En garantissant que les fichiers volumineux sont traités correctement sans déclencher d'échecs de vérification interne, l'émulateur offre une expérience plus fluide aux utilisateurs qui comptent sur les savestates pour gérer leur progression dans les longs titres PlayStation 3."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et fiabilité future"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le correctif a été rigoureusement vérifié sur plusieurs jeux de premier plan pour s'assurer qu'aucune régression n'a été introduite. Des tests sur des environnements Linux avec du matériel haut de gamme ont confirmé que Resident Evil 6 se charge désormais sans le plantage déterministe précédent à la ligne 942 du code d'extension de sérialisation. De plus, des tests sur Killzone 2 et Ghost Recon: Future Soldier n'ont montré aucune erreur pendant le processus de chargement. Cette mise à jour renforce la stabilité du backend de sérialisation, qui est un composant fondamental pour des fonctionnalités telles que les savestates et la synchronisation réseau. Les développeurs et les utilisateurs peuvent désormais s'attendre à un comportement cohérent, quels que soient la méthode de compression utilisée ou la taille des données de sauvegarde générées par l'émulateur."
+    }
+  ]
+}

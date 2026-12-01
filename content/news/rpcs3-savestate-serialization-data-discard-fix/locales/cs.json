@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-savestate-serialization-data-discard-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Oprava poškození savestatů a pádů u velkých serializačních souborů",
+  "summary": "Oprava logiky v serializačních handlerech RPCS3 zabraňuje pádům a ztrátě dat při načítání velkých savestatů, což se týká zejména titulů jako Resident Evil 6 a The Last of Us.",
+  "heroAlt": "Detailní záběr na lesklý černý povrch a stříbrné lemování konzole PlayStation 3.",
+  "searchKeywords": [
+    "RPCS3",
+    "savestates",
+    "savestaty",
+    "serialization",
+    "serializace",
+    "Resident Evil 6",
+    "emulation accuracy",
+    "přesnost emulace",
+    "Zstd compression",
+    "Zstd komprese"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "savestates": "Uložené stavy"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20179",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Logická chyba ve správě serializačních dat"
+    },
+    {
+      "type": "paragraph",
+      "text": "RPCS3 využívá serializační systém pro správu savestatů, což zahrnuje čtení a zápis velkého množství dat na disk. Ke specifické logické chybě docházelo, když se emulátor pokoušel spravovat paměť zahazováním již zpracovaných dat prostřednictvím procesu zvaného breathing. Pokud se aktuální pozice čtení přesně shodovala se začátkem bufferovaných dat, systém nerozpoznal, že jsou stále přítomna nepřečtená data. Namísto zachování bufferu přešel k cestě, která zahodila všechna načtená data. U komprimovaných handlerů to vedlo k nesprávnému výpočtu offsetu, což vyvolalo pád kvůli selhání verifikace. V nekomprimovaných scénářích to jednoduše vymazalo platná data, která byla pro proces načítání stále potřebná."
+    },
+    {
+      "type": "heading",
+      "text": "Implementace předčasných návratů pro bezpečnost bufferu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Řešení zahrnuje cílený předčasný návrat (early return) v rámci handleru souborových operací napříč třemi primárními serializačními handlery: nekomprimovaným, standardním komprimovaným a Zstandard komprimovaným. Kontrolou, zda se aktuální pozice rovná offsetu dat na začátku operace zahazování, kód nyní rozpozná, že zatím není třeba žádná data zahazovat. To zabraňuje emulátoru vstoupit do logiky, která zvyšuje offset dat nad aktuální pozici nebo předčasně maže buffer. Tato malá, ale kritická kontrola zajišťuje, že vnitřní stav serializačního archivu zůstane synchronizován se skutečnými daty souboru zpracovávanými z úložiště, čímž se zachovává integrita dat během složitých operací čtení."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na stabilitu u velkých savestatů"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pro hráče tato změna přímo znamená vyšší spolehlivost při používání funkce savestate, zejména u komplexních titulů s masivní paměťovou stopou. Hry jako Resident Evil 6, které generují Zstd komprimované savestaty o velikosti přes 1,5 GB, dříve trpěly deterministickými pády během fáze načítání právě kvůli této chybě správy bufferu. Další náročné tituly, jako například The Last of Us, rovněž těží ze stabilnějších operací ukládání a opětovného načítání. Zajištěním správné manipulace s velkými soubory bez vyvolání vnitřních chyb verifikace poskytuje emulátor plynulejší zážitek uživatelům, kteří spoléhají na savestaty při správě svého postupu v rozsáhlých titulech pro PlayStation 3."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikace a budoucí spolehlivost"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oprava byla přísně ověřena u několika významných her, aby se zajistilo, že nedošlo k zavedení žádných regresí. Testování v prostředí Linux na high-end hardwaru potvrdilo, že Resident Evil 6 se nyní načítá bez předchozího deterministického pádu na řádku 942 kódu serializačního rozšíření. Testy her Killzone 2 a Ghost Recon: Future Soldier navíc nevykázaly během procesu načítání žádné chyby. Tato aktualizace posiluje stabilitu serializačního backendu, který je základní komponentou pro funkce jako savestaty a síťová synchronizace. Vývojáři i uživatelé nyní mohou očekávat konzistentní chování bez ohledu na použitou metodu komprese nebo velikost výsledných dat uložených emulátorem."
+    }
+  ]
+}

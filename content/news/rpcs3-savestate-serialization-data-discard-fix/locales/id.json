@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-savestate-serialization-data-discard-fix",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Memperbaiki Korupsi Savestate dan Crash pada File Serialisasi Besar",
+  "summary": "Perbaikan logika pada handler serialisasi RPCS3 mencegah crash dan kehilangan data saat memuat savestate besar, khususnya memengaruhi judul seperti Resident Evil 6 dan The Last of Us.",
+  "heroAlt": "Tampilan dekat finis hitam mengkilap dan aksen perak dari konsol PlayStation 3.",
+  "searchKeywords": [
+    "RPCS3",
+    "savestates",
+    "serialisasi",
+    "Resident Evil 6",
+    "akurasi emulasi",
+    "kompresi Zstd"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "savestates": "Status Simpan"
+  },
+  "sourceLabels": {
+    "change": "Pull request RPCS3 #20179",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Kesalahan Logika dalam Manajemen Data Serialisasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "RPCS3 menggunakan sistem serialisasi untuk mengelola savestate, yang melibatkan pembacaan dan penulisan sejumlah besar data ke disk. Kesalahan logika spesifik terjadi ketika emulator mencoba mengelola memori dengan membuang data yang sudah diproses melalui proses yang disebut breathing. Jika posisi baca saat ini persis cocok dengan awal data yang di-buffer, sistem gagal mengenali bahwa masih ada data yang belum dibaca. Alih-alih mempertahankan buffer, ia akan melanjutkan ke jalur yang membuang semua data yang dimuat. Pada handler terkompresi, hal ini menyebabkan perhitungan offset yang salah, memicu crash kegagalan verifikasi. Pada skenario tidak terkompresi, ia hanya menghapus data valid yang masih dibutuhkan untuk proses pemuatan."
+    },
+    {
+      "type": "heading",
+      "text": "Menerapkan Early Return untuk Keamanan Buffer"
+    },
+    {
+      "type": "paragraph",
+      "text": "Solusinya melibatkan early return yang ditargetkan dalam handler operasi file di tiga handler serialisasi utama: tidak terkompresi, terkompresi standar, dan terkompresi Zstandard. Dengan memeriksa apakah posisi saat ini sama dengan offset data di awal operasi pembuangan, kode kini mengidentifikasi bahwa tidak ada data yang benar-benar perlu dibuang saat ini. Hal ini mencegah emulator memasuki logika yang menaikkan offset data melebihi posisi saat ini atau menghapus buffer sebelum waktunya. Pemeriksaan kecil namun kritis ini memastikan bahwa state internal arsip serialisasi tetap tersinkronkan dengan data file aktual yang diproses dari drive penyimpanan, menjaga integritas data selama operasi baca yang kompleks."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada Stabilitas untuk Savestate Besar"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bagi pemain, perubahan ini langsung berarti peningkatan keandalan saat menggunakan fitur savestate, terutama pada judul kompleks dengan jejak memori masif. Game seperti Resident Evil 6, yang menghasilkan savestate terkompresi Zstd hingga 1,5 GB, sebelumnya menderita crash deterministik selama fase pemuatan akibat kesalahan manajemen buffer ini. Judul berat lainnya, seperti The Last of Us, juga mendapat manfaat dari operasi simpan dan muat ulang (round-trip) yang lebih stabil. Dengan memastikan file besar ditangani dengan benar tanpa memicu kegagalan verifikasi internal, emulator menyediakan pengalaman yang lebih mulus bagi pengguna yang mengandalkan savestate untuk mengelola kemajuan mereka dalam judul PlayStation 3 berdurasi panjang."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Keandalan Masa Depan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perbaikan ini diverifikasi secara ketat di beberapa game berprofil tinggi untuk memastikan tidak ada regresi yang diperkenalkan. Pengujian di lingkungan Linux dengan perangkat keras high-end mengonfirmasi bahwa Resident Evil 6 kini dimuat tanpa crash deterministik sebelumnya pada baris 942 kode ekstensi serialisasi. Lebih lanjut, pengujian pada Killzone 2 dan Ghost Recon: Future Soldier menunjukkan nol error selama proses pemuatan. Pembaruan ini memperkuat stabilitas backend serialisasi, yang merupakan komponen fundamental untuk fitur seperti savestate dan sinkronisasi jaringan. Pengembang dan pengguna kini dapat mengharapkan perilaku yang konsisten terlepas dari metode kompresi yang digunakan atau ukuran data simpan yang dihasilkan oleh emulator."
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-savestate-serialization-data-discard-fix",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Naprawa uszkodzeń stanów zapisu i awarii w dużych plikach serializacji",
+  "summary": "Naprawa logiczna w obsłudze serializacji RPCS3 zapobiega awariom i utracie danych podczas ładowania dużych stanów zapisu, w szczególności wpływając na tytuły takie jak Resident Evil 6 i The Last of Us.",
+  "heroAlt": "Zbliżenie na błyszczącą czarną obudowę i srebrne obramowanie konsoli PlayStation 3.",
+  "searchKeywords": [
+    "RPCS3",
+    "stany zapisu",
+    "serializacja",
+    "Resident Evil 6",
+    "dokładność emulacji",
+    "kompresja Zstd"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "savestates": "Stany zapisu"
+  },
+  "sourceLabels": {
+    "change": "Pull request RPCS3 #20179",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Błąd logiczny w zarządzaniu danymi serializacji"
+    },
+    {
+      "type": "paragraph",
+      "text": "RPCS3 wykorzystuje system serializacji do zarządzania stanami zapisu, co obejmuje odczyt i zapis dużych ilości danych na dysku. Konkretny błąd logiczny wystąpił, gdy emulator próbował zarządzać pamięcią, odrzucając już przetworzone dane poprzez proces nazywany 'oddechem'. Jeśli bieżąca pozycja odczytu dokładnie odpowiadała początkowi buforowanych danych, system nie rozpoznawał, że nadal obecne są nieprzeczytane dane. Zamiast utrzymać bufor, przechodził do ścieżki, która odrzucała wszystkie załadowane dane. W obsłudze skompresowanej prowadziło to do nieprawidłowego obliczenia przesunięcia, wyzwalając awarię weryfikacji. W scenariuszach nieskompresowanych po prostu czyściło to poprawne dane, które wciąż były potrzebne do procesu ładowania."
+    },
+    {
+      "type": "heading",
+      "text": "Implementacja wczesnych powrotów dla bezpieczeństwa bufora"
+    },
+    {
+      "type": "paragraph",
+      "text": "Rozwiązanie polega na celowym wczesnym powrocie w obsłudze operacji plikowej w trzech głównych programach obsługi serializacji: nieskompresowanej, standardowo skompresowanej i skompresowanej Zstandard. Sprawdzając, czy bieżąca pozycja jest równa przesunięciu danych na początku operacji odrzucania, kod teraz identyfikuje, że żadne dane nie muszą zostać odrzucone. To zapobiega wejściu emulatora w logikę, która inkrementuje przesunięcie danych poza bieżącą pozycję lub przedwcześnie czyści bufor. Ten mały, ale krytyczny test gwarantuje, że wewnętrzny stan archiwum serializacji pozostaje zsynchronizowany z rzeczywistymi danymi pliku przetwarzanymi z dysku, zachowując integralność danych podczas złożonych operacji odczytu."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na stabilność dużych stanów zapisu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dla graczy ta zmiana bezpośrednio przekłada się na poprawę niezawodności funkcji stanów zapisu, zwłaszcza w złożonych tytułach z ogromnym zapotrzebowaniem na pamięć. Gry takie jak Resident Evil 6, która generuje stany zapisu skompresowane Zstd o rozmiarze ponad 1,5 GB, wcześniej cierpiały na deterministyczne awarie podczas fazy ładowania z powodu tego błędu zarządzania buforem. Inne wymagające tytuły, takie jak The Last of Us, również korzystają z bardziej stabilnych operacji zapisu i ponownego ładowania. Dzięki zapewnieniu, że duże pliki są obsługiwane poprawnie bez wyzwalania wewnętrznych błędów weryfikacji, emulator oferuje bardziej płynne doświadczenie użytkownikom, którzy polegają na stanach zapisu do zarządzania postępem w długich tytułach PlayStation 3."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i przyszła niezawodność"
+    },
+    {
+      "type": "paragraph",
+      "text": "Poprawka została rygorystycznie zweryfikowana na kilku profilowych grach, aby upewnić się, że nie wprowadzono regresji. Testy w środowiskach Linux na sprzęcie wysokiej klasy potwierdziły, że Resident Evil 6 teraz ładuje się bez poprzedniej deterministycznej awarii w linii 942 kodu rozszerzenia serializacji. Ponadto testy na Killzone 2 i Ghost Recon: Future Soldier wykazały zero błędów podczas procesu ładowania. Ta aktualizacja wzmocnia stabilność backendu serializacji, który jest fundamentalnym komponentem funkcji takich jak stany zapisu i synchronizacja sieciowa. Deweloperzy i użytkownicy mogą teraz oczekiwać spójnego zachowania niezależnie od użytej metody kompresji lub rozmiaru wygenerowanych danych zapisu przez emulator."
+    }
+  ]
+}

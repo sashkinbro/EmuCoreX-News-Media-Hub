@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-savestate-serialization-data-discard-fix",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Corrigindo Corrupção de Savestates e Travamentos em Arquivos de Serialização Grandes",
+  "summary": "Uma correção lógica nos manipuladores de serialização do RPCS3 previne travamentos e perda de dados ao carregar savestates grandes, afetando especificamente títulos como Resident Evil 6 e The Last of Us.",
+  "heroAlt": "Um close-up do acabamento preto brilhante e detalhes prateados de um console PlayStation 3.",
+  "searchKeywords": [
+    "RPCS3",
+    "savestates",
+    "estados de salvamento",
+    "serialization",
+    "serialização",
+    "Resident Evil 6",
+    "emulation accuracy",
+    "precisão de emulação",
+    "Zstd compression",
+    "compactação Zstd"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "savestates": "Estados de salvamento"
+  },
+  "sourceLabels": {
+    "change": "Pull request #20179 do RPCS3",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Erro Lógico no Gerenciamento de Dados de Serialização"
+    },
+    {
+      "type": "paragraph",
+      "text": "O RPCS3 usa um sistema de serialização para gerenciar savestates, o que envolve ler e gravar grandes quantidades de dados no disco. Um erro lógico específico ocorria quando o emulador tentava gerenciar a memória descartando dados já processados por meio de um processo chamado breathing. Se a posição de leitura atual correspondesse exatamente ao início dos dados em buffer, o sistema falhava em reconhecer que ainda havia dados não lidos presentes. Em vez de manter o buffer, ele seguia para um caminho que descartava todos os dados carregados. Em manipuladores comprimidos, isso levava a um cálculo de offset incorreto, disparando um travamento por falha de verificação. Em cenários não comprimidos, simplesmente limpava dados válidos que ainda eram necessários para o processo de carregamento."
+    },
+    {
+      "type": "heading",
+      "text": "Implementando Retornos Antecipados para Segurança do Buffer"
+    },
+    {
+      "type": "paragraph",
+      "text": "A solução envolve um retorno antecipado direcionado dentro do manipulador de operações de arquivo em três manipuladores de serialização principais: não comprimido, comprimido padrão e comprimido Zstandard. Ao verificar se a posição atual é igual ao offset de dados no início de uma operação de descarte, o código agora identifica que nenhum dado realmente precisa ser descartado ainda. Isso impede que o emulador entre na lógica que incrementa o offset de dados além da posição atual ou limpa o buffer prematuramente. Essa verificação pequena, mas crítica, garante que o estado interno do arquivo de serialização permaneça sincronizado com os dados reais do arquivo sendo processados a partir do disco de armazenamento, mantendo a integridade dos dados durante operações de leitura complexas."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto na Estabilidade para Savestates Grandes"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para os jogadores, essa mudança se traduz diretamente em maior confiabilidade ao usar o recurso de savestate, especialmente em títulos complexos com grandes pegadas de memória. Jogos como Resident Evil 6, que gera savestates comprimidos com Zstd de mais de 1,5 GB, anteriormente sofriam com travamentos determinísticos durante a fase de carregamento devido a esse erro de gerenciamento de buffer. Outros títulos pesados, como The Last of Us, também se beneficiam de operações de salvamento e recarregamento mais estáveis. Ao garantir que arquivos grandes sejam manipulados corretamente sem disparar falhas de verificação internas, o emulador proporciona uma experiência mais fluida para usuários que dependem de savestates para gerenciar seu progresso em títulos longos de PlayStation 3."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e Confiabilidade Futura"
+    },
+    {
+      "type": "paragraph",
+      "text": "A correção foi rigorosamente verificada em vários jogos de alto perfil para garantir que nenhuma regressão foi introduzida. Testes em ambientes Linux com hardware de ponta confirmaram que Resident Evil 6 agora carrega sem o travamento determinístico anterior na linha 942 do código de extensão de serialização. Além disso, testes em Killzone 2 e Ghost Recon: Future Soldier mostraram zero erros durante o processo de carregamento. Esta atualização reforça a estabilidade do backend de serialização, que é um componente fundamental para recursos como savestates e sincronização de rede. Desenvolvedores e usuários agora podem esperar comportamento consistente independentemente do método de compressão usado ou do tamanho dos dados de salvamento resultantes gerados pelo emulador."
+    }
+  ]
+}
