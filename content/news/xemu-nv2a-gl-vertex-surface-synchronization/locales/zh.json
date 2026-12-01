@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-nv2a-gl-vertex-surface-synchronization",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "同步 GPU 渲染表面与顶点获取操作",
+  "summary": "xemu 中针对陈旧内存问题的修复，确保了 GPU 更新的顶点数据在用于后续渲染任务前能够被正确同步。",
+  "heroAlt": "初代 Xbox 主板特写，聚焦于 NV2A 图形处理器及其周围的内存芯片。",
+  "searchKeywords": [
+    "xemu",
+    "xbox emulation",
+    "Xbox 模拟",
+    "nv2a",
+    "vertex fetch",
+    "顶点获取",
+    "gpu synchronization",
+    "GPU 同步",
+    "graphics rendering",
+    "图形渲染"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #3189",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "解决图形管线中的陈旧内存问题"
+    },
+    {
+      "type": "paragraph",
+      "text": "在初代 Xbox 的架构中，NV2A 图形处理器经常执行复杂的操作，其中一次渲染过程的输出会成为下一次渲染的输入。在模拟过程中，当 GPU 将数据写入随后被用作顶点数据源的内存表面时，会出现一个特定的挑战。如果模拟器不能正确跟踪这些修改，顶点获取器（vertex fetcher）可能会从本地缓存中检索过时的信息，而不是 GPU 渲染表面中存储的最新数据。这种差异被称为陈旧内存问题，在许多依赖动态顶点生成的软件标题中，这经常导致几何图形损坏、视觉效果缺失或物体闪烁。"
+    },
+    {
+      "type": "heading",
+      "text": "实现脏表面同步"
+    },
+    {
+      "type": "paragraph",
+      "text": "xemu 最近的技术改进在顶点获取逻辑中引入了一个关键的同步步骤。通过实现 pgraph_gl_download_surfaces_in_range_if_dirty 函数，模拟器现在可以主动监控指定用于顶点数据的内存范围。在硬件尝试为绘制调用获取顶点之前，系统会检查目标内存范围是否被标记为“脏”（dirty）——即该范围最近被 GPU 渲染操作修改过。如果数据是脏的，模拟器会强制将表面从 GPU 状态下载回可访问的缓冲区。这确保了顶点获取器始终在最新数据上运行，从而保持与原始硬件行为的一致性。"
+    },
+    {
+      "type": "heading",
+      "text": "对渲染精度和稳定性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "对于玩家而言，这一变化直接转化为视觉保真度的提升，并减少了在充分利用 NV2A 性能的游戏中出现的图形异常。具体来说，将渲染目标视为顶点数组的游戏标题将看到稳定性的显著改善。通过解决项目追踪器中记录的长期问题，xemu 现在可以准确渲染那些几何图形由 GPU 实时程序化生成或修改的场景。此修复对于复杂的渲染技术尤为重要，例如当同一表面可能在多个流中使用，或者渲染操作立即在已消耗的顶点数组上进行时，它确保了每一帧都能反映游戏引擎预期的数学状态。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与技术确认"
+    },
+    {
+      "type": "paragraph",
+      "text": "此更新的有效性已通过使用 nxdk_pgraph_tests 套件进行的严格硬件级测试得到了验证。具体而言，诸如 RenderOverConsumedVertexArrayDirect 和 SameSurfaceTwoStreams 等测试，此前因同步不匹配而失败，现在产生的结果与初代 Xbox 硬件的黄金输出相符。此更改是从图形管线更大规模的架构重构中提取出来的，代表了隔离并解决内存管理中特定瓶颈的专注努力。随着开发的继续，该逻辑为处理 NV2A 与系统内存交互的复杂方式提供了更稳固的基础，从而为整个游戏库带来更真实、更可靠的模拟体验。"
+    }
+  ]
+}

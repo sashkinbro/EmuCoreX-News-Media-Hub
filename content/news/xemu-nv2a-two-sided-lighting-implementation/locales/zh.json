@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-nv2a-two-sided-lighting-implementation",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "为 NV2A 图形实现双面光照",
+  "summary": "xemu 现已支持双面光照，这是一项对于渲染具有独特材质属性的背面多边形至关重要的功能，提升了复杂 3D 几何体的渲染精度。",
+  "heroAlt": "初代 Xbox 主机绿色宝石标志和通风栅格的特写。",
+  "searchKeywords": [
+    "xemu",
+    "xbox emulator",
+    "xbox 模拟器",
+    "nv2a",
+    "two-sided lighting",
+    "双面光照",
+    "pgraph",
+    "graphics accuracy",
+    "图形精度",
+    "glsl"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #3204",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "缺失的光照逻辑"
+    },
+    {
+      "type": "paragraph",
+      "text": "初代 Xbox 的 GPU——NV2A，在硬件层面支持双面光照，这是一种可以让多边形正面和背面呈现不同光照效果的技术。此前，xemu 缺少对 NV097_SET_LIGHT_TWO_SIDE_ENABLE 寄存器的实现，这意味着背面几何体通常会继承正面的光照特性，或者无法以预期的材质属性进行渲染。这种缺失导致了在依赖特定背面着色的游戏中出现视觉偏差，例如在玩家可见双面的透明或薄型几何体场景中。若没有此功能，模拟器无法正确处理分配给表面反面的不同环境光、漫反射和镜面反射分量。"
+    },
+    {
+      "type": "heading",
+      "text": "技术实现细节"
+    },
+    {
+      "type": "paragraph",
+      "text": "该实现涉及对 PGRAPH 状态管理和 GLSL 着色器生成流水线的重大更新。模拟器现在可以正确追踪用于自发光、环境光、漫反射和镜面反射光照的背面材质源。在固定功能顶点着色器中，当该功能启用时，新的逻辑会计算双面的光照。此外，material_alpha 值被迁移到了 NV_IGRAPH_XF_LTCTXA_CM_COL 寄存器的 alpha 分量中。这一架构变更确保了 alpha 透明度数据在状态快照期间得以保留，从而提高了保存状态的可靠性。像素着色器逻辑也进行了相应调整以适配 light_two_side 状态，确保在光栅化阶段使用正确的颜色寄存器。"
+    },
+    {
+      "type": "heading",
+      "text": "对性能和精度的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "对于玩家而言，这一改动直接提升了使用复杂光照模型游戏的视觉保真度。通过支持独特的背面光照，模拟器现在可以准确渲染光线与物体内部或双面平面交互的场景。在原始硬件上的性能测试表明，启用双面光照会带来基础成本，整体光照计算开销相比单面情况大约增加了一倍。虽然现代主机 GPU 可以轻松处理这种开销，但该实现确保了 xemu 能镜像还原原始硬件的性能特征和渲染行为。此修复解决了长期存在的渲染问题，并作为解决模拟器问题追踪器中后续图形错误的重要前提。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与未来考量"
+    },
+    {
+      "type": "paragraph",
+      "text": "该实现的准确性已通过 nxdk_pgraph_tests 套件进行了验证，特别是双面光照和镜面反射背面测试。这些测试将 xemu 的输出与从实际 Xbox 硬件捕获的标准结果进行了对比，确保了光照计算的数学正确性。尽管取得了这些进展，但在某些图元模式下，gl_FrontFacing 仍存在已知的局限性。对于由几何着色器发出的线和点图元，正面朝向标志可能无法按预期工作，这可能会导致这些特定模式下的背面多边形接收到正面颜色。随着模拟器向更全面的 NV2A 功能对齐迈进，开发者和贡献者可以通过持续的回归测试来监控这些边缘情况。"
+    }
+  ]
+}

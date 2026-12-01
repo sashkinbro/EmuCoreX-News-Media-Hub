@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-nv2a-gl-vertex-surface-synchronization",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Sincronizando superfícies renderizadas pela GPU com operações de busca de vértices",
+  "summary": "Uma correção para problemas de memória obsoleta no xemu garante que os dados de vértices atualizados pela GPU sejam sincronizados corretamente antes de serem usados para tarefas de renderização subsequentes.",
+  "heroAlt": "Um close-up da placa-mãe original do Xbox focando na unidade de processamento gráfico NV2A e nos chips de memória ao redor.",
+  "searchKeywords": [
+    "xemu",
+    "emulação de xbox",
+    "nv2a",
+    "vertex fetch",
+    "busca de vértices",
+    "sincronização de gpu",
+    "renderização gráfica"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #3189",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Abordando memória obsoleta no pipeline gráfico"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na arquitetura do Xbox original, a unidade de processamento gráfico NV2A frequentemente realiza operações complexas onde a saída de uma passagem de renderização se torna a entrada para outra. Um desafio específico na emulação surge quando a GPU grava dados em uma superfície de memória que é posteriormente utilizada como fonte para dados de vértices. Se o emulador não rastrear corretamente essas modificações, o buscador de vértices (vertex fetcher) pode recuperar informações desatualizadas de um cache local em vez dos dados atualizados presentes na superfície renderizada da GPU. Essa discrepância, conhecida como problema de memória obsoleta, frequentemente resulta em geometria corrompida, efeitos visuais ausentes ou objetos piscando em vários títulos de software que dependem da geração dinâmica de vértices."
+    },
+    {
+      "type": "heading",
+      "text": "Implementando a sincronização de superfícies 'dirty'"
+    },
+    {
+      "type": "paragraph",
+      "text": "O recente refinamento técnico no xemu introduz uma etapa crítica de sincronização dentro da lógica de busca de vértices. Ao implementar a função pgraph_gl_download_surfaces_in_range_if_dirty, o emulador agora monitora ativamente os intervalos de memória designados para dados de vértices. Antes que o hardware tente buscar vértices para uma chamada de desenho (draw call), o sistema verifica se o intervalo de memória de destino foi marcado como 'dirty' — o que significa que foi modificado recentemente por uma operação de renderização da GPU. Se os dados estiverem 'dirty', o emulador força o download da superfície do estado da GPU de volta para um buffer acessível. Isso garante que o buscador de vértices sempre opere com os dados mais atuais, mantendo a paridade com o comportamento do hardware original."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto na precisão e estabilidade da renderização"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para os jogadores, essa mudança se traduz diretamente em melhor fidelidade visual e menos anomalias gráficas em jogos que levam as capacidades da NV2A ao limite. Especificamente, títulos que tratam alvos de renderização como arrays de vértices verão melhorias significativas na estabilidade. Ao resolver problemas de longa data, como os documentados no rastreador do projeto, o xemu agora pode renderizar com precisão cenas onde a geometria é gerada processualmente ou modificada em tempo real pela GPU. Essa correção é particularmente relevante para técnicas de renderização complexas onde a mesma superfície pode ser usada em múltiplos fluxos ou onde uma operação de renderização ocorre imediatamente sobre um array de vértices consumido, garantindo que cada quadro reflita o estado matemático pretendido pela engine do jogo."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e validação técnica"
+    },
+    {
+      "type": "paragraph",
+      "text": "A eficácia desta atualização foi validada através de testes rigorosos em nível de hardware usando a suíte nxdk_pgraph_tests. Especificamente, testes como RenderOverConsumedVertexArrayDirect e SameSurfaceTwoStreams, que anteriormente apresentavam falhas devido a incompatibilidades de sincronização, agora produzem resultados que correspondem à saída padrão do hardware original do Xbox. Esta mudança foi extraída de uma revisão arquitetônica maior do pipeline gráfico, representando um esforço focado para isolar e resolver gargalos específicos no gerenciamento de memória. À medida que o desenvolvimento continua, essa lógica fornece uma base mais robusta para lidar com as maneiras complexas pelas quais a NV2A interage com a memória do sistema, levando a uma experiência de emulação mais autêntica e confiável para toda a biblioteca."
+    }
+  ]
+}

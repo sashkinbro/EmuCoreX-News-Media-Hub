@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-nv2a-gl-vertex-surface-synchronization",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Synchronisation des surfaces rendues par le GPU avec les opérations de récupération de sommets",
+  "summary": "Un correctif pour les problèmes de mémoire obsolète dans xemu garantit que les données de sommets mises à jour par le GPU sont correctement synchronisées avant d'être utilisées pour les tâches de rendu ultérieures.",
+  "heroAlt": "Un gros plan sur la carte mère de la Xbox originale, se concentrant sur l'unité de traitement graphique NV2A et les puces mémoire environnantes.",
+  "searchKeywords": [
+    "xemu",
+    "émulation xbox",
+    "nv2a",
+    "vertex fetch",
+    "récupération de sommets",
+    "synchronisation gpu",
+    "rendu graphique"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #3189",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Résoudre la mémoire obsolète dans le pipeline graphique"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dans l'architecture de la Xbox originale, l'unité de traitement graphique NV2A effectue souvent des opérations complexes où la sortie d'une passe de rendu devient l'entrée d'une autre. Un défi spécifique en matière d'émulation survient lorsque le GPU écrit des données sur une surface mémoire qui est ensuite utilisée comme source pour des données de sommets. Si l'émulateur ne suit pas correctement ces modifications, le récupérateur de sommets (vertex fetcher) peut extraire des informations obsolètes d'un cache local plutôt que les données mises à jour résidant dans la surface rendue par le GPU. Cette divergence, connue sous le nom de problème de mémoire obsolète, entraîne fréquemment une géométrie corrompue, des effets visuels manquants ou des objets clignotants dans divers titres logiciels qui reposent sur la génération dynamique de sommets."
+    },
+    {
+      "type": "heading",
+      "text": "Mise en œuvre de la synchronisation des surfaces « sales » (dirty)"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le récent perfectionnement technique dans xemu introduit une étape de synchronisation critique au sein de la logique de récupération des sommets. En implémentant la fonction pgraph_gl_download_surfaces_in_range_if_dirty, l'émulateur surveille désormais activement les plages de mémoire désignées pour les données de sommets. Avant que le matériel ne tente de récupérer des sommets pour un appel de dessin, le système vérifie si la plage mémoire cible a été marquée comme « sale » (dirty) — ce qui signifie qu'elle a été récemment modifiée par une opération de rendu GPU. Si les données sont « sales », l'émulateur force un téléchargement de la surface depuis l'état du GPU vers un tampon accessible. Cela garantit que le récupérateur de sommets fonctionne toujours sur les données les plus récentes, maintenant ainsi une parité avec le comportement du matériel original."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur la précision et la stabilité du rendu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour les joueurs, ce changement se traduit directement par une fidélité visuelle améliorée et moins d'anomalies graphiques dans les jeux qui poussent les capacités du NV2A. Plus précisément, les titres qui traitent les cibles de rendu comme des tableaux de sommets verront des améliorations significatives de leur stabilité. En résolvant des problèmes de longue date tels que ceux documentés dans le suivi du projet, xemu peut désormais rendre avec précision des scènes où la géométrie est générée ou modifiée de manière procédurale à la volée par le GPU. Ce correctif est particulièrement pertinent pour les techniques de rendu complexes où la même surface pourrait être utilisée à travers plusieurs flux ou où une opération de rendu se produit immédiatement sur un tableau de sommets consommé, garantissant que chaque image reflète l'état mathématique souhaité du moteur de jeu."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et validation technique"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'efficacité de cette mise à jour a été validée par des tests rigoureux au niveau matériel utilisant la suite nxdk_pgraph_tests. Plus précisément, des tests tels que RenderOverConsumedVertexArrayDirect et SameSurfaceTwoStreams, qui présentaient auparavant des échecs dus à des désynchronisations, produisent désormais des résultats qui correspondent à la sortie de référence du matériel Xbox original. Ce changement a été extrait d'une refonte architecturale plus large du pipeline graphique, représentant un effort ciblé pour isoler et résoudre des goulots d'étranglement spécifiques dans la gestion de la mémoire. À mesure que le développement se poursuit, cette logique fournit une base plus robuste pour gérer les manières complexes dont le NV2A interagit avec la mémoire système, conduisant à une expérience d'émulation plus authentique et fiable pour l'ensemble de la bibliothèque."
+    }
+  ]
+}

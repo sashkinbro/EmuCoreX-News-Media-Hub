@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-nv2a-gl-vertex-surface-synchronization",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Synchronisierung von GPU-gerenderten Oberflächen mit Vertex-Fetch-Operationen",
+  "summary": "Ein Fix für Probleme mit veralteten Speicherinhalten in xemu stellt sicher, dass Vertex-Daten, die von der GPU aktualisiert wurden, vor der Verwendung für nachfolgende Rendering-Aufgaben korrekt synchronisiert werden.",
+  "heroAlt": "Eine Nahaufnahme des originalen Xbox-Mainboards mit Fokus auf die NV2A-Grafikeinheit und die umliegenden Speicherchips.",
+  "searchKeywords": [
+    "xemu",
+    "xbox emulation",
+    "xbox-emulation",
+    "nv2a",
+    "vertex fetch",
+    "vertex-abruf",
+    "gpu synchronization",
+    "gpu-synchronisierung",
+    "graphics rendering",
+    "grafik-rendering"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #3189",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Behebung von veraltetem Speicher in der Grafik-Pipeline"
+    },
+    {
+      "type": "paragraph",
+      "text": "In der Architektur der originalen Xbox führt die NV2A-Grafikeinheit häufig komplexe Operationen aus, bei denen die Ausgabe eines Rendering-Durchgangs zur Eingabe eines anderen wird. Eine spezifische Herausforderung bei der Emulation entsteht, wenn die GPU Daten in eine Speicheroberfläche schreibt, die anschließend als Quelle für Vertex-Daten genutzt wird. Wenn der Emulator diese Änderungen nicht korrekt nachverfolgt, ruft der Vertex-Fetcher möglicherweise veraltete Informationen aus einem lokalen Cache ab, anstatt die aktualisierten Daten zu verwenden, die sich in der von der GPU gerenderten Oberfläche befinden. Diese Diskrepanz, bekannt als Problem mit veraltetem Speicher (stale memory), führt häufig zu beschädigter Geometrie, fehlenden visuellen Effekten oder flackernden Objekten in verschiedenen Softwaretiteln, die auf dynamischer Vertex-Generierung basieren."
+    },
+    {
+      "type": "heading",
+      "text": "Implementierung der Dirty-Surface-Synchronisierung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die kürzliche technische Verfeinerung in xemu führt einen kritischen Synchronisierungsschritt innerhalb der Vertex-Fetch-Logik ein. Durch die Implementierung der Funktion pgraph_gl_download_surfaces_in_range_if_dirty überwacht der Emulator nun aktiv Speicherbereiche, die für Vertex-Daten vorgesehen sind. Bevor die Hardware versucht, Vertices für einen Draw-Call abzurufen, prüft das System, ob der Zielspeicherbereich als 'dirty' markiert wurde – was bedeutet, dass er kürzlich durch eine GPU-Rendering-Operation modifiziert wurde. Wenn die Daten 'dirty' sind, erzwingt der Emulator einen Download der Oberfläche vom GPU-Status zurück in einen zugänglichen Puffer. Dies stellt sicher, dass der Vertex-Fetcher immer mit den aktuellsten Daten arbeitet und die Übereinstimmung mit dem Verhalten der originalen Hardware gewahrt bleibt."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Rendering-Genauigkeit und Stabilität"
+    },
+    {
+      "type": "paragraph",
+      "text": "Für Spieler bedeutet diese Änderung direkt eine verbesserte visuelle Wiedergabetreue und weniger grafische Anomalien in Spielen, die die Fähigkeiten des NV2A ausreizen. Insbesondere Titel, die Render-Targets als Vertex-Arrays behandeln, werden signifikante Verbesserungen der Stabilität erfahren. Durch die Lösung langjähriger Probleme, wie sie im Tracker des Projekts dokumentiert sind, kann xemu nun Szenen präzise rendern, in denen Geometrie prozedural generiert oder während des Betriebs von der GPU modifiziert wird. Dieser Fix ist besonders relevant für komplexe Rendering-Techniken, bei denen dieselbe Oberfläche über mehrere Streams hinweg verwendet wird oder bei denen eine Render-Operation unmittelbar über einem genutzten Vertex-Array stattfindet, wodurch sichergestellt wird, dass jeder Frame den beabsichtigten mathematischen Zustand der Game-Engine widerspiegelt."
+    },
+    {
+      "type": "heading",
+      "text": "Verifizierung und technische Validierung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Wirksamkeit dieses Updates wurde durch rigorose Tests auf Hardware-Ebene unter Verwendung der nxdk_pgraph_tests-Suite validiert. Insbesondere Tests wie RenderOverConsumedVertexArrayDirect und SameSurfaceTwoStreams, die zuvor aufgrund von Synchronisierungsfehlern fehlschlugen, liefern nun Ergebnisse, die mit der goldenen Ausgabe der originalen Xbox-Hardware übereinstimmen. Diese Änderung wurde aus einer umfassenderen architektonischen Überarbeitung der Grafik-Pipeline extrahiert und stellt einen gezielten Versuch dar, spezifische Engpässe in der Speicherverwaltung zu isolieren und zu beheben. Während die Entwicklung weitergeht, bietet diese Logik eine robustere Grundlage für den Umgang mit der komplexen Art und Weise, wie das NV2A mit dem Systemspeicher interagiert, was zu einem authentischeren und zuverlässigeren Emulationserlebnis für die gesamte Bibliothek führt."
+    }
+  ]
+}

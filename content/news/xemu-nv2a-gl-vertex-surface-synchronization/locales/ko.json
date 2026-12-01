@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-nv2a-gl-vertex-surface-synchronization",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "GPU 렌더링 서피스와 Vertex Fetch 작업 동기화",
+  "summary": "xemu의 오래된 메모리(stale memory) 문제를 해결하여 GPU가 업데이트한 정점 데이터가 후속 렌더링 작업에 사용되기 전에 올바르게 동기화되도록 보장합니다.",
+  "heroAlt": "NV2A 그래픽 처리 장치와 주변 메모리 칩에 초점을 맞춘 오리지널 Xbox 마더보드 근접 촬영 사진.",
+  "searchKeywords": [
+    "xemu",
+    "xbox emulation",
+    "xbox 에뮬레이션",
+    "nv2a",
+    "vertex fetch",
+    "정점 가져오기",
+    "gpu synchronization",
+    "gpu 동기화",
+    "graphics rendering",
+    "그래픽 렌더링"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "graphics": "그래픽"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #3189",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "그래픽 파이프라인의 오래된 메모리(Stale Memory) 문제 해결"
+    },
+    {
+      "type": "paragraph",
+      "text": "오리지널 Xbox 아키텍처에서 NV2A 그래픽 처리 장치는 한 렌더링 패스의 출력이 다른 패스의 입력이 되는 복잡한 작업을 자주 수행합니다. 에뮬레이션에서 발생하는 특정 문제는 GPU가 나중에 정점 데이터의 소스로 사용될 메모리 서피스에 데이터를 쓸 때 발생합니다. 에뮬레이터가 이러한 수정 사항을 올바르게 추적하지 않으면, vertex fetcher는 GPU의 렌더링된 서피스에 있는 업데이트된 데이터 대신 로컬 캐시에서 오래된 정보를 가져올 수 있습니다. 오래된 메모리(stale memory) 문제로 알려진 이 불일치는 동적 정점 생성에 의존하는 다양한 소프트웨어 타이틀에서 지오메트리 손상, 시각 효과 누락 또는 개체 깜박임 현상을 자주 유발합니다."
+    },
+    {
+      "type": "heading",
+      "text": "Dirty Surface 동기화 구현"
+    },
+    {
+      "type": "paragraph",
+      "text": "xemu의 최근 기술 개선 사항은 vertex fetch 로직 내에 중요한 동기화 단계를 도입했습니다. pgraph_gl_download_surfaces_in_range_if_dirty 함수를 구현함으로써, 에뮬레이터는 이제 정점 데이터로 지정된 메모리 범위를 능동적으로 모니터링합니다. 하드웨어가 드로우 콜(draw call)을 위해 정점을 가져오려고 시도하기 전에, 시스템은 대상 메모리 범위가 'dirty'로 표시되었는지, 즉 최근 GPU 렌더링 작업에 의해 수정되었는지 확인합니다. 데이터가 dirty 상태라면, 에뮬레이터는 GPU 상태에서 액세스 가능한 버퍼로 서피스를 강제로 다운로드합니다. 이를 통해 vertex fetcher는 항상 최신 데이터로 작동하며 오리지널 하드웨어의 동작과 동일한 상태를 유지합니다."
+    },
+    {
+      "type": "heading",
+      "text": "렌더링 정확도 및 안정성에 미치는 영향"
+    },
+    {
+      "type": "paragraph",
+      "text": "사용자에게 이 변경 사항은 NV2A의 성능을 극한으로 활용하는 게임에서 향상된 시각적 충실도와 그래픽 이상 현상 감소로 직접적으로 나타납니다. 특히 렌더 타겟을 정점 배열로 처리하는 타이틀에서 안정성이 크게 향상될 것입니다. 프로젝트 트래커에 기록된 것과 같은 오랜 문제를 해결함으로써, xemu는 이제 지오메트리가 절차적으로 생성되거나 GPU에 의해 즉석에서 수정되는 장면을 정확하게 렌더링할 수 있습니다. 이 수정 사항은 동일한 서피스가 여러 스트림에 걸쳐 사용되거나 렌더링 작업이 소비된 정점 배열 위에서 즉시 발생하는 복잡한 렌더링 기술에 특히 중요하며, 모든 프레임이 게임 엔진의 의도된 수학적 상태를 반영하도록 보장합니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 기술적 확인"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 업데이트의 효과는 nxdk_pgraph_tests 제품군을 사용한 엄격한 하드웨어 수준 테스트를 통해 검증되었습니다. 구체적으로, 이전에는 동기화 불일치로 인해 실패했던 RenderOverConsumedVertexArrayDirect 및 SameSurfaceTwoStreams와 같은 테스트가 이제 오리지널 Xbox 하드웨어의 골든 출력과 일치하는 결과를 생성합니다. 이 변경 사항은 그래픽 파이프라인의 더 큰 아키텍처 개편 과정에서 추출되었으며, 메모리 관리의 특정 병목 현상을 분리하고 해결하기 위한 집중적인 노력을 나타냅니다. 개발이 계속됨에 따라, 이 로직은 NV2A가 시스템 메모리와 상호 작용하는 복잡한 방식을 처리하기 위한 보다 강력한 기반을 제공하며, 전체 라이브러리에 대해 더 정확하고 신뢰할 수 있는 에뮬레이션 경험을 제공할 것입니다."
+    }
+  ]
+}
