@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-fix-sceioremove-case-sensitive-delete",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP opravuje chování sceIoRemove na case-sensitive souborových systémech",
+  "summary": "Emulátor nyní správně hlásí selhání při mazání souborů, které neexistují, a správně zpracovává rozdíly ve velikosti písmen mezi case-insensitive souborovým systémem PSP a case-sensitive hostitelskými systémy jako je Linux.",
+  "heroAlt": "Stříbrná ruční konzole PlayStation Portable spočívající na tmavém povrchu, ukazující její charakteristický širokoúhlý displej a rozložení ovládání.",
+  "searchKeywords": [
+    "PPSSPP",
+    "sceIoRemove",
+    "case-sensitive",
+    "file-system",
+    "emulation-accuracy",
+    "Linux",
+    "case-sensitive souborové systémy",
+    "emulace přesnost",
+    "souborové systémy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "storage": "Storage"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23243",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Problém s tichým úspěchem mazání"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na case-sensitive hostitelských operačních systémech jako je Linux, implementace `sceIoRemove` v PPSSPP mohla hlásit úspěch i když cílový soubor ve skutečnosti nebyl smazán. Podkladová funkce `File::Delete` vracela `true` pro chybějící soubory, a `DirectoryFileSystem::RemoveFile` zkoušela nejprve přesný název poskytnutý. Když se tento pokus \"zdál úspěšný\" protože funkce zacházela s chybějícím souborem jako s úspěchem, nikdy neproběhl záložní hledání pro case-korekovaný název. Protože výpisy Memory Stick PSP vracejí 8.3 názvy velkými písmeny (například `paf.prx` se zobrazuje jako `PAF.PRX`), hra nebo plugin požadující smazání malopísmenné verze by narazil na tuto cestu, nechal soubor na disku, a později by způsobilo selhání `sceIoRmdir` s `ERRNO_NO_PERM`, protože adresář nebyl prázdný."
+    },
+    {
+      "type": "heading",
+      "text": "Jak oprava mění cestu mazání"
+    },
+    {
+      "type": "paragraph",
+      "text": "`File::Delete` nyní vrací `false` když soubor neexistuje, což odpovídá chování, které již měla pro content URIs. `DirectoryFileSystem::RemoveFile` předává `quiet` flag na case-sensitive souborových systémech takže první miss neprotokoluje varování, pak zkouší znovu s case-insensitive vyhledáváním pokud počáteční smazání selže. `sceIoRemove` v HLE vrstvě nyní kontroluje výsledek `pspFileSystem.RemoveFile` a vrací `SCE_KERNEL_ERROR_ERRNO_NO_PERM` když host odmítne smazání, což pokrývá read-only soubory nebo soubory zamčené jiným procesem – podmínky které skutečný hardware PSP neexponuje. Nový unit test, `DirectoryFileSystemRemove`, vytvoří soubor pojmenovaný `Dir/File.bin` a ověří že jeho odebrání přes `/dir/FILE.BIN` uspěje pouze na case-sensitive hostitelích, zajišťuje že retry logika je otestována v Linux CI."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na hry a homebrew"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pluginy a homebrew které spravují soubory pod `ms0:/PSP/PLUGINS/.../VSH/MODULE` nebo podobnými cestami už neuvidí phantom kódy úspěchu z `sceIoRemove`. Operace čištění adresářů které následují po smazání nyní budou fungovat protože soubor je skutečně odstraněn. Hry které dříve dostávaly nulovou návratovou hodnotu když hostitelský souborový systém zablokoval smazání nyní dostanou kód chyby, což je věrnější chování PSP které selhává na problémech s oprávněními. Změna je úzká: pouze chybová cesta pro chybějící nebo nesmazatelné soubory je změněna, takže normální souborové operace zůstanou neovlivněny."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a zbývající úvahy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Unit test přidaný v tomto pull requestu běží pouze na case-sensitive souborových systémech, takže Linux continuous integration je primární ochranou proti regresím. Vývojáři na Windows nebo macOS mohou ověřit logiku spuštěním testovací sady na case-sensitive svazku nebo v kontejneri. Kód chyby `SCE_KERNEL_ERROR_ERRNO_NO_PERM` byl vybrán jako pragmatické mapování pro hostitelskou odmítnutí; není odvozen z hardwarové dokumentace protože PSP nenarazí na hostitelské zamky. Pokud by nějaký titul spoléhal na staré tiché-úspěch chování, nyní se projeví jako chyba mazání, což může být nahlášeno pro další vyšetření."
+    }
+  ]
+}

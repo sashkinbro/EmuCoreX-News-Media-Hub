@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-fix-sceioremove-case-sensitive-delete",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP 修复了 sceIoRemove 在区分大小写文件系统上的行为",
+  "summary": "模拟器现在能正确报告删除不存在文件时的失败，并妥善处理 PSP 的不区分大小写文件系统与 Linux 等区分大小写的宿主系统之间的大小写差异。",
+  "heroAlt": "一台银色的 PlayStation Portable 掌上游戏机放置在深色表面上，展示其标志性的宽屏显示和控制布局。",
+  "searchKeywords": [
+    "PPSSPP",
+    "sceIoRemove",
+    "case-sensitive (区分大小写)",
+    "file-system (文件系统)",
+    "emulation-accuracy (模拟准确性)",
+    "Linux"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "storage": "存储"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP 拉取请求 #23243",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "静默删除成功的问题"
+    },
+    {
+      "type": "paragraph",
+      "text": "在 Linux 等区分大小写的宿主操作系统上，PPSSPP 的 `sceIoRemove` 实现可能会报告成功，即使目标文件实际上并未被删除。底层的 `File::Delete` 函数对不存在的文件返回 `true`，而 `DirectoryFileSystem::RemoveFile` 会首先尝试提供的准确名称。当该尝试因函数将缺失文件视为成功而\"成功\"时，用于查找大小写修正名称的回退搜索永远不会运行。由于 PSP 的 Memory Stick 列表以大写返回 8.3 格式名称（例如 `paf.prx` 显示为 `PAF.PRX`），游戏或插件请求删除小写版本时会触发此路径，导致文件保留在磁盘上，随后 `sceIoRmdir` 会因目录非空而以 `ERRNO_NO_PERM` 失败。"
+    },
+    {
+      "type": "heading",
+      "text": "修复如何改变删除路径"
+    },
+    {
+      "type": "paragraph",
+      "text": "`File::Delete` 现在在文件不存在时返回 `false`，这与其对内容 URI 已有的行为一致。`DirectoryFileSystem::RemoveFile` 在区分大小写的文件系统上传递 `quiet` 标志，使得首次未命中不记录警告，然后在初始删除失败时以不区分大小写的方式重试查找。HLE 层的 `sceIoRemove` 现在检查 `pspFileSystem.RemoveFile` 的结果，并在宿主拒绝删除时返回 `SCE_KERNEL_ERROR_ERRNO_NO_PERM`，这涵盖了只读文件或被其他进程锁定的文件——这些是真实 PSP 硬件不会遇到的情况。新增的单元测试 `DirectoryFileSystemRemove` 创建一个名为 `Dir/File.bin` 的文件，并验证通过 `/dir/FILE.BIN` 删除它仅在区分大小写的宿主上成功，确保重试逻辑在 Linux CI 中得到验证。"
+    },
+    {
+      "type": "heading",
+      "text": "对游戏和自制软件的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "管理 `ms0:/PSP/PLUGINS/.../VSH/MODULE` 或类似路径下文件的插件和自制软件将不再从 `sceIoRemove` 获得虚假的成功代码。删除后的目录清理操作现在将正常工作，因为文件实际上已被移除。先前在宿主文件系统阻止删除时收到零返回值的游戏现在将收到错误代码，这更忠实于 PSP 在权限问题上失败的行为。该变更范围很小：仅修改了缺失或不可删除文件的错误路径，因此正常文件操作保持不受影响。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与剩余考量"
+    },
+    {
+      "type": "paragraph",
+      "text": "本拉取请求新增的单元测试仅在区分大小写的文件系统上运行，因此 Linux 持续集成是防止回归的主要防线。Windows 或 macOS 上的开发者可通过在区分大小写的卷或容器中运行测试套件来验证逻辑。选择错误代码 `SCE_KERNEL_ERROR_ERRNO_NO_PERM` 作为宿主端拒绝的务实映射；它并非源自硬件文档，因为 PSP 不会遇到宿主级锁定。如果有任何标题依赖旧的静默成功行为，现在将表现为删除错误，可报告以便进一步调查。"
+    }
+  ]
+}

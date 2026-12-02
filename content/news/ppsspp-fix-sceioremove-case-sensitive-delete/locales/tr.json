@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-fix-sceioremove-case-sensitive-delete",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP, büyük/küçük harf duyarlı dosya sistemlerinde sceIoRemove davranışını düzeltiyor",
+  "summary": "Emülatör artık mevcut olmayan dosyaları silerken hataları doğru rapor ediyor ve PSP'nin büyük/küçük harf duyarsız dosya sistemi ile Linux gibi büyük/küçük harf duyarlı ana sistemler arasındaki büyük/küçük harf farklarını düzgün bir şekilde işliyor.",
+  "heroAlt": "Koyu bir yüzeyde duran gümüş renkli bir PlayStation Portable el konsolu, imzası geniş ekran görüntüleyicisi ve kontrol düzenini gösteriyor.",
+  "searchKeywords": [
+    "PPSSPP",
+    "sceIoRemove",
+    "case-sensitive",
+    "büyük/küçük harf duyarlı",
+    "file-system",
+    "dosya sistemi",
+    "emulation-accuracy",
+    "emülasyon doğruluğu",
+    "Linux"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "storage": "Depolama"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23243",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Sessiz silme başarısı sorunu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Linux gibi büyük/küçük harf duyarlı ana işletim sistemlerinde, PPSSPP'nin `sceIoRemove` uygulaması hedef dosya aslında silinmediği halde başarı rapor edebiliyordu. Temel `File::Delete` işlevi eksik dosyalar için `true` döndürüyordu ve `DirectoryFileSystem::RemoveFile` önce sağlanan tam adı deniyordu. Bu deneme, işlev eksik bir dosyayı başarı olarak değerlendirdiği için \"başarılı\" olduğunda, büyük/küçük harf düzeltmeli bir ad için yedek arama asla çalışmıyordu. PSP'nin Memory Stick listeleri 8.3 isimleri büyük harfle döndürdüğü için (örneğin `paf.prx` `PAF.PRX` olarak görünür), küçük harf sürümünün silinmesini isteyen bir oyun veya eklenti bu yola girecekti, dosyayı diskte bırakırdı ve daha sonra `sceIoRmdir` `ERRNO_NO_PERM` ile başarısız olacaktı çünkü dizin boş değildi."
+    },
+    {
+      "type": "heading",
+      "text": "Düzeltme silme yolunu nasıl değiştiriyor"
+    },
+    {
+      "type": "paragraph",
+      "text": "`File::Delete` artık dosya mevcut olmadığında `false` döndürüyor, bu da içerik URI'leri için zaten sahip olduğu davranışla eşleşiyor. `DirectoryFileSystem::RemoveFile`, büyük/küçük harf duyarlı dosya sistemlerinde bir `quiet` bayrağı geçiriyor böylece ilk hata bir uyarı kaydetmez, ardından ilk silme başarısız olursa büyük/küçük harf duyarsız bir arama ile yeniden deniyor. HLE katmanındaki `sceIoRemove` artık `pspFileSystem.RemoveFile` sonucunu kontrol ediyor ve ana sistem silmeyi reddediğinde `SCE_KERNEL_ERROR_ERRNO_NO_PERM` döndürüyor; bu, gerçek PSP donanımının ortaya çıkarmadığı koşullar olan salt okunur dosyaları veya başka bir süreç tarafından kilitli dosyaları kapsıyor. Yeni bir birim testi olan `DirectoryFileSystemRemove`, `Dir/File.bin` adlı bir dosya oluşturuyor ve `/dir/FILE.BIN` yoluyla silinmesinin yalnızca büyük/küçük harf duyarlı ana sistemlerde başarılı olduğunu doğruluyor, böylece yeniden deneme mantığı Linux CI'de test ediliyor."
+    },
+    {
+      "type": "heading",
+      "text": "Oyunlar ve homebrew üzerindeki etkisi"
+    },
+    {
+      "type": "paragraph",
+      "text": "`ms0:/PSP/PLUGINS/.../VSH/MODULE` veya benzeri yollar altındaki dosyaları yöneten eklentiler ve homebrew uygulamaları artık `sceIoRemove`dan hayali başarı kodları görmeyecek. Bir silme işleminden sonra gelen dizin temizleme işlemleri artık dosya gerçekten silindiği için çalışacak. Ana sistem dosya sistemi bir silmeyi engellediğinde daha önce sıfır dönüş değeri alan oyunlar artık bir hata kodu alacak, bu da izin sorunlarında başarısız olan PSP'nin davranışına daha sadık kalıyor. Değişiklik dar kapsamlı: yalnızca eksik veya silinemeyen dosyalar için hata yolu değiştirildiği için normal dosya işlemleri etkilenmez."
+    },
+    {
+      "type": "heading",
+      "text": "Doğrulama ve kalan hususlar"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bu pull request'te eklenen birim testi yalnızca büyük/küçük harf duyarlı dosya sistemlerinde çalışıyor, bu nedenle Linux sürekli entegrasyonu gerilemelere karşı birincil koruma sağlıyor. Windows veya macOS üzerindeki geliştiriciler, test paketini büyük/küçük harf duyarlı bir birimde veya bir konteynerde çalıştırarak mantığı doğrulayabilir. Hata kodu `SCE_KERNEL_ERROR_ERRNO_NO_PERM`, ana sistem tarafındaki reddetme için pragmatik bir eşleme olarak seçildi; bu donanım belgelerinden türetilmedi çünkü PSP ana sistem düzeyinde kilitlemelerle karşılaşmaz. Eğer herhangi bir başlık eski sessiz-başarı davranışına güveniyorsa, artık bu bir silme hatası olarak ortaya çıkacak ve daha fazla inceleme için rapor edilebilecek."
+    }
+  ]
+}

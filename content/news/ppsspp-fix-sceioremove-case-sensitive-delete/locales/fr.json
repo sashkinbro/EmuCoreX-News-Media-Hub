@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-fix-sceioremove-case-sensitive-delete",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP corrige le comportement de sceIoRemove sur les systèmes de fichiers sensibles à la casse",
+  "summary": "L'émulateur signale désormais correctement les échecs lors de la suppression de fichiers inexistants, et gère correctement les différences de casse entre le système de fichiers insensible à la casse de la PSP et les systèmes hôtes sensibles à la casse comme Linux.",
+  "heroAlt": "Une console portable PlayStation Portable argentée reposant sur une surface sombre, affichant son écran large caractéristique et sa disposition de commandes.",
+  "searchKeywords": [
+    "PPSSPP",
+    "sceIoRemove",
+    "sensible à la casse",
+    "système de fichiers",
+    "précision d'émulation",
+    "Linux"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "storage": "Stockage"
+  },
+  "sourceLabels": {
+    "change": "Demande de tirage PPSSPP #23243",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Le problème de la suppression silencieuse réussie"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sur les systèmes d'exploitation hôtes sensibles à la casse tels que Linux, l'implémentation de `sceIoRemove` de PPSSPP pouvait signaler un succès même lorsque le fichier cible n'était pas réellement supprimé. La fonction sous-jacente `File::Delete` renvoyait `true` pour les fichiers manquants, et `DirectoryFileSystem::RemoveFile` essayait d'abord le nom exact fourni. Lorsque cette tentative « réussissait » car la fonction traitait un fichier manquant comme un succès, la recherche de secours pour un nom corrigé en casse ne s'exécutait jamais. Étant donné que les listes de Memory Stick de la PSP renvoient des noms 8.3 en majuscules (par exemple `paf.prx` apparaît comme `PAF.PRX`), un jeu ou un plugin demandant la suppression de la version en minuscules empruntait ce chemin, laissait le fichier sur le disque, et provoquait plus tard l'échec de `sceIoRmdir` avec `ERRNO_NO_PERM` car le répertoire n'était pas vide."
+    },
+    {
+      "type": "heading",
+      "text": "Comment le correctif modifie le chemin de suppression"
+    },
+    {
+      "type": "paragraph",
+      "text": "`File::Delete` renvoie désormais `false` lorsque le fichier n'existe pas, ce qui correspond au comportement qu'elle avait déjà pour les URI de contenu. `DirectoryFileSystem::RemoveFile` transmet un indicateur `quiet` sur les systèmes de fichiers sensibles à la casse afin qu'un premier échec n'enregistre pas d'avertissement, puis réessaie avec une recherche insensible à la casse si la suppression initiale échoue. `sceIoRemove` dans la couche HLE vérifie maintenant le résultat de `pspFileSystem.RemoveFile` et renvoie `SCE_KERNEL_ERROR_ERRNO_NO_PERM` lorsque l'hôte refuse la suppression, ce qui couvre les fichiers en lecture seule ou verrouillés par un autre processus — des conditions que le matériel PSP réel n'expose pas. Un nouveau test unitaire, `DirectoryFileSystemRemove`, crée un fichier nommé `Dir/File.bin` et vérifie que sa suppression via `/dir/FILE.BIN` ne réussit que sur les hôtes sensibles à la casse, garantissant que la logique de réessai est exercée dans l'intégration continue Linux."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur les jeux et les homebrews"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les plugins et homebrews qui gèrent des fichiers sous `ms0:/PSP/PLUGINS/.../VSH/MODULE` ou des chemins similaires ne verront plus de codes de succès fantômes provenant de `sceIoRemove`. Les opérations de nettoyage de répertoire qui suivent une suppression fonctionneront désormais car le fichier est réellement supprimé. Les jeux qui recevaient auparavant une valeur de retour nulle lorsque le système de fichiers hôte bloquait une suppression recevront maintenant un code d'erreur, ce qui est plus fidèle au comportement de la PSP qui échoue en cas de problèmes de permission. Le changement est ciblé : seul le chemin d'erreur pour les fichiers manquants ou indélébiles est modifié, de sorte que les opérations de fichiers normales restent inchangées."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et considérations restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le test unitaire ajouté dans cette demande de tirage ne s'exécute que sur les systèmes de fichiers sensibles à la casse, de sorte que l'intégration continue Linux est la principale protection contre les régressions. Les développeurs sur Windows ou macOS peuvent vérifier la logique en exécutant la suite de tests sur un volume sensible à la casse ou dans un conteneur. Le code d'erreur `SCE_KERNEL_ERROR_ERRNO_NO_PERM` a été choisi comme mappage pragmatique pour un refus côté hôte ; il ne provient pas de la documentation matérielle car la PSP ne rencontre pas de verrous au niveau de l'hôte. Si un titre dépend de l'ancien comportement de succès silencieux, il se manifestera désormais comme une erreur de suppression, ce qui pourra être signalé pour une investigation ultérieure."
+    }
+  ]
+}

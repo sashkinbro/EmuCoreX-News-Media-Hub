@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-fix-sceioremove-case-sensitive-delete",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP naprawia zachowanie sceIoRemove na systemach plików z rozróżnianiem wielkości liter",
+  "summary": "Emulator teraz poprawnie zgłasza błędy przy usuwaniu nieistniejących plików i prawidłowo obsługuje różnice w wielkości liter między systemem plików PSP (bez rozróżniania wielkości liter) a systemami hosta z rozróżnianiem wielkości liter, takimi jak Linux.",
+  "heroAlt": "Srebrna konsola przenośna PlayStation Portable spoczywająca na ciemnej powierzchni, pokazująca swój charakterystyczny panoramiczny ekran i układ sterowania.",
+  "searchKeywords": [
+    "PPSSPP",
+    "sceIoRemove",
+    "case-sensitive",
+    "z rozróżnianiem wielkości liter",
+    "file-system",
+    "system plików",
+    "emulation-accuracy",
+    "dokładność emulacji",
+    "Linux"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "storage": "Pamięć masowa"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23243",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Problem z ciszym sukcesem usuwania"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na systemach operacyjnych hosta z rozróżnianiem wielkości liter, takich jak Linux, implementacja `sceIoRemove` w PPSSPP mogła zgłaszać sukces nawet wtedy, gdy docelowy plik nie został faktycznie usunięty. Podstawowa funkcja `File::Delete` zwracała `true` dla brakujących plików, a `DirectoryFileSystem::RemoveFile` najpierw próbowała usunąć plik pod podaną dokładnie nazwą. Gdy ta próba \"odniosła sukces\", ponieważ funkcja traktowała brak pliku jako sukces, rezerwowe wyszukiwanie nazwy z poprawioną wielkością liter nigdy nie było uruchamiane. Ponieważ listy pamięci Memory Stick PSP zwracają nazwy 8.3 wielkimi literami (na przykład `paf.prx` pojawia się jako `PAF.PRX`), gra lub wtyczka żądająca usunięcia wersji małymi literami trafiała na tę ścieżkę, zostawiała plik na dysku, a później powodowała błąd `sceIoRmdir` z kodem `ERRNO_NO_PERM`, ponieważ katalog nie był pusty."
+    },
+    {
+      "type": "heading",
+      "text": "Jak poprawka zmienia ścieżkę usuwania"
+    },
+    {
+      "type": "paragraph",
+      "text": "`File::Delete` teraz zwraca `false`, gdy plik nie istnieje, co zgadza się z zachowaniem, jakim już dysponowała dla identyfikatorów URI zawartości. `DirectoryFileSystem::RemoveFile` na systemach plików z rozróżnianiem wielkości liter przekazuje flagę `quiet`, aby pierwsze niepowodzenie nie generowało ostrzeżenia, a następnie ponawia próbę z wyszukiwaniem bez rozróżniania wielkości liter, jeśli początkowe usunięcie się nie uda. `sceIoRemove` w warstwie HLE teraz sprawdza wynik `pspFileSystem.RemoveFile` i zwraca `SCE_KERNEL_ERROR_ERRNO_NO_PERM`, gdy host odrzuca usunięcie, co obejmuje pliki tylko do odczytu lub zablokowane przez inny proces — warunki, których prawdziwy sprzęt PSP nie uwidacznia. Nowy test jednostkowy, `DirectoryFileSystemRemove`, tworzy plik o nazwie `Dir/File.bin` i weryfikuje, że usuwanie go przez `/dir/FILE.BIN` powodzi się tylko na hostach z rozróżnianiem wielkości liter, co gwarantuje, że logika ponawiania jest testowana w CI Linuxa."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na gry i homebrew"
+    },
+    {
+      "type": "paragraph",
+      "text": "Wtyczki i homebrew zarządzające plikami w ścieżkach takich jak `ms0:/PSP/PLUGINS/.../VSH/MODULE` nie będą już widzieć fałszywych kodów sukcesu z `sceIoRemove`. Operacje czyszczenia katalogów następujące po usunięciu będą teraz działać, ponieważ plik jest faktycznie usuwany. Gry, które wcześniej otrzymywały wartość zero, gdy system plików hosta blokował usunięcie, teraz otrzymają kod błędu, co jest bardziej wierne zachowaniu PSP, które kończy się błędem przy problemach z uprawnieniami. Zmiana jest wąska: zmieniona jest tylko ścieżka błędów dla brakujących lub nieusuwalnych plików, więc normalne operacje na plikach pozostają bez zmian."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i pozostałe kwestie"
+    },
+    {
+      "type": "paragraph",
+      "text": "Test jednostkowy dodany w tym pull request uruchamia się tylko na systemach plików z rozróżnianiem wielkości liter, więc ciągła integracja Linuxa jest główną barierą przed regresjami. Programiści na Windows lub macOS mogą zweryfikować logikę, uruchamiając pakiet testów na wolumenie z rozróżnianiem wielkości liter lub w kontenerze. Kod błędu `SCE_KERNEL_ERROR_ERRNO_NO_PERM` został wybrany jako pragmatyczne mapowanie odrzucenia po stronie hosta; nie pochodzi z dokumentacji sprzętowej, ponieważ PSP nie napotyka blokad na poziomie hosta. Jeśli jakikolwiek tytuł polega na starym zachowaniu ciszego sukcesu, teraz ujawni się jako błąd usuwania, co można zgłosić do dalszego badania."
+    }
+  ]
+}

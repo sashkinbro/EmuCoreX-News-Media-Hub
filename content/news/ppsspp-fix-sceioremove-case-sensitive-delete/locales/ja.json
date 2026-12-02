@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-fix-sceioremove-case-sensitive-delete",
+  "locale": "ja",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPPがsceIoRemoveの挙動をケースセンシティブなファイルシステムで修正",
+  "summary": "エミュレータは存在しないファイルの削除時に失敗を正しく報告するようになり、PSPのケースインセンシティブなファイルシステムと、Linuxのようなケースセンシティブなホストシステムとの大文字小文字の違いを適切に処理するようになりました。",
+  "heroAlt": "暗い表面の上に置かれた銀色のPlayStation Portable携帯ゲーム機で、特徴的なワイドスクリーンディスプレイとコントロールレイアウトが見えています。",
+  "searchKeywords": [
+    "PPSSPP",
+    "sceIoRemove",
+    "ケースセンシティブ",
+    "ファイルシステム",
+    "エミュレーション精度",
+    "Linux",
+    "case-sensitive",
+    "file-system",
+    "emulation-accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "エミュレーション",
+    "storage": "ストレージ"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23243",
+    "implementation": "パッチとレビュー"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "サイレントな削除成功の問題"
+    },
+    {
+      "type": "paragraph",
+      "text": "Linuxのようなケースセンシティブなホストオペレーティングシステムでは、PPSSPPの`sceIoRemove`実装が、ターゲットファイルが実際には削除されていないのに成功を報告する可能性がありました。基盤となる`File::Delete`関数は存在しないファイルに対して`true`を返し、`DirectoryFileSystem::RemoveFile`は最初に提供された正確な名前で試行しました。その試行が「成功」したのは、関数が存在しないファイルを成功として扱ったためであり、大文字小文字を修正した名前でのフォールバック検索が実行されませんでした。PSPのMemory Stickリストは8.3形式の名前を大文字で返す（例：`paf.prx`が`PAF.PRX`として表示される）ため、小文字版の削除を要求するゲームやプラグインはこのパスに当たり、ファイルがディスクに残ったままになり、後でディレクトリが空でないため`sceIoRmdir`が`ERRNO_NO_PERM`で失敗する原因となっていました。"
+    },
+    {
+      "type": "heading",
+      "text": "修正による削除パスの変更"
+    },
+    {
+      "type": "paragraph",
+      "text": "`File::Delete`はファイルが存在しない場合に`false`を返すようになり、コンテンツURIに対してすでに持っていた挙動と一致するようになりました。`DirectoryFileSystem::RemoveFile`はケースセンシティブなファイルシステムでは`quiet`フラグを渡すため、最初のミスでは警告がログ出力されず、初回の削除が失敗した場合にケースインセンシティブな検索で再試行します。HLE層の`sceIoRemove`は`pspFileSystem.RemoveFile`の結果をチェックし、ホストが削除を拒否した場合（読み取り専用ファイルや別プロセスによってロックされているファイルなど、実機PSPでは発生しない条件）に`SCE_KERNEL_ERROR_ERRNO_NO_PERM`を返すようになりました。新しいユニットテスト`DirectoryFileSystemRemove`は`Dir/File.bin`という名前のファイルを作成し、`/dir/FILE.BIN`経由での削除がケースセンシティブなホストでのみ成功することを検証し、Linux CIで再試行ロジックが実行されることを保証します。"
+    },
+    {
+      "type": "heading",
+      "text": "ゲームとホームブリューへの影響"
+    },
+    {
+      "type": "paragraph",
+      "text": "`ms0:/PSP/PLUGINS/.../VSH/MODULE`や類似のパスでファイルを管理するプラグインやホームブリューは、`sceIoRemove`からの幻の成功コードを見ることがなくなります。削除に続くディレクトリクリーンアップ操作は、ファイルが実際に削除されるため機能するようになります。ホストファイルシステムが削除をブロックした際に以前はゼロ（成功）が返されていたゲームでは、今度はエラーコードが返されるようになり、これは権限問題で失敗する実機PSPの挙動により忠実です。この変更は狭い範囲に限定されます：存在しないファイルや削除できないファイルのエラーパスのみが変更され、通常のファイル操作は影響を受けません。"
+    },
+    {
+      "type": "heading",
+      "text": "検証と残された考慮事項"
+    },
+    {
+      "type": "paragraph",
+      "text": "このプルリクエストで追加されたユニットテストはケースセンシティブなファイルシステムでのみ実行されるため、Linuxの継続的インテグレーションがリグレッションに対する主要なガードとなります。WindowsやmacOSの開発者は、ケースセンシティブなボリュームやコンテナでテストスイートを実行することでロジックを検証できます。エラーコード`SCE_KERNEL_ERROR_ERRNO_NO_PERM`はホスト側の拒否に対する実用的なマッピングとして選ばれたものであり、PSPがホストレベルのロックに遭遇しないためハードウェアドキュメントから導かれたものではありません。もし古いサイレント成功の挙動に依存するタイトルがあれば、それは削除エラーとして表面化し、さらなる調査のために報告される可能性があります。"
+    }
+  ]
+}

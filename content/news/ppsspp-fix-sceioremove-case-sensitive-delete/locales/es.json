@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-fix-sceioremove-case-sensitive-delete",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP corrige el comportamiento de sceIoRemove en sistemas de archivos sensibles a mayúsculas y minúsculas",
+  "summary": "El emulador ahora informa correctamente los fallos al eliminar archivos que no existen, y maneja adecuadamente las diferencias de mayúsculas y minúsculas entre el sistema de archivos del PSP, que no distingue entre mayúsculas y minúsculas, y los sistemas anfitriones sensibles a mayúsculas y minúsculas como Linux.",
+  "heroAlt": "Una consola portátil PlayStation Portable plateada reposando sobre una superficie oscura, mostrando su característica pantalla panorámica y disposición de controles.",
+  "searchKeywords": [
+    "PPSSPP",
+    "sceIoRemove",
+    "case-sensitive",
+    "file-system",
+    "emulation-accuracy",
+    "Linux",
+    "sensible a mayúsculas y minúsculas",
+    "sistema de archivos",
+    "precisión de emulación"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "storage": "Almacenamiento"
+  },
+  "sourceLabels": {
+    "change": "Solicitud de extracción #23243 de PPSSPP",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "El problema del éxito silencioso al eliminar"
+    },
+    {
+      "type": "paragraph",
+      "text": "En sistemas operativos anfitriones sensibles a mayúsculas y minúsculas como Linux, la implementación de `sceIoRemove` de PPSSPP podía informar éxito incluso cuando el archivo objetivo no se eliminaba realmente. La función subyacente `File::Delete` devolvía `true` para archivos inexistentes, y `DirectoryFileSystem::RemoveFile` intentaba primero el nombre exacto proporcionado. Cuando ese intento \"tenía éxito\" porque la función trataba un archivo faltante como éxito, la búsqueda de respaldo para un nombre corregido en mayúsculas/minúsculas nunca se ejecutaba. Dado que los listados de Memory Stick del PSP devuelven nombres 8.3 en mayúsculas (por ejemplo, `paf.prx` aparece como `PAF.PRX`), un juego o plugin que solicitara la eliminación de la versión en minúsculas seguiría esta ruta, dejaría el archivo en el disco y más tarde provocaría que `sceIoRmdir` fallara con `ERRNO_NO_PERM` porque el directorio no estaba vacío."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo el parche cambia la ruta de eliminación"
+    },
+    {
+      "type": "paragraph",
+      "text": "`File::Delete` ahora devuelve `false` cuando el archivo no existe, coincidiendo con el comportamiento que ya tenía para URIs de contenido. `DirectoryFileSystem::RemoveFile` pasa una bandera `quiet` en sistemas de archivos sensibles a mayúsculas y minúsculas para que un primer fallo no registre una advertencia, y luego reintenta con una búsqueda insensible a mayúsculas y minúsculas si la eliminación inicial falla. `sceIoRemove` en la capa HLE ahora verifica el resultado de `pspFileSystem.RemoveFile` y devuelve `SCE_KERNEL_ERROR_ERRNO_NO_PERM` cuando el anfitrión rechaza la eliminación, lo que cubre archivos de solo lectura o archivos bloqueados por otro proceso—condiciones que el hardware real del PSP no expone. Una nueva prueba unitaria, `DirectoryFileSystemRemove`, crea un archivo llamado `Dir/File.bin` y verifica que eliminarlo mediante `/dir/FILE.BIN` tiene éxito solo en anfitriones sensibles a mayúsculas y minúsculas, asegurando que la lógica de reintento se ejercita en la CI de Linux."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en juegos y homebrew"
+    },
+    {
+      "type": "paragraph",
+      "text": "Los plugins y homebrew que gestionan archivos bajo `ms0:/PSP/PLUGINS/.../VSH/MODULE` o rutas similares ya no verán códigos de éxito fantasma de `sceIoRemove`. Las operaciones de limpieza de directorios que siguen a una eliminación ahora funcionarán porque el archivo se elimina realmente. Los juegos que anteriormente recibían un valor de retorno cero cuando el sistema de archivos anfitrión bloqueaba una eliminación ahora recibirán un código de error, lo que es más fiel al comportamiento del PSP de fallar ante problemas de permisos. El cambio es estrecho: solo se altera la ruta de error para archivos faltantes o no eliminables, por lo que las operaciones normales de archivos permanecen sin afectar."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y consideraciones restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "La prueba unitaria añadida en esta solicitud de extracción se ejecuta solo en sistemas de archivos sensibles a mayúsculas y minúsculas, por lo que la integración continua de Linux es la principal protección contra regresiones. Los desarrolladores en Windows o macOS pueden verificar la lógica ejecutando la suite de pruebas en un volumen sensible a mayúsculas y minúsculas o en un contenedor. El código de error `SCE_KERNEL_ERROR_ERRNO_NO_PERM` se eligió como un mapeo pragmático para el rechazo del lado del anfitrión; no se deriva de la documentación del hardware porque el PSP no encuentra bloqueos a nivel de anfitrión. Si algún título depende del antiguo comportamiento de éxito silencioso, ahora surgirá como un error de eliminación, que puede informarse para una investigación más profunda."
+    }
+  ]
+}

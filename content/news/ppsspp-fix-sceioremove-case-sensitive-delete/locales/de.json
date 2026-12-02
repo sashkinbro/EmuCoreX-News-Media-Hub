@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-fix-sceioremove-case-sensitive-delete",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP korrigiert sceIoRemove-Verhalten auf case-sensitive-Dateisystemen",
+  "summary": "Der Emulator meldet nun korrekt Fehler beim Löschen nicht existierender Dateien und behandelt Groß-/Kleinschreibungsunterschiede zwischen PSPs case-insensitive-Dateisystem und case-sensitive-Hostsystemen wie Linux korrekt.",
+  "heroAlt": "Eine silberne PlayStation Portable Handheld-Konsole, die auf einer dunklen Oberfläche ruht und ihr charakteristisches Breitbild-Display und Steuerungslayout zeigt.",
+  "searchKeywords": [
+    "PPSSPP",
+    "sceIoRemove",
+    "case-sensitive",
+    "file-system",
+    "emulation-accuracy",
+    "Linux",
+    "Groß-/Kleinschreibung",
+    "Dateisystem",
+    "Emulationsgenauigkeit"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "storage": "Speicher"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP Pull Request #23243",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Das Problem mit stillem Löscherfolg"
+    },
+    {
+      "type": "paragraph",
+      "text": "Auf case-sensitive-Hostbetriebssystemen wie Linux konnte die `sceIoRemove`-Implementierung von PPSSPP Erfolg melden, selbst wenn die Zieldatei tatsächlich nicht gelöscht wurde. Die zugrundeliegende `File::Delete`-Funktion gab `true` für fehlende Dateien zurück, und `DirectoryFileSystem::RemoveFile` versuchte zuerst den exakt angegebenen Namen. Wenn dieser Versuch \"erfolgreich\" war, weil die Funktion eine fehlende Datei als Erfolg behandelte, lief der Fallback-Suchversuch nach einem groß-/kleinschreibkorrigierten Namen nie. Da PSPs Memory-Stick-Auflistungen 8.3-Namen in Großbuchstaben zurückgeben (beispielsweise erscheint `paf.prx` als `PAF.PRX`), würde ein Spiel oder Plugin, das das Löschen der Kleinbuchstaben-Version anfordert, diesen Pfad treffen, die Datei auf der Festplatte belassen und später dazu führen, dass `sceIoRmdir` mit `ERRNO_NO_PERM` fehlschlägt, weil das Verzeichnis nicht leer war."
+    },
+    {
+      "type": "heading",
+      "text": "Wie der Fix den Löschpfad ändert"
+    },
+    {
+      "type": "paragraph",
+      "text": "`File::Delete` gibt nun `false` zurück, wenn die Datei nicht existiert, was dem Verhalten entspricht, das es bereits für Content-URIs hatte. `DirectoryFileSystem::RemoveFile` übergibt auf case-sensitive-Dateisystemen ein `quiet`-Flag, damit ein erster Fehlschlag keine Warnung protokolliert, und versucht dann bei einem fehlgeschlagenen initialen Löschversuch einen case-insensitive-Lookup. `sceIoRemove` in der HLE-Ebene prüft nun das Ergebnis von `pspFileSystem.RemoveFile` und gibt `SCE_KERNEL_ERROR_ERRNO_NO_PERM` zurück, wenn der Host das Löschen verweigert, was schreibgeschützte Dateien oder von einem anderen Prozess gesperrte Dateien abdeckt – Bedingungen, die die echte PSP-Hardware nicht offenlegt. Ein neuer Unit-Test, `DirectoryFileSystemRemove`, erstellt eine Datei namens `Dir/File.bin` und verifiziert, dass das Entfernen über `/dir/FILE.BIN` nur auf case-sensitive-Hosts gelingt, wodurch die Wiederholungslogik in der Linux-CI getestet wird."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Spiele und Homebrew"
+    },
+    {
+      "type": "paragraph",
+      "text": "Plugins und Homebrew, die Dateien unter `ms0:/PSP/PLUGINS/.../VSH/MODULE` oder ähnlichen Pfaden verwalten, werden keine Phantom-Erfolgscodes mehr von `sceIoRemove` sehen. Verzeichnisbereinigungsoperationen, die auf ein Löschen folgen, funktionieren nun, weil die Datei tatsächlich entfernt wird. Spiele, die zuvor einen Null-Rückgabewert erhielten, wenn das Host-Dateisystem ein Löschen blockierte, erhalten nun einen Fehlercode, was dem Verhalten der PSP, bei Berechtigungsproblemen zu fehlschlagen, treuer ist. Die Änderung ist eng gefasst: Nur der Fehlerpfad für fehlende oder nicht löschbare Dateien wird geändert, sodass normale Dateioperationen unberührt bleiben."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikation und verbleibende Überlegungen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der in diesem Pull Request hinzugefügte Unit-Test läuft nur auf case-sensitive-Dateisystemen, sodass die Linux-Continuous-Integration der primäre Schutz gegen Regressionen ist. Entwickler unter Windows oder macOS können die Logik verifizieren, indem sie die Testsuite auf einem case-sensitive-Volume oder in einem Container ausführen. Der Fehlercode `SCE_KERNEL_ERROR_ERRNO_NO_PERM` wurde als pragmatische Abbildung für hostseitige Verweigerung gewählt; er leitet sich nicht aus Hardwaredokumentation ab, da die PSP keine Host-Level-Sperren erfährt. Sollte ein Titel auf dem alten stillen-Erfolgsverhalten basieren, wird dies nun als Löschfehler auftreten, was zur weiteren Untersuchung gemeldet werden kann."
+    }
+  ]
+}

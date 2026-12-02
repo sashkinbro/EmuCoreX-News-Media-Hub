@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-fix-sceioremove-case-sensitive-delete",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP, 대소문자 구분 파일 시스템에서 sceIoRemove 동작 수정",
+  "summary": "이제 에뮬레이터는 존재하지 않는 파일을 삭제할 때 실패를 올바르게 보고하며, PSP의 대소문자 비구분 파일 시스템과 Linux 같은 대소문자 구분 호스트 시스템 간의 대소문자 차이를 적절히 처리합니다.",
+  "heroAlt": "어두운 표면 위에 놓인 은색 PlayStation Portable 휴대용 콘솔로, 특징적인 와이드스크린 디스플레이와 컨트롤 배열이 보입니다.",
+  "searchKeywords": [
+    "PPSSPP",
+    "sceIoRemove",
+    "대소문자-구분",
+    "파일-시스템",
+    "에뮬레이션-정확도",
+    "Linux"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "storage": "스토리지"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP 풀 리퀘스트 #23243",
+    "implementation": "패치 및 리뷰"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "무음 삭제 성공의 문제점"
+    },
+    {
+      "type": "paragraph",
+      "text": "Linux 같은 대소문자 구분 호스트 운영 체제에서 PPSSPP의 `sceIoRemove` 구현은 대상 파일이 실제로 삭제되지 않았음에도 성공을 보고할 수 있었습니다. 내부 `File::Delete` 함수는 누락된 파일에 대해 `true`를 반환했고, `DirectoryFileSystem::RemoveFile`은 제공된 정확한 이름을 먼저 시도했습니다. 해당 시도가 함수가 누락된 파일을 성공으로 처리했기 때문에 \"성공\"한 것으로 간주되자, 대소문자 수정된 이름을 위한 대체 검색은 결코 실행되지 않았습니다. PSP의 메모리 스틱 목록이 8.3 이름을 대문자로 반환하기 때문입니다(예: `paf.prx`가 `PAF.PRX`로 표시). 따라서 소문자 버전의 삭제를 요청하는 게임이나 플러그인은 이 경로에 도달하여 파일을 디스크에 남겨두고, 나중에 디렉터리가 비어 있지 않기 때문에 `sceIoRmdir`이 `ERRNO_NO_PERM`으로 실패하게 됩니다."
+    },
+    {
+      "type": "heading",
+      "text": "수정이 삭제 경로를 변경하는 방식"
+    },
+    {
+      "type": "paragraph",
+      "text": "`File::Delete`는 이제 파일이 존재하지 않을 때 `false`를 반환하며, 이는 콘텐츠 URI에 대해 이미 가지고 있던 동작과 일치합니다. `DirectoryFileSystem::RemoveFile`은 대소문자 구분 파일 시스템에서 `quiet` 플래그를 전달하여 첫 번째 실패 시 경고를 기록하지 않고, 초기 삭제가 실패하면 대소문자 비구분 검색으로 재시도합니다. HLE 계층의 `sceIoRemove`는 이제 `pspFileSystem.RemoveFile`의 결과를 확인하고 호스트가 삭제를 거부할 때 `SCE_KERNEL_ERROR_ERRNO_NO_PERM`을 반환합니다. 이는 읽기 전용 파일이나 다른 프로세스에 의해 잠긴 파일 등 실제 PSP 하드웨어에서는 노출되지 않는 조건을 다룹니다. 새로운 단위 테스트인 `DirectoryFileSystemRemove`는 `Dir/File.bin`이라는 파일을 생성하고 `/dir/FILE.BIN`을 통해 제거하는 것이 대소문자 구분 호스트에서만 성공하는지 확인하여 Linux CI에서 재시도 로직이 실행되도록 합니다."
+    },
+    {
+      "type": "heading",
+      "text": "게임 및 홈브류에 미치는 영향"
+    },
+    {
+      "type": "paragraph",
+      "text": "`ms0:/PSP/PLUGINS/.../VSH/MODULE` 또는 유사한 경로에서 파일을 관리하는 플러그인과 홈브류는 더 이상 `sceIoRemove`로부터 가상의 성공 코드를 보지 않게 됩니다. 삭제 후 이어지는 디렉터리 정리 작업은 파일이 실제로 제거되었기 때문에 이제 작동합니다. 이전에 호스트 파일 시스템이 삭제를 차단했을 때 0 반환 값을 받던 게임은 이제 에러 코드를 받게 되며, 이는 권한 문제에서 실패하는 PSP의 동작에 더 충실합니다. 이 변경은 좁은 범위입니다: 누락되었거나 삭제할 수 없는 파일에 대한 에러 경로만 변경되므로 정상적인 파일 작업은 영향을 받지 않습니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 남은 고려 사항"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 풀 리퀘스트에 추가된 단위 테스트는 대소문자 구분 파일 시스템에서만 실행되므로, Linux 지속적 통합이 회귀에 대한 주요 방어 수단입니다. Windows나 macOS 개발자는 대소문자 구분 볼륨이나 컨테이너에서 테스트 스위트를 실행하여 로직을 검증할 수 있습니다. 에러 코드 `SCE_KERNEL_ERROR_ERRNO_NO_PERM`은 호스트 측 거부에 대한 실용적인 매핑으로 선택되었습니다. 이는 PSP가 호스트 수준의 잠금을 마주치지 않기 때문에 하드웨어 문서에서 파생된 것이 아닙니다. 만약 어떤 타이틀이 기존의 무음 성공 동작에 의존한다면, 이제 삭제 에러로 나타나게 되어 추가 조사를 위해 보고될 수 있습니다."
+    }
+  ]
+}

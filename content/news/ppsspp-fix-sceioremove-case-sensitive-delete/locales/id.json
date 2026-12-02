@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-fix-sceioremove-case-sensitive-delete",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP memperbaiki perilaku sceIoRemove pada sistem file case-sensitive",
+  "summary": "Emulator kini melaporkan kegagalan dengan benar saat menghapus file yang tidak ada, dan menangani perbedaan case antara sistem file PSP yang case-insensitive dan sistem host case-sensitive seperti Linux dengan benar.",
+  "heroAlt": "Konsol genggam PlayStation Portable berwarna perak beristirahat pada permukaan gelap, menampilkan layar lebar khasnya dan tata letak kontrol.",
+  "searchKeywords": [
+    "PPSSPP",
+    "sceIoRemove",
+    "peka huruf besar-kecil",
+    "sistem file",
+    "akurasi emulasi",
+    "Linux"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "storage": "Penyimpanan"
+  },
+  "sourceLabels": {
+    "change": "Pull request PPSSPP #23243",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Masalah dengan keberhasilan hapus diam-diam"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pada sistem operasi host case-sensitive seperti Linux, implementasi `sceIoRemove` PPSSPP dapat melaporkan keberhasilan bahkan ketika file target tidak benar-benar dihapus. Fungsi `File::Delete` yang mendasarinya mengembalikan `true` untuk file yang hilang, dan `DirectoryFileSystem::RemoveFile` mencoba nama persis yang diberikan terlebih dahulu. Ketika percobaan itu \"berhasil\" karena fungsi memperlakukan file yang hilang sebagai keberhasilan, pencarian cadangan untuk nama yang dikoreksi case tidak pernah dijalankan. Karena daftar Memory Stick PSP mengembalikan nama 8.3 dalam huruf besar (misalnya `paf.prx` muncul sebagai `PAF.PRX`), game atau plugin yang meminta penghapusan versi huruf kecil akan melewati jalur ini, meninggalkan file di disk, dan kemudian menyebabkan `sceIoRmdir` gagal dengan `ERRNO_NO_PERM` karena direktori tidak kosong."
+    },
+    {
+      "type": "heading",
+      "text": "Cara perbaikan mengubah jalur hapus"
+    },
+    {
+      "type": "paragraph",
+      "text": "`File::Delete` kini mengembalikan `false` ketika file tidak ada, sesuai dengan perilaku yang sudah dimiliki untuk URI konten. `DirectoryFileSystem::RemoveFile` meneruskan flag `quiet` pada sistem file case-sensitive sehingga kegagalan pertama tidak mencatat peringatan, lalu mencoba lagi dengan pencarian case-insensitive jika penghapusan awal gagal. `sceIoRemove` di lapisan HLE kini memeriksa hasil `pspFileSystem.RemoveFile` dan mengembalikan `SCE_KERNEL_ERROR_ERRNO_NO_PERM` ketika host menolak penghapusan, yang mencakup file read-only atau file yang dikunci oleh proses lain—kondisi yang tidak diekspos oleh perangkat keras PSP asli. Unit test baru, `DirectoryFileSystemRemove`, membuat file bernama `Dir/File.bin` dan memverifikasi bahwa menghapusnya melalui `/dir/FILE.BIN` berhasil hanya pada host case-sensitive, memastikan logika percobaan ulang diuji di CI Linux."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada game dan homebrew"
+    },
+    {
+      "type": "paragraph",
+      "text": "Plugin dan homebrew yang mengelola file di bawah `ms0:/PSP/PLUGINS/.../VSH/MODULE` atau jalur serupa tidak akan lagi melihat kode keberhasilan phantom dari `sceIoRemove`. Operasi pembersihan direktori yang mengikuti penghapusan kini akan berfungsi karena file benar-benar dihapus. Game yang sebelumnya menerima nilai kembalian nol saat sistem file host memblokir penghapusan kini akan menerima kode kesalahan, yang lebih setia pada perilaku PSP yang gagal pada masalah izin. Perubahan ini sempit: hanya jalur kesalahan untuk file yang hilang atau tidak dapat dihapus yang diubah, sehingga operasi file normal tetap tidak terpengaruh."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan pertimbangan tersisa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Unit test yang ditambahkan dalam pull request ini hanya berjalan pada sistem file case-sensitive, sehingga integrasi berkelanjutan Linux menjadi penjaga utama terhadap regresi. Pengembang di Windows atau macOS dapat memverifikasi logika dengan menjalankan suite pengujian pada volume case-sensitive atau dalam container. Kode kesalahan `SCE_KERNEL_ERROR_ERRNO_NO_PERM` dipilih sebagai pemetaan pragmatis untuk penolakan sisi host; kode ini tidak berasal dari dokumentasi perangkat keras karena PSP tidak menghadapi kunci tingkat host. Jika ada title yang mengandalkan perilaku silent-success lama, kini akan muncul sebagai kesalahan hapus, yang dapat dilaporkan untuk investigasi lebih lanjut."
+    }
+  ]
+}
