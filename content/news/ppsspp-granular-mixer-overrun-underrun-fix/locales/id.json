@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-granular-mixer-overrun-underrun-fix",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Granular Mixer Memperbaiki Overrun dan Underrun Audio saat Boot",
+  "summary": "Mixer audio granular kini mengasumsikan 30 FPS saat startup, bukan 1 FPS, sehingga mencegah batas antrean besar yang menyebabkan mundur playhead. Penyesuaian ukuran cap memastikan pemotongan overrun bertahan hingga frame berikutnya, menghilangkan siklus underrun.",
+  "heroAlt": "Konsol genggam PlayStation Portable berwarna perak beristirahat di permukaan gelap, menampilkan layar lebar khas dan tata letak kontrolnya.",
+  "searchKeywords": [
+    "PPSSPP",
+    "mixer granular",
+    "overrun audio",
+    "underrun audio",
+    "akurasi emulasi",
+    "emulator PSP"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23253",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Apa yang menyebabkan glitch audio saat startup"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ketika mixer granular dimulai tanpa sinkronisasi lag, ia tidak memiliki estimasi FPS untuk detik pertama emulasi. Kode memperlakukan estimasi yang hilang tersebut sebagai 1 FPS, yang membengkakkan batas antrean mixer ke ukuran maksimumnya sekitar 341 milidetik. Saat audio mulai diputar setelah boot, underrun pertama memicu pengisian celah yang memundurkan playhead sekitar setengah cap tersebut — sekitar 170 ms. Ketika estimasi FPS nyata tiba beberapa saat kemudian, penurunan cap yang tiba-tiba menyebabkan overrun yang memotong antrean lagi, menciptakan artefak suara tepat saat startup."
+    },
+    {
+      "type": "heading",
+      "text": "Bagaimana penyesuaian ukuran cap mencegah siklus underrun"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sebuah overrun memotong antrean menjadi setengah ukuran cap. Tanpa sinkronisasi lag, setengah cap tersebut bisa habis sepenuhnya sebelum audio frame berikutnya tiba, menghasilkan underrun seketika. Pola ini berulang setiap kali cap turun, dan menjadi konstan dengan periode baca output yang lebih lama seperti 21 ms. Perbaikan menyesuaikan ukuran cap agar setengahnya selalu mencakup setidaknya satu frame ditambah satu baca output, menambah kira-kira 18 ms latensi pada periode 10 ms. Logika cap sinkronisasi lag tetap tidak berubah karena sudah menangani timing secara berbeda."
+    },
+    {
+      "type": "heading",
+      "text": "Mode headless kini cocok dengan penjadwalan frame aplikasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Penguji headless kehilangan tunggu tertunda throttle frame yang dijalankan aplikasi biasa setelah setiap submit frame. Tanpa `g_frameTiming.PostSubmit()`, jalankan headless dengan pengukuran audio `--realtime` menunjukkan pola burst yang tidak terjadi di aplikasi sebenarnya. Menambahkan pemanggilan tunggal menyelaraskan timing headless dengan aplikasi, sehingga pengujian audio otomatis mencerminkan perilaku dunia nyata dan perbaikan mixer dapat diverifikasi dalam kondisi yang sama yang dialami pemain."
+    },
+    {
+      "type": "heading",
+      "text": "Kasus tepi yang tersisa dan pendekatan verifikasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Satu skenario masih menghasilkan satu overrun dan underrun: ketika game berhenti membalik frame, logika timing idle memungkinkan emulasi berjalan satu vblank ke depan. XMB menunjukkan hal ini beberapa detik setelah boot. Perbaikan dua baris ada tetapi akan mengubah penjadwalan frame untuk setiap game, sehingga ditunda hingga setelah rilis saat ini. Untuk memverifikasi perubahan, boot XMB dalam mode headless dengan lag sync mati, mixer granular aktif, dan `--audio-sink`; mundur startup, underrun pasca-turunan-cap, dan siklus overrun/underrun bergantian dengan periode output 21 ms seharusnya semua tidak ada."
+    }
+  ]
+}

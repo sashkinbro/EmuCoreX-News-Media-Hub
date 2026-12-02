@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-granular-mixer-overrun-underrun-fix",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Le mixeur granulaire de PPSSPP corrige les dépassements et sous-exécutions audio au démarrage",
+  "summary": "Le mixeur audio granulaire suppose désormais 30 FPS au démarrage au lieu de 1 FPS, évitant ainsi d'énormes plafonds de file d'attente qui provoquaient le rembobinage de la tête de lecture. Le dimensionnement du plafond garantit que les coupures de dépassement durent jusqu'à la trame suivante, éliminant les cycles de sous-exécution.",
+  "heroAlt": "Une console portable PlayStation Portable argentée reposant sur une surface sombre, affichant son écran large caractéristique et sa disposition de commandes.",
+  "searchKeywords": [
+    "PPSSPP",
+    "mixeur granulaire",
+    "dépassement audio",
+    "sous-exécution audio",
+    "précision de l'émulation",
+    "émulateur PSP"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP demande de tirage #23253",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Qu'est-ce qui a causé les artefacts audio au démarrage"
+    },
+    {
+      "type": "paragraph",
+      "text": "Lorsque le mixeur granulaire démarrait sans synchronisation de retard, il ne disposait d'aucune estimation de FPS pendant la première seconde d'émulation. Le code traitait cette estimation manquante comme 1 FPS, ce qui gonflait le plafond de file d'attente du mixeur à sa taille maximale d'environ 341 millisecondes. Une fois l'audio lancé après le démarrage, le premier sous-exécution déclenchait un remplissage de vide qui rembobinait la tête de lecture d'environ la moitié de ce plafond — soit environ 170 ms. Lorsque la véritable estimation de FPS arrivait quelques instants plus tard, la réduction soudaine du plafond provoquait un dépassement qui coupait à nouveau la file d'attente, créant un artefact audible dès le démarrage."
+    },
+    {
+      "type": "heading",
+      "text": "Comment le dimensionnement du plafond empêche les cycles de sous-exécution"
+    },
+    {
+      "type": "paragraph",
+      "text": "Un dépassement coupe la file d'attente à la moitié de la taille du plafond. Sans synchronisation de retard, cette demi-taille pouvait se vider complètement avant l'arrivée de l'audio de la trame suivante, provoquant une sous-exécution immédiate. Ce motif se répétait chaque fois que le plafond diminuait, et devenait constant avec des périodes de lecture de sortie plus longues, comme 21 ms. La correction dimensionne le plafond de sorte que la moitié de celui-ci couvre toujours au moins une trame plus une lecture de sortie, ajoutant environ 18 ms de latence pour une période de 10 ms. La logique de plafond de la synchronisation de retard reste inchangée car elle gère déjà le timing différemment."
+    },
+    {
+      "type": "heading",
+      "text": "Le mode sans tête correspond maintenant au rythme de trame de l'application"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le lanceur de tests sans tête manquait l'attente différée du limiteur de trame que l'application normale exécute après chaque soumission de trame. Sans `g_frameTiming.PostSubmit()`, les exécutions sans tête avec `--realtime` pour les mesures audio montraient des motifs en rafale qui ne se produisent pas dans l'application réelle. L'ajout du seul appel aligne le timing du mode sans tête avec l'application, de sorte que les tests audio automatisés reflètent le comportement réel et que les corrections du mixeur puissent être vérifiées dans les mêmes conditions que celles vécues par les joueurs."
+    },
+    {
+      "type": "heading",
+      "text": "Cas limite restant et approche de vérification"
+    },
+    {
+      "type": "paragraph",
+      "text": "Un scénario produit encore un unique dépassement et une unique sous-exécution : lorsqu'un jeu cesse de permuter les trames, la logique de timing d'inactivité permet à l'émulation de s'exécuter un vblank en avance. Le XMB présente ce comportement quelques secondes après le démarrage. Une correction en deux lignes existe mais modifierait le rythme de trame pour chaque jeu, elle est donc reportée après la version actuelle. Pour vérifier les modifications, démarrez le XMB en mode sans tête avec la synchronisation de retard désactivée, le mixeur granulaire activé et `--audio-sink` ; le rembobinage au démarrage, la sous-exécution après la chute du plafond, et le cycle alterné dépassement/sous-exécution avec une période de sortie de 21 ms devraient tous être absents."
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-granular-mixer-overrun-underrun-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Granular Mixer Fixes Audio Overruns and Underruns at Boot",
+  "summary": "The granular audio mixer now assumes 30 FPS during startup instead of 1 FPS, preventing massive queue caps that caused playhead rewinds. Cap sizing ensures overrun cuts last until the next frame, eliminating underrun cycles.",
+  "heroAlt": "A silver PlayStation Portable handheld console resting on a dark surface, showing its signature widescreen display and control layout.",
+  "searchKeywords": [
+    "PPSSPP",
+    "granular mixer",
+    "audio overrun",
+    "audio underrun",
+    "emulation accuracy",
+    "PSP emulator"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23253",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "What caused the audio glitches at startup"
+    },
+    {
+      "type": "paragraph",
+      "text": "When the granular mixer started without lag sync, it had no FPS estimate for the first second of emulation. The code treated this missing estimate as 1 FPS, which inflated the mixer's queue cap to its maximum size of about 341 milliseconds. Once audio began playing after boot, the first underrun triggered a gap fill that rewound the playhead by roughly half that cap — around 170 ms. When the real FPS estimate arrived moments later, the sudden cap reduction caused an overrun that cut the queue again, creating an audible artifact right at startup."
+    },
+    {
+      "type": "heading",
+      "text": "How the cap sizing prevents underrun cycles"
+    },
+    {
+      "type": "paragraph",
+      "text": "An overrun cuts the queue to half the cap size. Without lag sync, that half-cap could drain completely before the next frame's audio arrived, producing an immediate underrun. This pattern repeated whenever the cap dropped, and became constant with longer output read periods such as 21 ms. The fix sizes the cap so that half of it always covers at least one frame plus one output read, adding roughly 18 ms of latency at a 10 ms period. Lag sync's cap logic remains unchanged because it already handles timing differently."
+    },
+    {
+      "type": "heading",
+      "text": "Headless mode now matches app frame pacing"
+    },
+    {
+      "type": "paragraph",
+      "text": "The headless test runner was missing the frame throttle's deferred wait that the regular app executes after each frame submit. Without `g_frameTiming.PostSubmit()`, headless runs with `--realtime` audio measurements showed burst patterns that do not occur in the actual application. Adding the single call aligns headless timing with the app, so automated audio tests reflect real-world behavior and the mixer fixes can be verified in the same conditions players experience."
+    },
+    {
+      "type": "heading",
+      "text": "Remaining edge case and verification approach"
+    },
+    {
+      "type": "paragraph",
+      "text": "One scenario still produces a single overrun and underrun: when a game stops flipping frames, the idle timing logic lets emulation run a vblank ahead. The XMB exhibits this a few seconds after boot. A two-line fix exists but would alter frame pacing for every game, so it is deferred until after the current release. To verify the changes, boot the XMB in headless mode with lag sync off, the granular mixer enabled, and `--audio-sink`; the startup rewind, the post-cap-drop underrun, and the alternating overrun/underrun cycle with a 21 ms output period should all be absent."
+    }
+  ]
+}

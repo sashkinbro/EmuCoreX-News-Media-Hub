@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-granular-mixer-overrun-underrun-fix",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Granular Mixer behebt Audio-Overruns und -Underruns beim Start",
+  "summary": "Der granulare Audio-Mixer geht nun beim Start von 30 FPS statt 1 FPS aus, wodurch massive Warteschlangen-Caps verhindert werden, die Playhead-Rücksprünge verursachten. Die Cap-Größenanpassung sorgt dafür, dass Overrun-Schnitte bis zum nächsten Frame andauern, was Underrun-Zyklen eliminiert.",
+  "heroAlt": "Eine silberne PlayStation Portable Handheld-Konsole ruht auf einer dunklen Oberfläche und zeigt ihr charakteristisches Breitbild-Display und Steuerungslayout.",
+  "searchKeywords": [
+    "PPSSPP",
+    "granularer Mixer",
+    "Audio-Overrun",
+    "Audio-Underrun",
+    "Emulationsgenauigkeit",
+    "PSP-Emulator"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP Pull Request #23253",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Was die Audio-Glitches beim Start verursachte"
+    },
+    {
+      "type": "paragraph",
+      "text": "Als der granulare Mixer ohne Lag-Sync startete, hatte er für die erste Sekunde der Emulation keine FPS-Schätzung. Der Code behandelte diese fehlende Schätzung als 1 FPS, was die Warteschlangen-Cap des Mixers auf ihre maximale Größe von etwa 341 Millisekunden aufblähte. Sobald nach dem Boot Audio wiedergegeben wurde, löste der erste Underrun eine Lückenfüllung aus, die den Playhead um ungefähr die Hälfte dieser Cap – etwa 170 ms – zurückspulte. Als kurz darauf die echte FPS-Schätzung eintraf, verursachte die plötzliche Cap-Verkleinerung einen Overrun, der die Warteschlange erneut schnitt und direkt beim Start ein hörbares Artefakt erzeugte."
+    },
+    {
+      "type": "heading",
+      "text": "Wie die Cap-Größenanpassung Underrun-Zyklen verhindert"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ein Overrun schneidet die Warteschlange auf die halbe Cap-Größe. Ohne Lag-Sync konnte diese halbe Cap vollständig geleert werden, bevor das Audio des nächsten Frames eintraf, was einen sofortigen Underrun erzeugte. Dieses Muster wiederholte sich jedes Mal, wenn die Cap sank, und wurde bei längeren Ausgabe-Leseperioden wie 21 ms konstant. Der Fix dimensioniert die Cap so, dass ihre Hälfte stets mindestens einen Frame plus einen Ausgabe-Lesevorgang abdeckt, was bei einer 10-ms-Periode etwa 18 ms Latenz hinzufügt. Die Cap-Logik von Lag-Sync bleibt unverändert, da sie das Timing bereits anders handhabt."
+    },
+    {
+      "type": "heading",
+      "text": "Headless-Modus entspricht jetzt dem App-Frame-Pacing"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dem headless Test-Runner fehlte der verzögerte Wartevorgang des Frame-Throttle, den die reguläre App nach jedem Frame-Submit ausführt. Ohne `g_frameTiming.PostSubmit()` zeigten headless-Läufe mit `--realtime` Audio-Messungen Burst-Muster, die in der eigentlichen Anwendung nicht auftreten. Das Hinzufügen des einzelnen Aufrufs bringt das Headless-Timing mit der App in Einklang, sodass automatisierte Audio-Tests das reale Verhalten widerspiegeln und die Mixer-Fixes unter denselben Bedingungen verifiziert werden können, die Spieler erleben."
+    },
+    {
+      "type": "heading",
+      "text": "Verbleibender Edge-Case und Verifizierungsansatz"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ein Szenario erzeugt nach wie vor einen einzelnen Overrun und Underrun: Wenn ein Spiel das Frame-Flippen einstellt, lässt die Idle-Timing-Logik die Emulation einen Vblank vorauslaufen. Das XMB zeigt dies einige Sekunden nach dem Boot. Ein Zweizeilen-Fix existiert, würde aber das Frame-Pacing für jedes Spiel verändern, weshalb er bis nach dem aktuellen Release verschoben wird. Zur Verifizierung der Änderungen das XMB im Headless-Modus mit deaktiviertem Lag-Sync, aktiviertem granularen Mixer und `--audio-sink` starten; der Start-Rewind, der Post-Cap-Drop-Underrun und der abwechselnde Overrun/Underrun-Zyklus bei einer 21-ms-Ausgabeperiode sollten alle nicht mehr auftreten."
+    }
+  ]
+}

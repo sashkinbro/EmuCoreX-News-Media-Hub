@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-granular-mixer-overrun-underrun-fix",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP: Granularny mixer naprawia przepełnienia i niedopełnienia audio przy starcie",
+  "summary": "Granularny mixer audio teraz przyjmuje 30 FPS podczas uruchamiania zamiast 1 FPS, co zapobiega ogromnym limitom kolejki powodującym cofnięcie wskaźnika odtwarzania. Dopasowanie rozmiaru limitu gwarantuje, że cięcia spowodowane przepełnieniem trwają do następnej klatki, eliminując cykle niedopełnienia.",
+  "heroAlt": "Srebrna konsola przenośna PlayStation Portable spoczywająca na ciemnej powierzchni, prezentująca swój charakterystyczny panoramiczny ekran i układ sterowania.",
+  "searchKeywords": [
+    "PPSSPP",
+    "granularny mixer",
+    "przepełnienie audio",
+    "niedopełnienie audio",
+    "dokładność emulacji",
+    "emulator PSP"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23253",
+    "implementation": "Patch i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co spowodowało błędy audio przy starcie"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gdy granularny mixer uruchamiał się bez synchronizacji opóźnień, nie miał szacunku FPS przez pierwszą sekundę emulacji. Kod traktował ten brakujący szacunek jako 1 FPS, co rozdużyło limit kolejki mixera do jego maksymalnego rozmiaru, około 341 milisekund. Gdy audio zaczęło odtwarzać się po starcie, pierwsze niedopełnienie wywołało wypełnienie luki, które cofnęło wskaźnik odtwarzania o około połowę tego limitu — około 170 ms. Gdy rzeczywisty szacunek FPS pojawił się chwilę później, nagłe zmniejszenie limitu spowodowało przepełnienie, które ponownie uciąło kolejkę, tworząc słyszalny artefakt zaraz po starcie."
+    },
+    {
+      "type": "heading",
+      "text": "Jak dobór rozmiaru limitu zapobiega cyklom niedopełnienia"
+    },
+    {
+      "type": "paragraph",
+      "text": "Przepełnienie cięcie kolejkę do połowy rozmiaru limitu. Bez synchronizacji opóźnień ta połowa limitu mogła się całkowicie opróżnić zanim przyjdzie audio następnej klatki, co powodowało natychmiastowe niedopełnienie. Ten wzorzec powtarzał się za każdym razem, gdy limit spadał, i stał się stały przy dłuższych okresach odczytu wyjściowego, np. 21 ms. Naprawa dobiera limit tak, aby jego połowa zawsze pokrywała co najmniej jedną klatkę plus jeden odczyt wyjściowy, dodając około 18 ms opóźnienia przy okresie 10 ms. Logika limitu synchronizacji opóźnień pozostaje bez zmian, ponieważ już inaczej obsługuje czasowanie."
+    },
+    {
+      "type": "heading",
+      "text": "Tryb headless teraz dopasowuje tempo klatek aplikacji"
+    },
+    {
+      "type": "paragraph",
+      "text": "Testowy runner headless nie posiadał odroczonego oczekiwania throttla klatek, które zwykła aplikacja wykonuje po każdym przesłaniu klatki. Bez `g_frameTiming.PostSubmit()`, uruchomienia headless z pomiarem audio `--realtime` wykazywały wzorce seryjne, które nie występują w rzeczywistej aplikacji. Dodanie tego pojedynczego wywołania wyrównuje czasowanie headless z aplikacją, dzięki czemu zautomatyzowane testy audio odzwierciedlają zachowanie w rzeczywistości, a naprawy mixera można zweryfikować w tych samych warunkach, jakie doświadczają gracze."
+    },
+    {
+      "type": "heading",
+      "text": "Pozostały przypadek brzegowy i podejście do weryfikacji"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jeden scenariusz nadal generuje pojedyncze przepełnienie i niedopełnienie: gdy gra przestaje przełączać klatki, logika czasu bezczynności pozwala emulacji uruchomić się o jeden vblank do przodu. XMB wykazuje to kilka sekund po starcie. Istnieje poprawka dwuliniowa, ale zmieniłaby tempo klatek w każdej grze, dlatego jest odłożona do po wydaniu bieżącej wersji. Aby zweryfikować zmiany, uruchom XMB w trybie headless z wyłączoną synchronizacją opóźnień, włączonym granularnym mixerem i `--audio-sink`; cofnięcie przy starcie, niedopełnienie po spadku limitu oraz naprzemienny cykl przepełnienia/niedopełnienia z okresem wyjściowym 21 ms powinny być wszystkie nieobecne."
+    }
+  ]
+}

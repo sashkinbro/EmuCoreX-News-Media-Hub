@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-granular-mixer-overrun-underrun-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP granulární mixer opravuje přetečení a podtečení zvuku při startu",
+  "summary": "Granulární audio mixer nyní předpokládá 30 FPS při startu místo 1 FPS, čímž zabraňuje masivním limitům fronty, které způsobovaly posuny přehrávací hlavy. Velikost limitu zajišťuje, že oříznutí při přetečení trvá do dalšího snímku, a tak eliminuje cykly podtečení.",
+  "heroAlt": "Stříbrná ruční konzole PlayStation Portable klidně ležící na tmavém povrchu, s jeho charakteristickým širokoúhlým displejem a rozložením ovládacích prvků.",
+  "searchKeywords": [
+    "PPSSPP",
+    "granulární mixer",
+    "přetečení zvuku",
+    "podtečení zvuku",
+    "přesnost emulace",
+    "PSP emulátor"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "audio": "Zvuk"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23253",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co způsobilo zvukové chyby při startu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Když granulární mixer startoval bez synchronizace zpoždění (lag sync), neměl odhad FPS pro první vteřinu emulace. Kód tuto chybějící odhad považoval za 1 FPS, což rozfouklo limit fronty mixeru na maximální velikost zhruba 341 milisekund. Jakmile po startu začal hrát zvuk, první podtečení spustilo doplnění mezery, které posunulo přehrávací hlavu o zhruba polovinu tohoto limitu – asi 170 ms. Když moments později přišel skutečný odhad FPS, náhlé zmenšení limitu způsobilo přetečení, které frontu znovu ořízlo, a tak vznikl slyšitelný artefakt hned při startu."
+    },
+    {
+      "type": "heading",
+      "text": "Jak velikost limitu zabraňuje cyklům podtečení"
+    },
+    {
+      "type": "paragraph",
+      "text": "Přetečení ořízne frontu na polovinu velikosti limitu. Bez synchronizace zpoždění by tato polovina mohla vyčerpat dřív, než přišel zvuk dalšího snímku, což by způsobilo okamžité podtečení. Tento vzor se opakoval pokaždé, když limit klesl, a stal se konstantním u delších period čtení výstupu, například 21 ms. Oprava nastavuje limit tak, aby jeho polovina vždy pokrývala alespoň jeden snímek a jednu čtecí operaci výstupu, což přidá zhruba 18 ms latence při periodě 10 ms. Logika limitu synchronizace zpoždění zůstává beze změny, protože již zpracovává časování jinak."
+    },
+    {
+      "type": "heading",
+      "text": "Bezhlavý režim nyní odpovídá rychlosti snímků aplikace"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bezhlavý testovací běhovač chyběl odložené čekání omezovače snímků, které běžná aplikace provádí po každém odeslání snímku. Bez volání `g_frameTiming.PostSubmit()` ukázaly bezhlavé spuštění s `--realtime` měřeními zvuku vzorky typu burst, které v skutečné aplikaci nenastávají. Přidáním tohoto jediného volání se časování bezhlavého režimu zarovná s aplikací, takže automatizované audio testy odrážejí reálné chování a opravy mixeru lze ověřit ve stejných podmínkách, jaké zažívají hráči."
+    },
+    {
+      "type": "heading",
+      "text": "Zbývající okrajový případ a přístup k ověření"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jeden scénář stále vytváří jedno přetečení a podtečení: když hra přestane přepínat snímky, logika nečinného časování umožní emulaci běžet jeden vblank dopředu. XMB to projeví několik sekund po startu. Existuje oprava o dvou řádcích, ale změnila by tempo snímků u všech her, proto je odložena až po současné verzi. Pro ověření změn nastartujte XMB v bezhlavém režimu se vypnutou synchronizací zpoždění, povoleným granulárním mixerem a parametrem `--audio-sink`; startovní posun, podtečení po snížení limitu a střídavý cyklus přetečení/podtečení s periodou výstupu 21 ms by měly být všechny absentní."
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-granular-mixer-overrun-underrun-fix",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "El mezclador granular de PPSSPP corrige las sobrecargas y subcargas de audio al inicio",
+  "summary": "El mezclador granular de audio ahora asume 30 FPS durante el inicio en lugar de 1 FPS, evitando límites de cola masivos que provocaban rebobinados del cabezal de reproducción. El dimensionamiento del límite garantiza que los cortes por sobrecarga duren hasta el siguiente fotograma, eliminando los ciclos de subcarga.",
+  "heroAlt": "Una consola portátil PlayStation Portable plateada reposando sobre una superficie oscura, mostrando su característica pantalla panorámica y disposición de controles.",
+  "searchKeywords": [
+    "PPSSPP",
+    "mezclador granular",
+    "sobrecarga de audio",
+    "subcarga de audio",
+    "precisión de emulación",
+    "emulador PSP"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP solicitud de extracción #23253",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Qué causó los fallos de audio al inicio"
+    },
+    {
+      "type": "paragraph",
+      "text": "Cuando el mezclador granular iniciaba sin sincronización de lag, no tenía estimación de FPS durante el primer segundo de emulación. El código trataba esta estimación faltante como 1 FPS, lo que inflaba el límite de la cola del mezclador a su tamaño máximo de aproximadamente 341 milisegundos. Una vez que el audio comenzaba a reproducirse tras el inicio, la primera subcarga activaba un relleno de hueco que rebobinaba el cabezal de reproducción aproximadamente la mitad de ese límite — alrededor de 170 ms. Cuando la estimación real de FPS llegaba momentos después, la repentina reducción del límite provocaba una sobrecarga que cortaba la cola de nuevo, creando un artefacto audible justo al inicio."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo el dimensionamiento del límite evita los ciclos de subcarga"
+    },
+    {
+      "type": "paragraph",
+      "text": "Una sobrecarga reduce la cola a la mitad del tamaño del límite. Sin sincronización de lag, esa media capacidad podía agotarse por completo antes de que llegara el audio del siguiente fotograma, produciendo una subcarga inmediata. Este patrón se repetía cada vez que el límite disminuía, y se volvía constante con períodos de lectura de salida más largos, como 21 ms. La solución dimensiona el límite de modo que la mitad de este siempre cubra al menos un fotograma más una lectura de salida, añadiendo aproximadamente 18 ms de latencia con un período de 10 ms. La lógica del límite de la sincronización de lag permanece sin cambios porque ya gestiona el tiempo de forma distinta."
+    },
+    {
+      "type": "heading",
+      "text": "El modo sin cabeza ahora coincide con el ritmo de fotogramas de la aplicación"
+    },
+    {
+      "type": "paragraph",
+      "text": "El ejecutor de pruebas sin cabeza carecía de la espera diferida del limitador de fotogramas que la aplicación normal ejecuta tras cada envío de fotograma. Sin `g_frameTiming.PostSubmit()`, las ejecuciones sin cabeza con mediciones de audio `--realtime` mostraban patrones de ráfaga que no ocurren en la aplicación real. Añadir la única llamada alinea la temporización sin cabeza con la aplicación, de modo que las pruebas de audio automatizadas reflejan el comportamiento del mundo real y las correcciones del mezclador pueden verificarse en las mismas condiciones que experimentan los jugadores."
+    },
+    {
+      "type": "heading",
+      "text": "Caso extremo restante y enfoque de verificación"
+    },
+    {
+      "type": "paragraph",
+      "text": "Un escenario aún produce una única sobrecarga y subcarga: cuando un juego deja de cambiar fotogramas, la lógica de temporización inactiva permite que la emulación se adelante un vblank. El XMB muestra esto unos segundos después del inicio. Existe una corrección de dos líneas, pero alteraría el ritmo de fotogramas de todos los juegos, por lo que se pospone hasta después de la versión actual. Para verificar los cambios, inicie el XMB en modo sin cabeza con la sincronización de lag desactivada, el mezclador granular habilitado y `--audio-sink`; el rebobinado de inicio, la subcarga posterior a la caída del límite y el ciclo alternado de sobrecarga/subcarga con un período de salida de 21 ms deberían estar todos ausentes."
+    }
+  ]
+}

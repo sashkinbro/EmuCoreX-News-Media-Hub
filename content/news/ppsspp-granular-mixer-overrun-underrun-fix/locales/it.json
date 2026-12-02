@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-granular-mixer-overrun-underrun-fix",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Il mixer granulare di PPSSPP corregge overrun e underrun audio all'avvio",
+  "summary": "Il mixer audio granulare ora assume 30 FPS durante l'avvio invece di 1 FPS, prevenendo cap di coda massicci che causavano riavvolgimenti del playhead. Il dimensionamento del cap garantisce che i tagli per overrun durino fino al frame successivo, eliminando i cicli di underrun.",
+  "heroAlt": "Una console portatile PlayStation Portable argentata appoggiata su una superficie scura, che mostra il suo caratteristico display widescreen e la disposizione dei controlli.",
+  "searchKeywords": [
+    "PPSSPP",
+    "mixer granulare",
+    "overrun audio",
+    "underrun audio",
+    "accuratezza emulazione",
+    "emulatore PSP"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Pull request PPSSPP #23253",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Cosa ha causato i glitch audio all'avvio"
+    },
+    {
+      "type": "paragraph",
+      "text": "Quando il mixer granulare avviava senza sincronizzazione del lag, non aveva una stima degli FPS per il primo secondo di emulazione. Il codice trattava questa stima mancante come 1 FPS, gonfiando il cap della coda del mixer alla sua dimensione massima di circa 341 millisecondi. Una volta che l'audio iniziava a suonare dopo l'avvio, il primo underrun attivava un riempimento del gap che riavvolgeva il playhead di circa metà di quel cap — intorno a 170 ms. Quando la vera stima degli FPS arrivava pochi istanti dopo, la brusca riduzione del cap causava un overrun che tagliava di nuovo la coda, creando un artefatto udibile proprio all'avvio."
+    },
+    {
+      "type": "heading",
+      "text": "Come il dimensionamento del cap previene i cicli di underrun"
+    },
+    {
+      "type": "paragraph",
+      "text": "Un overrun taglia la coda a metà della dimensione del cap. Senza sincronizzazione del lag, quella mezza cap poteva svuotarsi completamente prima che arrivasse l'audio del frame successivo, producendo un underrun immediato. Questo schema si ripeteva ogni volta che il cap scendeva, e diventava costante con periodi di lettura dell'output più lunghi, come 21 ms. La correzione dimensiona il cap in modo che la sua metà copra sempre almeno un frame più una lettura dell'output, aggiungendo circa 18 ms di latenza con un periodo di 10 ms. La logica del cap della sincronizzazione del lag rimane invariata perché gestisce già il timing in modo diverso."
+    },
+    {
+      "type": "heading",
+      "text": "La modalità headless ora corrisponde al pacing dei frame dell'app"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il runner di test headless mancava dell'attesa differita del throttle dei frame che l'app regolare esegue dopo ogni invio di frame. Senza `g_frameTiming.PostSubmit()`, le esecuzioni headless con misurazioni audio `--realtime` mostravano pattern a burst che non si verificano nell'applicazione reale. L'aggiunta della singola chiamata allinea il timing headless con l'app, così i test audio automatizzati riflettono il comportamento reale e le correzioni del mixer possono essere verificate nelle stesse condizioni che i giocatori sperimentano."
+    },
+    {
+      "type": "heading",
+      "text": "Caso limite rimanente e approccio di verifica"
+    },
+    {
+      "type": "paragraph",
+      "text": "Uno scenario produce ancora un singolo overrun e underrun: quando un gioco smette di scambiare i frame, la logica di timing inattivo permette all'emulazione di eseguire un vblank in anticipo. L'XMB mostra questo comportamento pochi secondi dopo l'avvio. Esiste una correzione di due righe, ma altererebbe il pacing dei frame per ogni gioco, quindi è rimandata fino al dopo il rilascio corrente. Per verificare le modifiche, avviare l'XMB in modalità headless con lag sync disattivato, il mixer granulare abilitato e `--audio-sink`; il riavvolgimento all'avvio, l'underrun post-caduta-del-cap e il ciclo alternato overrun/underrun con un periodo di output di 21 ms dovrebbero essere tutti assenti."
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-granular-mixer-overrun-underrun-fix",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Granular Mixer Corrige Overruns e Underruns de Áudio na Inicialização",
+  "summary": "O mixer de áudio granular agora assume 30 FPS durante a inicialização em vez de 1 FPS, evitando limites de fila massivos que causavam retrocessos do playhead. O dimensionamento do limite garante que os cortes por overrun durem até o próximo frame, eliminando ciclos de underrun.",
+  "heroAlt": "Um console portátil PlayStation Portable prateado repousando sobre uma superfície escura, exibindo sua tela widescreen característica e layout de controles.",
+  "searchKeywords": [
+    "PPSSPP",
+    "mixer granular",
+    "overrun de áudio",
+    "underrun de áudio",
+    "precisão de emulação",
+    "emulador PSP"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "audio": "Áudio"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23253",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "O que causou as falhas de áudio na inicialização"
+    },
+    {
+      "type": "paragraph",
+      "text": "Quando o mixer granular iniciou sem sincronização de lag, ele não tinha estimativa de FPS para o primeiro segundo de emulação. O código tratou essa estimativa ausente como 1 FPS, o que inflou o limite da fila do mixer para seu tamanho máximo de cerca de 341 milissegundos. Quando o áudio começou a tocar após a inicialização, o primeiro underrun acionou um preenchimento de lacuna que retrocedeu o playhead em aproximadamente metade desse limite — cerca de 170 ms. Quando a estimativa real de FPS chegou momentos depois, a redução repentina do limite causou um overrun que cortou a fila novamente, criando um artefato audível logo na inicialização."
+    },
+    {
+      "type": "heading",
+      "text": "Como o dimensionamento do limite evita ciclos de underrun"
+    },
+    {
+      "type": "paragraph",
+      "text": "Um overrun corta a fila para metade do tamanho do limite. Sem sincronização de lag, essa metade do limite podia se esgotar completamente antes que o áudio do próximo frame chegasse, produzindo um underrun imediato. Esse padrão se repetia sempre que o limite caía, e tornava-se constante com períodos de leitura de saída mais longos, como 21 ms. A correção dimensiona o limite de forma que metade dele sempre cubra pelo menos um frame mais uma leitura de saída, adicionando aproximadamente 18 ms de latência em um período de 10 ms. A lógica de limite do lag sync permanece inalterada porque ela já lida com o tempo de forma diferente."
+    },
+    {
+      "type": "heading",
+      "text": "O modo headless agora corresponde ao frame pacing do app"
+    },
+    {
+      "type": "paragraph",
+      "text": "O runner de testes headless não possuía a espera diferida do throttle de frames que o app regular executa após cada submissão de frame. Sem `g_frameTiming.PostSubmit()`, execuções headless com `--realtime` de medições de áudio mostraram padrões de burst que não ocorrem na aplicação real. Adicionar a única chamada alinha o timing do headless com o app, para que testes de áudio automatizados reflitam o comportamento do mundo real e as correções do mixer possam ser verificadas nas mesmas condições que os jogadores experimentam."
+    },
+    {
+      "type": "heading",
+      "text": "Caso de borda restante e abordagem de verificação"
+    },
+    {
+      "type": "paragraph",
+      "text": "Um cenário ainda produz um único overrun e underrun: quando um jogo para de alternar frames, a lógica de tempo ocioso permite que a emulação execute um vblank à frente. O XMB exibe isso alguns segundos após a inicialização. Uma correção de duas linhas existe, mas alteraria o frame pacing de todos os jogos, por isso é adiada até após o lançamento atual. Para verificar as alterações, inicie o XMB no modo headless com lag sync desativado, o mixer granular habilitado e `--audio-sink`; o rewind na inicialização, o underrun pós-queda-de-limite e o ciclo alternado de overrun/underrun com período de saída de 21 ms devem estar todos ausentes."
+    }
+  ]
+}
