@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-infrared-helper-lazy-initialization",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Android évite les ANR au démarrage en différant la création de l'assistant IR",
+  "summary": "L'InfraredHelper n'est désormais créé que lorsqu'un jeu envoie une première commande IR, ce qui évite un appel Binder susceptible de bloquer le thread principal lors du démarrage de l'application.",
+  "heroAlt": "Une console PlayStation Portable argentée posée sur une surface sombre, montrant son port infrarouge sur le bord supérieur",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "infrarouge",
+    "ANR",
+    "démarrage",
+    "émulateur",
+    "initialisation différée",
+    "lazy initialization"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23257",
+    "implementation": "Correctif et revue"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Quelle était la cause du blocage au démarrage"
+    },
+    {
+      "type": "paragraph",
+      "text": "Lors de l'initialisation de l'application Android, PPSSPP construisait un InfraredHelper dans la méthode onCreate de l'Activity. Ce constructeur interrogeait immédiatement le service infrarouge du système via Binder pour découvrir les fréquences porteuses prises en charge par l'émetteur. Sur certains appareils, cette transaction Binder se bloquait indéfiniment, laissant le thread principal sans réponse et déclenchant une boîte de dialogue Application Not Responding (ANR) avant même que l'émulateur ne puisse afficher son interface utilisateur. Le problème est apparu dans les versions bêta 1.20.4 et 1.20.5-beta6, affectant tout utilisateur dont l'appareil présentait une réponse lente ou bloquée du service IR."
+    },
+    {
+      "type": "heading",
+      "text": "Comment fonctionne l'initialisation différée"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le correctif supprime la construction anticipée de l'InfraredHelper dans onCreate et crée plutôt l'assistant lors de la première fois que l'émulateur traite une \"infrared_command\" provenant d'un jeu en cours d'exécution. Un nouveau drapeau booléen statique, mInfraredHelperFailed, mémorise un échec de construction afin que le service ne soit plus jamais interrogé après la première erreur. Cela reflète le modèle existant utilisé pour d'autres assistants matériels optionnels tels que LocationHelper et CameraHelper, gardant le chemin de démarrage exempt d'appels IPC bloquants tout en préservant la fonctionnalité IR pour les titres qui en ont réellement besoin."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur les joueurs et compatibilité"
+    },
+    {
+      "type": "paragraph",
+      "text": "La plupart des jeux PSP n'utilisent jamais le port infrarouge, donc la majorité des utilisateurs bénéficieront de lancements plus rapides et sans plantage sur les appareils problématiques. Les jeux qui dépendent de l'IR — par exemple, certains titres multijoueurs ou accessoires — fonctionneront toujours car l'assistant est instancié à la demande au moment où la première commande IR arrive. Si le service système sous-jacent est défectueux, l'échec est mis en cache et le jeu ne reçoit tout simplement aucune capacité IR au lieu de faire planter tout l'émulateur au démarrage."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et considérations restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le changement a été compilé mais pas encore testé sur un appareil physique, donc la confirmation réelle que l'ANR disparaît est toujours en attente. Les développeurs doivent vérifier que les titres dépendant de l'IR communiquent toujours correctement après que la première commande déclenche la création de l'assistant, et que le cache d'échec n'empêche pas la récupération si le service IR système devient disponible plus tard. La surveillance des rapports de plantage pour toute nouvelle exception InfraredHelper indiquera si le chemin différé introduit des cas limites non couverts par la protection actuelle."
+    }
+  ]
+}

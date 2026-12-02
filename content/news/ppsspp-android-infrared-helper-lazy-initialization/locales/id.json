@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-infrared-helper-lazy-initialization",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Android menghindari ANR saat startup dengan menunda pembuatan IR helper",
+  "summary": "InfraredHelper sekarang hanya dibuat saat game pertama kali mengirim perintah IR, mencegah panggilan binder yang dapat menyebabkan hang pada thread utama selama startup aplikasi.",
+  "heroAlt": "Konsol PlayStation Portable perak tergeletak di permukaan gelap, memperlihatkan port inframerah di tepi atasnya",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "inframerah",
+    "ANR",
+    "startup",
+    "emulator",
+    "inisialisasi lambat",
+    "lazy initialization"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23257",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Apa penyebab hang saat startup"
+    },
+    {
+      "type": "paragraph",
+      "text": "Selama inisialisasi aplikasi Android, PPSSPP membuat InfraredHelper di dalam metode onCreate Activity. Konstruktor tersebut segera meminta layanan inframerah sistem melalui Binder untuk menemukan frekuensi pembawa yang didukung oleh emitter. Pada perangkat tertentu, transaksi Binder ini memblokir tanpa batas waktu, membuat thread utama tidak responsif dan memicu dialog Application Not Responding (ANR) sebelum emulator sempat menampilkan UI-nya. Masalah ini muncul pada build beta 1.20.4 dan 1.20.5-beta6, yang memengaruhi pengguna mana pun yang perangkatnya menunjukkan respons layanan IR yang lambat atau macet."
+    },
+    {
+      "type": "heading",
+      "text": "Bagaimana cara kerja inisialisasi lambat (lazy initialization)"
+    },
+    {
+      "type": "paragraph",
+      "text": "Patch ini menghapus pembuatan InfraredHelper yang terburu-buru dari onCreate dan sebagai gantinya membuat helper tersebut saat pertama kali emulator memproses \"infrared_command\" dari game yang sedang berjalan. Sebuah flag boolean statis baru, mInfraredHelperFailed, mengingat kegagalan pembuatan sehingga layanan tidak akan pernah diminta lagi setelah kesalahan pertama. Ini mencerminkan pola yang ada yang digunakan untuk helper perangkat keras opsional lainnya seperti LocationHelper dan CameraHelper, menjaga jalur startup bebas dari panggilan IPC yang memblokir sambil tetap mempertahankan fungsionalitas IR untuk judul game yang benar-benar membutuhkannya."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada pemain dan kompatibilitas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Kebanyakan game PSP tidak pernah menggunakan port inframerah, sehingga sebagian besar pengguna akan melihat peluncuran yang lebih cepat dan bebas crash pada perangkat yang bermasalah. Game yang mengandalkan IR — misalnya, judul multiplayer atau aksesori tertentu — akan tetap berfungsi karena helper dibuat sesuai permintaan saat perintah IR pertama tiba. Jika layanan sistem yang mendasarinya rusak, kegagalan tersebut akan di-cache dan game hanya tidak akan menerima kemampuan IR daripada membuat seluruh emulator crash saat startup."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan pertimbangan yang tersisa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perubahan ini telah dibuat tetapi belum diuji pada perangkat fisik, jadi konfirmasi dunia nyata bahwa ANR menghilang masih tertunda. Pengembang harus memverifikasi bahwa judul game yang bergantung pada IR masih berkomunikasi dengan benar setelah perintah pertama memicu pembuatan helper, dan bahwa cache kegagalan tidak mencegah pemulihan jika layanan IR sistem tersedia di kemudian hari. Memantau laporan crash untuk setiap pengecualian InfraredHelper baru akan menunjukkan apakah jalur lambat (lazy path) memperkenalkan kasus ekstrem yang tidak tercakup oleh pelindung saat ini."
+    }
+  ]
+}

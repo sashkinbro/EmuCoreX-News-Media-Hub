@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-infrared-helper-lazy-initialization",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP para Android evita el ANR de inicio posponiendo la creación del asistente IR",
+  "summary": "El InfraredHelper ahora se crea solo cuando un juego envía por primera vez un comando IR, evitando una llamada Binder que podría bloquear el hilo principal durante el inicio de la aplicación.",
+  "heroAlt": "Una consola PlayStation Portable plateada sobre una superficie oscura, mostrando su puerto infrarrojo en el borde superior",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "infrarrojo",
+    "infrared",
+    "ANR",
+    "inicio",
+    "startup",
+    "emulador",
+    "emulator",
+    "inicialización perezosa"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23257",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Qué causaba el bloqueo durante el inicio"
+    },
+    {
+      "type": "paragraph",
+      "text": "Durante la inicialización de la aplicación en Android, PPSSPP construía un InfraredHelper en el método onCreate de la Activity. Ese constructor consultaba inmediatamente el servicio de infrarrojos del sistema a través de Binder para descubrir las frecuencias portadoras compatibles del emisor. En ciertos dispositivos, esta transacción Binder se bloqueaba indefinidamente, dejando el hilo principal sin respuesta y provocando un diálogo de Aplicación No Respondiendo (ANR) antes de que el emulador pudiera siquiera mostrar su interfaz de usuario. El problema apareció en las versiones beta 1.20.4 y 1.20.5-beta6, afectando a cualquier usuario cuyo dispositivo presentara una respuesta lenta o bloqueada del servicio IR."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo funciona la inicialización perezosa"
+    },
+    {
+      "type": "paragraph",
+      "text": "El parche elimina la construcción anticipada de InfraredHelper de onCreate y, en su lugar, crea el asistente la primera vez que el emulador procesa un \"infrared_command\" de un juego en ejecución. Un nuevo indicador booleano estático, mInfraredHelperFailed, recuerda un fallo en la construcción para que el servicio no se vuelva a consultar después del primer error. Esto refleja el patrón existente utilizado para otros asistentes de hardware opcionales, como LocationHelper y CameraHelper, manteniendo la ruta de inicio libre de llamadas IPC bloqueantes mientras se preserva la funcionalidad IR para los títulos que realmente la necesitan."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en los jugadores y compatibilidad"
+    },
+    {
+      "type": "paragraph",
+      "text": "La mayoría de los juegos de PSP nunca utilizan el puerto de infrarrojos, por lo que la mayoría de los usuarios verán inicios más rápidos y sin bloqueos en dispositivos problemáticos. Los juegos que sí dependen de IR (por ejemplo, ciertos títulos multijugador o accesorios) seguirán funcionando porque el asistente se instancia bajo demanda en el momento en que llega el primer comando IR. Si el servicio del sistema subyacente está roto, el fallo se almacena en caché y el juego simplemente no recibe capacidad IR en lugar de bloquear todo el emulador al inicio."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y consideraciones restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "El cambio fue compilado pero aún no probado en un dispositivo físico, por lo que la confirmación en el mundo real de que el ANR desaparece sigue pendiente. Los desarrolladores deben verificar que los títulos que dependen de IR sigan comunicándose correctamente después de que el primer comando active la creación del asistente, y que la caché de fallos no impida la recuperación si el servicio IR del sistema vuelve a estar disponible más tarde. Supervisar los informes de errores para detectar cualquier nueva excepción de InfraredHelper indicará si la ruta perezosa introduce casos límite no cubiertos por la protección actual."
+    }
+  ]
+}

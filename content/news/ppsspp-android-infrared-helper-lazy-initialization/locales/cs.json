@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-infrared-helper-lazy-initialization",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP na Androidu se vyhne ANR při spuštění odložením vytvoření IR helperu",
+  "summary": "InfraredHelper se nyní vytváří až v momentě, kdy hra poprvé pošle IR příkaz, čímž se zabrání volání Binderu, které by mohlo zablokovat hlavní vlákno při spuštění aplikace.",
+  "heroAlt": "Stříbrná konzole PlayStation Portable ležící na tmavém povrchu, ukazující svůj infračervený port na horní hraně",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "infrared (infračervený)",
+    "ANR",
+    "startup (spuštění)",
+    "emulator (emulátor)",
+    "lazy initialization (lenivá inicializace)"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23257",
+    "implementation": "Patch a review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co způsobilo zaseknutí při spuštění"
+    },
+    {
+      "type": "paragraph",
+      "text": "Během inicializace Android aplikace PPSSPP vytvořil InfraredHelper v metodě onCreate Activity. Ten konstruktor okamžitě dotazoval systémovou infračervenou službu přes Binder, aby zjistil podporované nosné frekvence emitéru. Na určitých zařízeních tato Binder transakce blokovala neomezeně, což nechalo hlavní vlákno nereagující a vyvolalo dialog Application Not Responding (ANR) dřív, než emulátor mohl ukázat své UI. Problém se objevil v beta buildech 1.20.4 a 1.20.5-beta6, ovlivnil jakéhokoliv uživatele, jehož zařízení vykazovalo pomalou nebo zaseknutou odpověď IR služby."
+    },
+    {
+      "type": "heading",
+      "text": "Jak funguje lenivá inicializace"
+    },
+    {
+      "type": "paragraph",
+      "text": "Patch odstraní předčasné vytvoření InfraredHelperu z onCreate a místo toho vytvoří helper poprvé, když emulátor zpracuje \"infrared_command\" z běžící hry. Nový statický boolean příznak, mInfraredHelperFailed, si zapamatuje selhání vytvoření, takže se služba nikdy znovu nedotazuje po první chybě. To zrcadluje existující vzor používaný pro další volitelné hardwarové helpery jako LocationHelper a CameraHelper, čímž se cesta spuštění udržuje volná od blokujících IPC volání a zároveň se zachovává IR funkčnost pro tituly, které ji skutečně potřebují."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na hráče a kompatibilitu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Většina PSP her nikdy nepoužívá infračervený port, takže většina uživatelů uvidí rychlejší, bezchybné spuštění na problematických zařízeních. Hry, které na IR spoléhají — například určité multiplayer tituly nebo příslušenství — stále budou fungovat, protože helper se vytvoří na vyžádání v momentě, kdy přijde první IR příkaz. Pokud je podkladová systémová služba poškozená, selhání se uloží do cache a hra jednoduše neobdrží IR schopnost spíše než aby zhroutila celý emulátor při spuštění."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a zbývající úvahy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Změna byla sestavena, ale ještě nebyla testována na fyzickém zařízení, takže reálné potvrzení, že ANR zmizí, stále čeká. Vývojáři by měli ověřit, že IR-závislé tituly stále komunikují správně po tom, co první příkaz spustí vytvoření helperu, a že cache selhání nebrání obnovení, pokud se systémová IR služba stane dostupná později. Sledování crash reportů pro jakékoliv nové výjimky InfraredHelperu ukáže, zda lenivá cesta zavádí hraniční případy, které nejsou pokryty aktuální ochranou."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-infrared-helper-lazy-initialization",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Android 通过延迟创建 IR 辅助程序避免启动时出现 ANR",
+  "summary": "InfraredHelper 现在仅在游戏首次发送 IR 命令时创建，从而避免了在应用启动期间可能导致主线程挂起的 Binder 调用。",
+  "heroAlt": "一台银色的 PlayStation Portable 游戏机放置在深色表面上，显示其顶部边缘的红外端口",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "infrared",
+    "红外",
+    "ANR",
+    "startup",
+    "启动",
+    "emulator",
+    "模拟器",
+    "lazy initialization"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23257",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "导致启动挂起的原因"
+    },
+    {
+      "type": "paragraph",
+      "text": "在 Android 应用初始化期间，PPSSPP 会在 Activity 的 onCreate 方法中构建 InfraredHelper。该构造函数会立即通过 Binder 查询系统红外服务，以发现发射器支持的载波频率。在某些设备上，此 Binder 事务会无限期阻塞，导致主线程无响应，并在模拟器显示 UI 之前触发“应用无响应”（ANR）对话框。该问题出现在 1.20.4 和 1.20.5-beta6 测试版中，影响了任何红外服务响应缓慢或卡死的设备用户。"
+    },
+    {
+      "type": "heading",
+      "text": "延迟初始化的工作原理"
+    },
+    {
+      "type": "paragraph",
+      "text": "该补丁移除了 onCreate 中急切的 InfraredHelper 构建过程，改为在模拟器首次处理来自运行中游戏的“infrared_command”时创建辅助程序。一个新的静态布尔标志 mInfraredHelperFailed 会记录构建失败，确保在首次错误后不再查询该服务。这模仿了 LocationHelper 和 CameraHelper 等其他可选硬件辅助程序现有的模式，使启动路径免受阻塞性 IPC 调用的影响，同时为确实需要 IR 功能的游戏保留了该功能。"
+    },
+    {
+      "type": "heading",
+      "text": "对玩家和兼容性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "大多数 PSP 游戏从不使用红外端口，因此大多数用户在有问题的设备上将体验到更快、无崩溃的启动。确实依赖 IR 的游戏（例如某些多人游戏或配件）仍能正常工作，因为辅助程序会在第一个 IR 命令到达时按需实例化。如果底层系统服务损坏，失败会被缓存，游戏只会接收到无 IR 功能的状态，而不是在启动时导致整个模拟器崩溃。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与后续考量"
+    },
+    {
+      "type": "paragraph",
+      "text": "该更改已构建但尚未在物理设备上进行测试，因此 ANR 是否消失仍需实际确认。开发人员应验证依赖 IR 的游戏在首次命令触发辅助程序创建后是否仍能正确通信，并确保失败缓存不会阻止在系统 IR 服务稍后可用时进行恢复。监控是否有任何新的 InfraredHelper 异常崩溃报告，将有助于判断延迟路径是否引入了当前防护措施未覆盖的边缘情况。"
+    }
+  ]
+}

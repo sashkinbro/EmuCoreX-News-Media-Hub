@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-infrared-helper-lazy-initialization",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP na Androidzie unika ANR przy starcie poprzez odroczenie tworzenia pomocnika IR",
+  "summary": "InfraredHelper jest teraz tworzony dopiero wtedy, gdy gra po raz pierwszy wyśle polecenie IR, co zapobiega wywołaniu typu binder, które mogłoby zawiesić główny wątek podczas uruchamiania aplikacji.",
+  "heroAlt": "Srebrna konsola PlayStation Portable leżąca na ciemnej powierzchni, pokazująca port podczerwieni na górnej krawędzi",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "podczerwień",
+    "infrared",
+    "ANR",
+    "uruchamianie",
+    "emulator",
+    "leniwa inicjalizacja",
+    "lazy initialization"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23257",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co powodowało zawieszenie przy starcie"
+    },
+    {
+      "type": "paragraph",
+      "text": "Podczas inicjalizacji aplikacji na Androidzie, PPSSPP tworzył obiekt InfraredHelper w metodzie onCreate aktywności. Konstruktor ten natychmiast odpytywał systemową usługę podczerwieni przez Binder, aby sprawdzić obsługiwane częstotliwości nośne emitera. Na niektórych urządzeniach ta transakcja Binder blokowała się na czas nieokreślony, pozostawiając główny wątek bez odpowiedzi i wywołując okno Application Not Responding (ANR), zanim emulator zdążył wyświetlić interfejs użytkownika. Problem pojawił się w wersjach beta 1.20.4 oraz 1.20.5-beta6, wpływając na każdego użytkownika, którego urządzenie wykazywało wolną lub zawieszoną odpowiedź usługi IR."
+    },
+    {
+      "type": "heading",
+      "text": "Jak działa leniwa inicjalizacja"
+    },
+    {
+      "type": "paragraph",
+      "text": "Poprawka usuwa wczesne tworzenie InfraredHelper z metody onCreate i zamiast tego tworzy pomocnika w momencie, gdy emulator po raz pierwszy przetwarza \"infrared_command\" z uruchomionej gry. Nowa statyczna flaga logiczna, mInfraredHelperFailed, zapamiętuje błąd konstrukcji, dzięki czemu usługa nie jest ponownie odpytywana po wystąpieniu pierwszego błędu. Odzwierciedla to istniejący wzorzec stosowany dla innych opcjonalnych pomocników sprzętowych, takich jak LocationHelper i CameraHelper, utrzymując ścieżkę uruchamiania wolną od blokujących wywołań IPC przy jednoczesnym zachowaniu funkcjonalności IR dla tytułów, które faktycznie jej potrzebują."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na graczy i kompatybilność"
+    },
+    {
+      "type": "paragraph",
+      "text": "Większość gier na PSP nigdy nie korzysta z portu podczerwieni, więc większość użytkowników doświadczy szybszego uruchamiania bez awarii na problematycznych urządzeniach. Gry, które polegają na IR — na przykład niektóre tytuły wieloosobowe lub akcesoria — nadal będą działać, ponieważ pomocnik jest tworzony na żądanie w momencie nadejścia pierwszego polecenia IR. Jeśli podstawowa usługa systemowa jest uszkodzona, błąd jest buforowany, a gra po prostu nie otrzymuje możliwości IR, zamiast powodować awarię całego emulatora przy starcie."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i pozostałe kwestie"
+    },
+    {
+      "type": "paragraph",
+      "text": "Zmiana została zbudowana, ale nie była jeszcze testowana na fizycznym urządzeniu, więc potwierdzenie w rzeczywistych warunkach, że ANR znika, jest nadal oczekiwane. Deweloperzy powinni zweryfikować, czy tytuły zależne od IR nadal komunikują się poprawnie po tym, jak pierwsze polecenie wywoła utworzenie pomocnika oraz czy pamięć podręczna błędów nie uniemożliwia odzyskania sprawności, jeśli systemowa usługa IR stanie się dostępna później. Monitorowanie raportów o awariach pod kątem wszelkich nowych wyjątków InfraredHelper wskaże, czy leniwa ścieżka wprowadza przypadki brzegowe nieobjęte obecnym zabezpieczeniem."
+    }
+  ]
+}

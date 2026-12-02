@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-infrared-helper-lazy-initialization",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Android evita l'ANR all'avvio posticipando la creazione dell'helper IR",
+  "summary": "L'InfraredHelper viene ora creato solo quando un gioco invia per la prima volta un comando IR, evitando una chiamata binder che poteva bloccare il thread principale durante l'avvio dell'app.",
+  "heroAlt": "Una console PlayStation Portable argentata appoggiata su una superficie scura, che mostra la sua porta a infrarossi sul bordo superiore",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "infrarossi",
+    "infrared",
+    "ANR",
+    "avvio",
+    "startup",
+    "emulatore",
+    "emulator",
+    "inizializzazione pigra"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23257",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Cosa causava il blocco all'avvio"
+    },
+    {
+      "type": "paragraph",
+      "text": "Durante l'inizializzazione dell'app Android, PPSSPP costruiva un InfraredHelper nel metodo onCreate dell'Activity. Quel costruttore interrogava immediatamente il servizio a infrarossi di sistema tramite Binder per scoprire le frequenze portanti supportate dall'emettitore. Su alcuni dispositivi questa transazione Binder si bloccava indefinitamente, lasciando il thread principale non responsivo e attivando una finestra di dialogo Application Not Responding (ANR) prima ancora che l'emulatore potesse mostrare la sua interfaccia utente. Il problema è apparso nelle build beta 1.20.4 e 1.20.5-beta6, colpendo qualsiasi utente il cui dispositivo presentasse una risposta lenta o bloccata del servizio IR."
+    },
+    {
+      "type": "heading",
+      "text": "Come funziona l'inizializzazione pigra"
+    },
+    {
+      "type": "paragraph",
+      "text": "La patch rimuove la costruzione immediata di InfraredHelper da onCreate e crea invece l'helper la prima volta che l'emulatore elabora un \"infrared_command\" da un gioco in esecuzione. Un nuovo flag booleano statico, mInfraredHelperFailed, memorizza un fallimento nella costruzione in modo che il servizio non venga mai più interrogato dopo il primo errore. Questo rispecchia il pattern esistente utilizzato per altri helper hardware opzionali come LocationHelper e CameraHelper, mantenendo il percorso di avvio libero da chiamate IPC bloccanti pur preservando la funzionalità IR per i titoli che ne hanno effettivamente bisogno."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto sui giocatori e compatibilità"
+    },
+    {
+      "type": "paragraph",
+      "text": "La maggior parte dei giochi PSP non utilizza mai la porta a infrarossi, quindi la maggior parte degli utenti vedrà avvii più rapidi e privi di crash sui dispositivi problematici. I giochi che si affidano all'IR, ad esempio alcuni titoli multiplayer o accessori, continueranno a funzionare perché l'helper viene istanziato su richiesta nel momento in cui arriva il primo comando IR. Se il servizio di sistema sottostante è rotto, il fallimento viene memorizzato nella cache e il gioco semplicemente non riceve alcuna funzionalità IR invece di mandare in crash l'intero emulatore all'avvio."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e considerazioni rimanenti"
+    },
+    {
+      "type": "paragraph",
+      "text": "La modifica è stata compilata ma non ancora testata su un dispositivo fisico, quindi la conferma nel mondo reale che l'ANR scompaia è ancora in sospeso. Gli sviluppatori dovrebbero verificare che i titoli dipendenti dall'IR comunichino ancora correttamente dopo che il primo comando attiva la creazione dell'helper e che la cache degli errori non impedisca il ripristino se il servizio IR di sistema diventa disponibile in seguito. Il monitoraggio dei rapporti di crash per eventuali nuove eccezioni di InfraredHelper indicherà se il percorso pigro introduce casi limite non coperti dall'attuale protezione."
+    }
+  ]
+}

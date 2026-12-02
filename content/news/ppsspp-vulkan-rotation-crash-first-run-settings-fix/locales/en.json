@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-rotation-crash-first-run-settings-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Fixes Vulkan Rotation Crash and First-Run Settings Staleness",
+  "summary": "A merged pull request resolves a Vulkan fence crash when rotating Android devices and ensures settings stay consistent after the initial memory stick folder selection.",
+  "heroAlt": "A silver PlayStation Portable console resting on a dark surface, its screen off and controls visible.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Android",
+    "rotation crash",
+    "memory stick",
+    "first run",
+    "settings",
+    "Mali GPU"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23258",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "What was wrong"
+    },
+    {
+      "type": "paragraph",
+      "text": "On Android, rotating the device while a game was running could crash the Vulkan backend on Mali GPUs, as observed on a Galaxy S21. The render manager created per-frame synchronization objects — fences, command pools, and semaphores — only for the inflight frame count that the VulkanContext held at construction time. That count can increase later when SetInflightFrames() takes effect on the next swapchain recreation. Because the VulkanContext survives across render managers, a fresh install would start with the default count of two, then load a saved configuration requesting three frames after the user picked a memory stick folder. The new render manager therefore allocated only two fences; when rotation raised the count to three, BeginFrame() waited on a non-existent third fence (VK_NULL_HANDLE), and Mali's vkWaitForFences dereferenced a null handle. Separately, the first-run flow that loads the chosen folder's configuration mid-session left several settings stale: the graphics backend enum in the config no longer matched the running backend, causing flipped screenshots and wrong debug overlay behavior; the log file path stayed pointed at the old DUMP directory; and on Windows a restart triggered by a backend change dropped the --memstick, --config, and related folder arguments, so the new process read a different configuration."
+    },
+    {
+      "type": "heading",
+      "text": "How the change works"
+    },
+    {
+      "type": "paragraph",
+      "text": "The Vulkan render manager now allocates and destroys frame data for the full MAX_INFLIGHT_FRAMES constant instead of the count active at startup. This guarantees that every possible inflight frame has a valid fence, command pool, and semaphore before any swapchain recreation can raise the count. A new helper, ReloadConfigInPlace(), replaces the plain config load used after the memory stick folder is chosen. It preserves the currently running graphics backend, the active memory stick and NAND paths, then reapplies the command-line options (including --config and --controlconfig) and runs the shared PostLoadConfig() routine. The log manager now moves its file alongside the memory stick unless an explicit --log argument was given. On Windows, the restart logic collects the folder-selecting arguments via a new FolderArgsForRestart() method and prepends them to the restart command line, so the relaunched instance opens the same memory stick and configuration files."
+    },
+    {
+      "type": "heading",
+      "text": "Impact for players"
+    },
+    {
+      "type": "paragraph",
+      "text": "Android users on Mali devices (and potentially other Vulkan drivers) will no longer see the emulator crash when rotating the screen during gameplay, a scenario that previously produced a tombstone pointing at vkWaitForFences with a zero fence handle. The first-time setup experience becomes reliable: after granting storage permission and picking a memory stick folder, the emulator keeps the correct graphics backend, so screenshots, video captures, and the debug overlay render with the proper orientation. Log files follow the chosen memory stick location automatically, avoiding orphaned logs in the old directory. Windows users who trigger a restart — for example by changing the graphics backend — will retain their custom --memstick, --nand, --root, and --config paths, preventing the new instance from falling back to default folders and loading the wrong settings."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and limits"
+    },
+    {
+      "type": "paragraph",
+      "text": "The patch builds and passes the existing unit test suite, and the author reports successful manual testing in the Windows build. The Vulkan fix is defensive: it allocates the maximum possible frame data up front, which slightly increases resource usage but eliminates the race between inflight count changes and frame data availability. No new configuration options are introduced, so existing profiles require no migration. The ReloadConfigInPlace() path is now shared with the Android storage-permission grant flow, reducing divergence. Future work could explore whether the maximum inflight frame count can be lowered on devices where three frames are unnecessary, but the current change prioritizes correctness over memory savings. Users encountering similar rotation crashes on other GPU vendors should test the latest development build and report whether the issue persists."
+    }
+  ]
+}

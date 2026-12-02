@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-rotation-crash-first-run-settings-fix",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Memperbaiki Crash Rotasi Vulkan dan Ketinggalan Pengaturan Saat Pertama Kali Dijalankan",
+  "summary": "Pull request yang digabungkan memperbaiki crash fence Vulkan saat memutar perangkat Android dan memastikan pengaturan tetap konsisten setelah pemilihan folder memory stick awal.",
+  "heroAlt": "Konsol PlayStation Portable berwarna perak beristirahat di permukaan gelap, layarnya mati dan kontrolnya terlihat.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Android",
+    "crash rotasi",
+    "memory stick",
+    "pertama kali jalan",
+    "pengaturan",
+    "GPU Mali"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23258",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Apa yang Salah"
+    },
+    {
+      "type": "paragraph",
+      "text": "Di Android, memutar perangkat saat game sedang berjalan dapat menyebabkan crash pada backend Vulkan di GPU Mali, sebagaimana diamati pada Galaxy S21. Render manager membuat objek sinkronisasi per-frame — fence, command pool, dan semaphore — hanya untuk jumlah inflight frame yang dimiliki VulkanContext pada saat konstruksi. Jumlah tersebut dapat bertambah kemudian ketika SetInflightFrames() berlaku pada pembuatan swapchain berikutnya. Karena VulkanContext bertahan di seluruh render manager, instalasi baru akan memulai dengan jumlah default dua, lalu memuat konfigurasi tersimpan yang meminta tiga frame setelah pengguna memilih folder memory stick. Render manager baru tersebut karena itu hanya mengalokasikan dua fence; saat rotasi menaikkan jumlah menjadi tiga, BeginFrame() menunggu fence ketiga yang tidak ada (VK_NULL_HANDLE), dan vkWaitForFences milik Mali mendereferensikan handle null. Terpisah, alur pertama kali yang memuat konfigurasi folder yang dipilih di tengah sesi meninggalkan beberapa pengaturan usang: enum backend grafis di config tidak lagi cocok dengan backend yang berjalan, menyebabkan screenshot terbalik dan perilaku debug overlay yang salah; jalur file log tetap menunjuk ke direktori DUMP lama; dan di Windows restart yang dipicu oleh perubahan backend menghapus argumen folder --memstick, --config, dan terkait, sehingga proses baru membaca konfigurasi yang berbeda."
+    },
+    {
+      "type": "heading",
+      "text": "Cara Perubahan Bekerja"
+    },
+    {
+      "type": "paragraph",
+      "text": "Render manager Vulkan kini mengalokasikan dan menghancurkan data frame untuk konstanta MAX_INFLIGHT_FRAMES penuh, bukan jumlah yang aktif saat startup. Hal ini menjamin bahwa setiap frame inflight yang mungkin memiliki fence, command pool, dan semaphore yang valid sebelum pembuatan swapchain apa pun dapat menaikkan jumlah. Helper baru, ReloadConfigInPlace(), menggantikan pemuatan config biasa yang digunakan setelah folder memory stick dipilih. Ia mempertahankan backend grafis yang sedang berjalan, path memory stick dan NAND yang aktif, lalu menerapkan kembali opsi command-line (termasuk --config dan --controlconfig) dan menjalankan rutinitas PostLoadConfig() bersama. Log manager kini memindahkan filenya bersama memory stick kecuali argumen --log eksplisit diberikan. Di Windows, logika restart mengumpulkan argumen pemilih folder melalui metode baru FolderArgsForRestart() dan menambahkannya di depan command line restart, sehingga instance yang diluncurkan kembali membuka memory stick dan file konfigurasi yang sama."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak bagi Pemain"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pengguna Android pada perangkat Mali (dan potensial driver Vulkan lainnya) tidak akan lagi melihat emulator crash saat memutar layar selama gameplay, skenario yang sebelumnya menghasilkan tombstone yang menunjuk ke vkWaitForFences dengan handle fence nol. Pengalaman setup pertama kali menjadi andal: setelah memberikan izin penyimpanan dan memilih folder memory stick, emulator mempertahankan backend grafis yang benar, sehingga screenshot, perekaman video, dan debug overlay dirender dengan orientasi yang benar. File log mengikuti lokasi memory stick yang dipilih secara otomatis, menghindari log terabaikan di direktori lama. Pengguna Windows yang memicu restart — misalnya dengan mengubah backend grafis — akan mempertahankan path kustom --memstick, --nand, --root, dan --config mereka, mencegah instance baru kembali ke folder default dan memuat pengaturan yang salah."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Batasan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Patch ini dibangun dan lulus suite unit test yang ada, dan penulis melaporkan pengujian manual yang berhasil di build Windows. Perbaikan Vulkan bersifat defensif: ia mengalokasikan data frame maksimum yang mungkin di muka, yang sedikit meningkatkan penggunaan sumber daya namun menghilangkan race condition antara perubahan jumlah inflight dan ketersediaan data frame. Tidak ada opsi konfigurasi baru yang diperkenalkan, sehingga profil yang ada tidak memerlukan migrasi. Jalur ReloadConfigInPlace() kini dibagikan dengan alur pemberian izin penyimpanan Android, mengurangi divergensi. Pekerjaan masa depan bisa mengeksplorasi apakah jumlah inflight frame maksimum dapat diturunkan pada perangkat di mana tiga frame tidak diperlukan, namun perubahan saat ini memprioritaskan kebenaran di atas penghematan memori. Pengguna yang mengalami crash rotasi serupa pada vendor GPU lain seharusnya menguji build pengembangan terbaru dan melaporkan apakah masalahnya berlanjut."
+    }
+  ]
+}

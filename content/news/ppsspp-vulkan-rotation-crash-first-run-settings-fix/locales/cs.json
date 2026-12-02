@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-rotation-crash-first-run-settings-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP opravuje Vulkan pád při rotaci a zastaralé nastavení při prvním spuštění",
+  "summary": "Slučovaný pull request řeší pád Vulkan fence při rotaci Android zařízení a zajišťuje, že nastavení zůstanou konzistentní po počátečním výběru složky memory stick.",
+  "heroAlt": "Stříbrná konzole PlayStation Portable ležící na tmavém povrchu, její obrazovka je vypnutá a ovládací prvky jsou viditelné.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Android",
+    "rotation crash",
+    "pád při rotaci",
+    "memory stick",
+    "memory stick",
+    "first run",
+    "první spuštění",
+    "settings"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23258",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co bylo špatně"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na Androidu mohlo rotace zařízení během běhu hry způsobit pád Vulkan backendu na Mali GPU, jak bylo pozorováno na Galaxy S21. Render manager vytvářel per-frame synchronizační objekty – fences, command pool a semafory – pouze pro počet inflight framů, který VulkanContext držel v čase konstrukce. Ten počet se může později zvýšit, když SetInflightFrames() nastane při příští recreaci swapchainu. Protože VulkanContext přežívá přes render managery, čistá instalace by začala s výchozím počtem dva, pak by načetla uloženou konfiguraci vyžadující tři framy po tom, co uživatel vybral složku memory stick. Nový render manager tedy alokoval pouze dva fences; když rotace zvýšila počet na tři, BeginFrame() čekal na neexistující třetí fence (VK_NULL_HANDLE), a Mali's vkWaitForFences dereferencoval null handle. Odděleně, first-run tok, který načítá vybranou složku konfigurace mid-session, nechal několik nastavení zastaralých: graphics backend enum v konfiguraci už neodpovídal běžícímu backendu, což způsobovalo otočené screenshoti a špatné chování debug overlay; log file path zůstal směřující do starého DUMP adresáře; a na Windows restart spuštěný změnou backendu zahodil argumenty --memstick, --config a související složky, takže nový proces četl jinou konfiguraci."
+    },
+    {
+      "type": "heading",
+      "text": "Jak změna funguje"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vulkan render manager nyní alokuje a ničí frame data pro celou konstantu MAX_INFLIGHT_FRAMES místo počtu aktivního při startu. To garantuje, že každý možný inflight frame má validní fence, command pool a semafor předtím, než jakákoli recreace swapchainu může zvýšit počet. Nový helper, ReloadConfigInPlace(), nahrazuje plain config load použitý po výběru memory stick složky. Zachovává aktuálně běžící graphics backend, aktivní memory stick a NAND cesty, pak znovu aplikuje command-line options (včetně --config a --controlconfig) a spouští sdílenou PostLoadConfig() rutinu. Log manager nyní přesouvá svůj soubor spolu s memory stick, pokud explicitní --log argument nebyl dán. Na Windows, restart logika sbírá folder-selecting argumenty přes novou FolderArgsForRestart() metodu a předponuje je k restart command line, takže relaunchovaná instance otevře stejný memory stick a konfigurační soubory."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad pro hráče"
+    },
+    {
+      "type": "paragraph",
+      "text": "Android uživatelé na Mali zařízeních (a potenciálně dalších Vulkan driverech) už neuvidí emulátor padat při rotaci obrazovky během gameplayu, scénář, který dříve produkoval tombstone ukazující na vkWaitForFences s nulovým fence handle. First-time setup zkušenost se stává spolehlivou: po udělení storage permission a výběru memory stick složky emulátor udržuje správný graphics backend, takže screenshoti, video captures a debug overlay renderují se správnou orientací. Log soubory automaticky následují vybranou memory stick lokaci, čímž se vyhýbají osiřelým logům ve starém adresáři. Windows uživatelé, kteří spustí restart – například změnou graphics backend – si zachovají své vlastní --memstick, --nand, --root a --config cesty, čímž se zabrání novému procesu v pádu do výchozích složek a načtení špatného nastavení."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikace a limity"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oprava builduje a prochází existující unit test suite, a autor hlásí úspěšné manuální testování v Windows buildu. Vulkan fix je defenzivní: alokuje maximální možná frame data upfront, což mírně zvyšuje resource usage, ale eliminuje race mezi změnami inflight count a dostupností frame dat. Žádné nové konfigurační options nejsou introdukovány, takže existující profily nevyžadují migraci. ReloadConfigInPlace() cesta je nyní sdílena s Android storage-permission grant flow, čímž se redukuje divergence. Budoucí práce by mohla zkoumat, zda lze maximum inflight frame count snížit na zařízeních, kde tři framy nejsou nutné, ale současná změna prioritizuje korektnost před úsporou paměti. Uživatelé narazící na podobné rotation pady na jiných GPU vendorech by měli testovat nejnovější development build a reportovat, zda problém přetrvává."
+    }
+  ]
+}

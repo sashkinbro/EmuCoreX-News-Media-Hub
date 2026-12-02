@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-rotation-crash-first-run-settings-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP 修复 Vulkan 旋转崩溃和首次运行设置陈旧问题",
+  "summary": "一个已合并的拉取请求解决了在旋转 Android 设备时发生的 Vulkan 围栏崩溃，并确保在初始 Memory Stick 文件夹选择后设置保持一致。",
+  "heroAlt": "一台银色的 PlayStation Portable 掌机静置在深色表面上，屏幕关闭，控制按键清晰可见。",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Android",
+    "rotation crash (旋转崩溃)",
+    "memory stick (记忆棒)",
+    "first run (首次运行)",
+    "settings (设置)",
+    "Mali GPU"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP 拉取请求 #23258",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "问题所在"
+    },
+    {
+      "type": "paragraph",
+      "text": "在 Android 上，游戏运行时旋转设备可能导致 Mali GPU 上的 Vulkan 后端崩溃，这在 Galaxy S21 上已被观察到。渲染管理器仅为 VulkanContext 在构造时持有的飞行帧数量创建每帧同步对象——围栏、命令池和信号量。该数量稍后可能在 SetInflightFrames() 在下一次交换链重建时生效时增加。由于 VulkanContext 跨渲染管理器存活，全新安装会从默认的两帧开始，然后在用户选择 Memory Stick 文件夹后加载请求三帧的已保存配置。因此新的渲染管理器仅分配了两个围栏；当旋转将数量提升到三时，BeginFrame() 会等待一个不存在的第三个围栏 (VK_NULL_HANDLE)，Mali 的 vkWaitForFences 解引用了空句柄。此外，首次运行流程在会话中途加载所选文件夹的配置，导致多项设置陈旧：配置中的图形后端枚举不再与正在运行的后端匹配，导致截图翻转和调试覆盖层行为异常；日志文件路径仍指向旧的 DUMP 目录；而在 Windows 上，由后端变更触发的重启会丢弃 --memstick、--config 及相关文件夹参数，导致新进程读取不同的配置。"
+    },
+    {
+      "type": "heading",
+      "text": "变更原理"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vulkan 渲染管理器现在为完整的 MAX_INFLIGHT_FRAMES 常量分配和销毁帧数据，而不是启动时处于活动状态的数量。这保证了在任何交换链重建可能提高计数之前，每个可能的飞行帧都拥有有效的围栏、命令池和信号量。一个新的辅助函数 ReloadConfigInPlace() 取代了选择 Memory Stick 文件夹后使用的普通配置加载。它保留当前正在运行的图形后端、活动的 Memory Stick 和 NAND 路径，然后重新应用命令行选项（包括 --config 和 --controlconfig）并运行共享的 PostLoadConfig() 例程。日志管理器现在会将其文件移动到 Memory Stick 旁边，除非显式给出了 --log 参数。在 Windows 上，重启逻辑通过新的 FolderArgsForRestart() 方法收集文件夹选择参数，并将它们前置到重启命令行中，以便重新启动的实例打开相同的 Memory Stick 和配置文件。"
+    },
+    {
+      "type": "heading",
+      "text": "对玩家的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "使用 Mali 设备的 Android 用户（以及潜在的其他 Vulkan 驱动）将不再在游戏过程中旋转屏幕时看到模拟器崩溃，这种情况以前会产生一个指向 vkWaitForFences 且围栏句柄为零的墓碑日志。首次设置体验变得可靠：授予存储权限并选择 Memory Stick 文件夹后，模拟器会保持正确的图形后端，因此截图、视频捕获和调试覆盖层会以正确的方向渲染。日志文件会自动跟随所选的 Memory Stick 位置，避免在旧目录中留下孤立日志。触发重启的 Windows 用户（例如更改图形后端）将保留其自定义的 --memstick、--nand、--root 和 --config 路径，防止新实例回退到默认文件夹并加载错误的设置。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与限制"
+    },
+    {
+      "type": "paragraph",
+      "text": "该补丁构建通过并通过了现有的单元测试套件，作者报告在 Windows 版本中手动测试成功。Vulkan 修复是防御性的：它预先分配最大可能的帧数据，这会略微增加资源占用，但消除了飞行帧数量变化与帧数据可用性之间的竞争。未引入新的配置选项，因此现有配置文件无需迁移。ReloadConfigInPlace() 路径现在与 Android 存储权限授予流程共享，减少了分歧。未来的工作可以探索在不需要三帧的设备上是否可以降低最大飞行帧数量，但当前变更优先考虑正确性而非内存节省。在其他 GPU 厂商设备上遇到类似旋转崩溃的用户应测试最新的开发版本，并报告问题是否持续存在。"
+    }
+  ]
+}

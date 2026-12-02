@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-rotation-crash-first-run-settings-fix",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP, Vulkan Rotasyon Çökmesini ve İlk Çalıştırma Ayarları Eskimesini Düzeltiyor",
+  "summary": "Birleştirilen bir pull request, Android cihazları döndürürken oluşan Vulkan fence çökmesini çözüyor ve ayarların ilk memory stick klasör seçimi sonrasında tutarlı kalmasını sağlıyor.",
+  "heroAlt": "Koyu bir yüzeyde dinlenen, ekranı kapalı ve kontrolleri görünür durumda gümüş renkli bir PlayStation Portable konsolu.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Android",
+    "rotation crash, rotasyon çökmesi",
+    "memory stick",
+    "first run, ilk çalıştırma",
+    "settings, ayarlar",
+    "Mali GPU"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "graphics": "Grafikler"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23258",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Ne Yanlıştı"
+    },
+    {
+      "type": "paragraph",
+      "text": "Android'de, bir oyun çalışırken cihaz döndürüldüğünde, Galaxy S21'de gözlemlendiği gibi Mali GPU'larda Vulkan arka ucu çökebiliyordu. Render yöneticisi, VulkanContext'in oluşturulma anında tuttuğu inflight frame sayısı için yalnızca frame başına senkronizasyon nesneleri — fence'ler, komut havuzları ve semaforlar — oluşturuyordu. Bu sayı, SetInflightFrames() bir sonraki swapchain yeniden oluşturulduğunda etkili olduğunda daha sonra artabiliyordu. VulkanContext render yöneticileri arasında hayatta kaldığı için, taze bir kurulum iki varsayılan sayısıyla başlıyor, ardından kullanıcı bir memory stick klasörü seçtiğinde üç frame isteyen kaydedilmiş bir yapılandırmayı yüklüyordu. Bu nedenle yeni render yöneticisi yalnızca iki fence ayırıyordu; rotasyon sayısı üçe çıktığında, BeginFrame() var olmayan üçüncü bir fence'i (VK_NULL_HANDLE) bekliyordu ve Mali'nin vkWaitForFences boş bir handle'ı dereference ediyordu. Ayrı olarak, seçilen klasörün yapılandırmasını oturum ortasında yükleyen ilk çalıştırma akışı birkaç ayarı eski bırakıyordu: config'deki graphics backend enum çalışan arka uçla artık eşleşmiyordu, bu da ters çevrilmiş ekran görüntüleri ve yanlış debug overlay davranışına yol açıyordu; log dosyası yolu eski DUMP dizininde kalıyordu; ve Windows'ta bir arka uç değişikliğiyle tetiklenen bir yeniden başlatma --memstick, --config ve ilgili klasör argümanlarını bırakıyordu, böylece yeni süreç farklı bir yapılandırmayı okuyordu."
+    },
+    {
+      "type": "heading",
+      "text": "Değişim Nasıl Çalışır"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vulkan render yöneticisi artık başlangıçta aktif olan sayı yerine tam MAX_INFLIGHT_FRAMES sabiti için frame verisi ayırıyor ve yok ediyor. Bu, herhangi bir swapchain yeniden oluşturma sayısını artırabilmeden önce, olası her inflight frame'in geçerli bir fence, komut havuzu ve semafora sahip olmasını garanti ediyor. Yeni bir yardımcı olan ReloadConfigInPlace(), memory stick klasörü seçildikten sonra kullanılan basit config yüklemesini değiştiriyor. Bu, şu anda çalışan graphics backend'i, aktif memory stick ve NAND yollarını koruyor, ardından komut satırı seçeneklerini (--config ve --controlconfig dahil) yeniden uyguluyor ve paylaşılan PostLoadConfig() rutinini çalıştırıyor. Log yöneticisi artık dosyasını, açık bir --log argümanı verilmedikçe memory stick'in yanına taşıyor. Windows'ta, yeniden başlatma mantığı yeni bir FolderArgsForRestart() yöntemiyle klasör seçen argümanları topluyor ve bunları yeniden başlatma komut satırının başına ekliyor, böylece yeniden başlatılan örnek aynı memory stick ve yapılandırma dosyalarını açıyor."
+    },
+    {
+      "type": "heading",
+      "text": "Oyuncular İçin Etkisi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Mali cihazlardaki (ve potansiyel olarak diğer Vulkan sürücülerindeki) Android kullanıcıları, oyun sırasında ekranı döndürdüklerinde emülatörün çökmesini artık görmeyecekler; bu senaryo daha önce sıfır bir fence handle'ı ile vkWaitForFences'i işaret eden bir tombstone (çökme raporu) üretiyordu. İlk kurulum deneyimi güvenilir hale geliyor: depolama izni verildikten ve bir memory stick klasörü seçildikten sonra, emülatör doğru graphics backend'i tutuyor, böylece ekran görüntüleri, video yakalamalar ve debug overlay doğru yönlendirmeyle render ediliyor. Log dosyaları otomatik olarak seçilen memory stick konumunu takip ediyor, eski dizinde yetim loglardan kaçınıyor. Yeniden başlatma tetikleyen Windows kullanıcıları — örneğin grafik arka ucunu değiştirerek — özel --memstick, --nand, --root ve --config yollarını koruyacaklar, bu da yeni örneğin varsayılan klasörlere dönmesini ve yanlış ayarları yüklemesini engelliyor."
+    },
+    {
+      "type": "heading",
+      "text": "Doğrulama ve Sınırlamalar"
+    },
+    {
+      "type": "paragraph",
+      "text": "Yama derleniyor ve mevcut birim testi paketini geçiyor, ve yazar Windows derlemesinde başarılı manuel testler bildiriyor. Vulkan düzeltmesi savunmaksız: olası maksimum frame verisini önceden ayırıyor, bu da kaynak kullanımını biraz artırıyor ama inflight sayısı değişiklikleri ile frame verisi kullanılabilirliği arasındaki yarış durumunu ortadan kaldırıyor. Yeni yapılandırma seçenekleri eklenmediği için, mevcut profillerin herhangi bir geçişi gerekmiyor. ReloadConfigInPlace() yolu artık Android depolama izni verme akışıyla paylaşıldığı için, sapma azalıyor. Gelecekteki çalışmalar, üç frame'in gereksiz olduğu cihazlarda maksimum inflight frame sayısının düşürülüp düşürülemeyeceğini araştırabilir, ancak mevcut değişiklik bellek tasarrufu yerine doğruluğu ön planda tutuyor. Diğer GPU satıcılarında benzer rotasyon çökmeleriyle karşılaşan kullanıcılar en son geliştirme derlemesini test etmeli ve sorunun devam edip etmediğini bildirmelidir."
+    }
+  ]
+}

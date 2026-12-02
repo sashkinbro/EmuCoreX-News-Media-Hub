@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-rotation-crash-first-run-settings-fix",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP corrige le crash de rotation Vulkan et l'obsolescence des paramètres au premier lancement",
+  "summary": "Une pull request fusionnée résout un crash de fence Vulkan lors de la rotation d'appareils Android et garantit que les paramètres restent cohérents après la sélection initiale du dossier memory stick.",
+  "heroAlt": "Une console PlayStation Portable argentée reposant sur une surface sombre, son écran éteint et ses contrôles visibles.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Android",
+    "rotation crash / crash de rotation",
+    "memory stick / memory stick",
+    "first run / premier lancement",
+    "settings / paramètres",
+    "Mali GPU"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23258",
+    "implementation": "Patch et revue"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Ce qui n'allait pas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sur Android, la rotation de l'appareil pendant qu'un jeu était en cours pouvait faire planter le backend Vulkan sur les GPU Mali, comme observé sur un Galaxy S21. Le render manager créait des objets de synchronisation par frame — fences, command pools et semaphores — uniquement pour le nombre d'inflight frames que le VulkanContext détenait au moment de sa construction. Ce nombre peut augmenter plus tard lorsque SetInflightFrames() prend effet lors de la prochaine recréation du swapchain. Comme le VulkanContext survit aux render managers, une installation fraîche démarrait avec le nombre par défaut de deux, puis chargeait une configuration sauvegardée demandant trois frames après que l'utilisateur ait choisi un dossier memory stick. Le nouveau render manager allouait donc seulement deux fences ; lorsque la rotation augmentait le nombre à trois, BeginFrame() attendait sur une troisième fence inexistante (VK_NULL_HANDLE), et vkWaitForFences de Mali déréférençait un handle nul. Par ailleurs, le flux de premier lancement qui charge la configuration du dossier choisi en cours de session laissait plusieurs paramètres obsolètes : l'enum du backend graphique dans la config ne correspondait plus au backend en cours d'exécution, provoquant des captures d'écran inversées et un comportement incorrect de l'overlay de débogage ; le chemin du fichier de log restait pointé vers l'ancien répertoire DUMP ; et sur Windows, un redémarrage déclenché par un changement de backend supprimait les arguments --memstick, --config et dossiers associés, si bien que le nouveau processus lisait une configuration différente."
+    },
+    {
+      "type": "heading",
+      "text": "Comment fonctionne le changement"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le render manager Vulkan alloue et détruit désormais les données de frame pour la constante MAX_INFLIGHT_FRAMES complète au lieu du nombre actif au démarrage. Cela garantit que chaque frame inflight possible possède une fence, un command pool et un semaphore valides avant qu'une recréation de swapchain ne puisse augmenter le nombre. Un nouvel assistant, ReloadConfigInPlace(), remplace le chargement de config simple utilisé après le choix du dossier memory stick. Il préserve le backend graphique actuellement en cours d'exécution, les chemins memory stick et NAND actifs, puis réapplique les options de ligne de commande (y compris --config et --controlconfig) et exécute la routine partagée PostLoadConfig(). Le log manager déplace maintenant son fichier à côté du memory stick sauf si un argument explicite --log a été fourni. Sur Windows, la logique de redémarrage collecte les arguments de sélection de dossier via une nouvelle méthode FolderArgsForRestart() et les préfixe à la ligne de commande de redémarrage, de sorte que l'instance relancée ouvre le même memory stick et les mêmes fichiers de configuration."
+    },
+    {
+      "type": "heading",
+      "text": "Impact pour les joueurs"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les utilisateurs Android sur appareils Mali (et potentiellement d'autres pilotes Vulkan) ne verront plus l'émulateur planter lors de la rotation de l'écran pendant le jeu, un scénario qui produisait auparavant un tombstone pointant vers vkWaitForFences avec un handle de fence nul. L'expérience de configuration au premier lancement devient fiable : après l'octroi de la permission de stockage et le choix d'un dossier memory stick, l'émulateur conserve le bon backend graphique, si bien que les captures d'écran, les captures vidéo et l'overlay de débogage s'affichent avec l'orientation correcte. Les fichiers de log suivent automatiquement l'emplacement du memory stick choisi, évitant les logs orphelins dans l'ancien répertoire. Les utilisateurs Windows qui déclenchent un redémarrage — par exemple en changeant le backend graphique — conserveront leurs chemins personnalisés --memstick, --nand, --root et --config, empêchant la nouvelle instance de retomber sur les dossiers par défaut et de charger de mauvais paramètres."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et limites"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le patch se compile et passe la suite de tests unitaires existante, et l'auteur signale des tests manuels réussis sur la version Windows. La correction Vulkan est défensive : elle alloue la quantité maximale de données de frame dès le départ, ce qui augmente légèrement l'utilisation des ressources mais élimine la course entre les changements de nombre d'inflight frames et la disponibilité des données de frame. Aucune nouvelle option de configuration n'est introduite, donc les profils existants ne nécessitent aucune migration. Le chemin ReloadConfigInPlace() est désormais partagé avec le flux d'octroi de permission de stockage Android, réduisant la divergence. De futurs travaux pourraient explorer si le nombre maximal d'inflight frames peut être réduit sur les appareils où trois frames sont inutiles, mais le changement actuel privilégie la correction aux économies de mémoire. Les utilisateurs rencontrant des crashes de rotation similaires sur d'autres vendeurs de GPU devraient tester la dernière version de développement et signaler si le problème persiste."
+    }
+  ]
+}

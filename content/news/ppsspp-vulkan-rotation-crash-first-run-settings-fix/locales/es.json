@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-rotation-crash-first-run-settings-fix",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP corrige el fallo de rotación de Vulkan y la obsolescencia de la configuración en la primera ejecución",
+  "summary": "Una solicitud de extracción fusionada resuelve un fallo de valla de Vulkan al rotar dispositivos Android y garantiza que la configuración se mantenga coherente tras la selección inicial de la carpeta memory stick.",
+  "heroAlt": "Una consola PlayStation Portable plateada reposando sobre una superficie oscura, con la pantalla apagada y los controles visibles.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Android",
+    "fallo de rotación",
+    "memory stick",
+    "primera ejecución",
+    "configuración",
+    "GPU Mali"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Solicitud de extracción #23258 de PPSSPP",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Qué estaba mal"
+    },
+    {
+      "type": "paragraph",
+      "text": "En Android, rotar el dispositivo mientras se ejecutaba un juego podía provocar un fallo en el backend Vulkan en GPU Mali, como se observó en un Galaxy S21. El administrador de renderizado creaba objetos de sincronización por fotograma — vallas (fences), grupos de comandos (command pools) y semáforos — solo para la cantidad de fotogramas en vuelo (inflight frame count) que el VulkanContext tenía en el momento de su construcción. Esa cantidad puede aumentar más tarde cuando SetInflightFrames() surte efecto en la siguiente recreación del swapchain. Dado que el VulkanContext persiste entre administradores de renderizado, una instalación nueva comenzaba con el valor predeterminado de dos, para luego cargar una configuración guardada que solicitaba tres fotogramas después de que el usuario eligiera una carpeta memory stick. Por tanto, el nuevo administrador de renderizado solo asignaba dos vallas; al rotar, la cantidad subía a tres y BeginFrame() esperaba en una tercera valla inexistente (VK_NULL_HANDLE), y vkWaitForFences de Mali desreferenciaba un identificador nulo. Por separado, el flujo de primera ejecución que carga la configuración de la carpeta elegida a mitad de sesión dejaba varios ajustes obsoletos: el enumerado del backend gráfico en la configuración ya no coincidía con el backend en ejecución, lo que provocaba capturas de pantalla invertidas y un comportamiento incorrecto de la superposición de depuración; la ruta del archivo de registro permanecía apuntando al antiguo directorio DUMP; y en Windows un reinicio provocado por un cambio de backend eliminaba los argumentos --memstick, --config y los argumentos de carpeta relacionados, por lo que el nuevo proceso leía una configuración distinta."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo funciona el cambio"
+    },
+    {
+      "type": "paragraph",
+      "text": "El administrador de renderizado Vulkan ahora asigna y destruye los datos de fotograma para la constante MAX_INFLIGHT_FRAMES completa en lugar de la cantidad activa al inicio. Esto garantiza que cada fotograma en vuelo posible tenga una valla, un grupo de comandos y un semáforo válidos antes de que cualquier recreación del swapchain pueda aumentar la cantidad. Un nuevo asistente, ReloadConfigInPlace(), sustituye la carga de configuración simple que se usaba tras elegir la carpeta memory stick. Este preserva el backend gráfico en ejecución, las rutas activas de memory stick y NAND, vuelve a aplicar las opciones de línea de comandos (incluyendo --config y --controlconfig) y ejecuta la rutina compartida PostLoadConfig(). El administrador de registros ahora mueve su archivo junto al memory stick a menos que se haya proporcionado un argumento --log explícito. En Windows, la lógica de reinicio recopila los argumentos de selección de carpeta mediante un nuevo método FolderArgsForRestart() y los antepone a la línea de comandos de reinicio, de modo que la instancia relanzada abra el mismo memory stick y los mismos archivos de configuración."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto para los jugadores"
+    },
+    {
+      "type": "paragraph",
+      "text": "Los usuarios de Android en dispositivos Mali (y potencialmente en otros controladores Vulkan) ya no verán que el emulador falle al rotar la pantalla durante el juego, un escenario que anteriormente generaba un tombstone que apuntaba a vkWaitForFences con un identificador de valla nulo. La experiencia de configuración inicial se vuelve fiable: tras conceder el permiso de almacenamiento y elegir una carpeta memory stick, el emulador mantiene el backend gráfico correcto, por lo que las capturas de pantalla, las capturas de vídeo y la superposición de depuración se renderizan con la orientación adecuada. Los archivos de registro siguen automáticamente la ubicación del memory stick elegido, evitando registros huérfanos en el directorio anterior. Los usuarios de Windows que provoquen un reinicio —por ejemplo, al cambiar el backend gráfico— conservarán sus rutas personalizadas --memstick, --nand, --root y --config, impidiendo que la nueva instancia vuelva a las carpetas predeterminadas y cargue una configuración incorrecta."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y límites"
+    },
+    {
+      "type": "paragraph",
+      "text": "El parche compila y supera la suite de pruebas unitarias existente, y el autor informa de pruebas manuales exitosas en la compilación de Windows. La corrección de Vulkan es defensiva: asigna de antemano la máxima cantidad posible de datos de fotograma, lo que aumenta ligeramente el uso de recursos pero elimina la carrera entre los cambios en la cantidad de fotogramas en vuelo y la disponibilidad de los datos de fotograma. No se introducen nuevas opciones de configuración, por lo que los perfiles existentes no requieren migración. La ruta ReloadConfigInPlace() ahora se comparte con el flujo de concesión de permisos de almacenamiento en Android, reduciendo la divergencia. Trabajos futuros podrían explorar si la cantidad máxima de fotogramas en vuelo puede reducirse en dispositivos donde tres fotogramas son innecesarios, pero el cambio actual prioriza la corrección sobre el ahorro de memoria. Los usuarios que experimenten fallos de rotación similares en otros proveedores de GPU deberían probar la última compilación de desarrollo e informar si el problema persiste."
+    }
+  ]
+}

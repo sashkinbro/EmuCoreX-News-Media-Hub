@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-rotation-crash-first-run-settings-fix",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP naprawia awarię rotacji Vulkan i nieaktualność ustawień przy pierwszym uruchomieniu",
+  "summary": "Scalony pull request rozwiązuje awarię ogrodzenia (fence) Vulkan przy obracaniu urządzeń z Androidem i gwarantuje, że ustawienia pozostają spójne po początkowym wyborze folderu memory stick.",
+  "heroAlt": "Srebrna konsola PlayStation Portable spoczywająca na ciemnej powierzchni, z wyłączonym ekranem i widocznymi kontrolkami.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Android",
+    "awaria rotacji",
+    "memory stick",
+    "pierwsze uruchomienie",
+    "ustawienia",
+    "Mali GPU"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23258",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co było nie tak"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na systemie Android obracanie urządzenia podczas gry mogło spowodować awarię backendu Vulkan na procesorach graficznych Mali, co zaobserwowano na Galaxy S21. Menedżer renderowania tworzył obiekty synchronizacji na klatkę — ogrodzenia (fences), pule poleceń (command pools) i semafory — tylko dla liczby klatek w locie (inflight frame count), którą VulkanContext przechowywał w momencie konstrukcji. Ta liczba może wzrosnąć później, gdy SetInflightFrames() wejdzie w życie przy następnej rekreacji swapchaina. Ponieważ VulkanContext przetrwa między menedżerami renderowania, świeża instalacja zaczynała od domyślnej liczby dwóch, a następnie wczytywała zapisaną konfigurację żądającą trzech klatek po tym, jak użytkownik wybrał folder memory stick. Nowy menedżer renderowania alokował więc tylko dwa ogrodzenia; gdy rotacja podniosła licznik do trzech, BeginFrame() czekało na nieistniejące trzecie ogrodzenie (VK_NULL_HANDLE), a Mali'owe vkWaitForFences dereferencjowało uchwyt o wartości null. Oddzielnie, przepływ pierwszego uruchamiania, który wczytywał konfigurację wybranego folderu w trakcie sesji, pozostawiał kilka ustawień nieaktualnych: enum backendu graficznego w konfiguracji nie zgadzał się już z działającym backendem, co powodowało odwrócone zrzuty ekranu i błędne zachowanie nakładki debugowania; ścieżka pliku logu pozostała skierowana do starego katalogu DUMP; a w systemie Windows restart wywołany zmianą backendu porzucił argumenty --memstick, --config oraz powiązane argumenty folderów, przez co nowy proces odczytywał inną konfigurację."
+    },
+    {
+      "type": "heading",
+      "text": "Jak działa zmiana"
+    },
+    {
+      "type": "paragraph",
+      "text": "Menedżer renderowania Vulkan teraz alokuje i niszczy dane klatek dla pełnej stałej MAX_INFLIGHT_FRAMES zamiast liczby aktywnej przy starcie. To gwarantuje, że każda możliwa klatka w locie posiada prawidłowe ogrodzenie, pulę poleceń i semafor przed tym, jak jakakolwiek rekreacja swapchaina podniesie licznik. Nowa funkcja pomocnicza ReloadConfigInPlace() zastępuje proste wczytywanie konfiguracji używane po wybraniu folderu memory stick. Zachowuje ona aktualnie działający backend graficzny, aktywne ścieżki memory stick i NAND, a następnie ponownie aplikuje opcje wiersza poleceń (w tym --config i --controlconfig) i uruchamia wspólną procedurę PostLoadConfig(). Menedżer logów teraz przesuwa swój plik obok memory stick, chyba że podano jawny argument --log. W systemie Windows logika restartu zbiera argumenty wyboru folderów za pomocą nowej metody FolderArgsForRestart() i dodaje je na początku linii poleceń restartu, dzięki czemu ponownie uruchomiony proces otwiera ten sam memory stick i pliki konfiguracyjne."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na graczy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Użytkownicy Androida na urządzeniach Mali (oraz potencjalnie na innych sterownikach Vulkan) nie będą już doświadczać awarii emulatora przy obracaniu ekranu w trakcie gry, co wcześniej generowało tombstone wskazujący na vkWaitForFences z uchwytem ogrodzenia o wartości zero. Doświadczenie konfiguracji przy pierwszym uruchomieniu staje się niezawodne: po nadaniu uprawnienia do pamięci i wybraniu folderu memory stick emulator zachowuje poprawny backend graficzny, dzięki czemu zrzuty ekranu, nagrania wideo i nakładka debugowania renderują się z prawidłową orientacją. Pliki logów automatycznie podążają za wybraną lokalizacją memory stick, unikając osieroconych logów w starym katalogu. Użytkownicy systemu Windows, którzy wymuszają restart — na przykład przez zmianę backendu graficznego — zachowują swoje niestandardowe ścieżki --memstick, --nand, --root oraz --config, co zapobiega temu, by nowa instancja wracała do domyślnych folderów i wczytywała błędne ustawienia."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i ograniczenia"
+    },
+    {
+      "type": "paragraph",
+      "text": "Poprawka kompiluje się i przechodzi istniejącą serię testów jednostkowych, a autor zgłasza udane testy ręczne w kompilacji na Windows. Naprawa Vulkan jest defensywna: alokuje maksymalnie możliwe dane klatek z góry, co nieznacznie zwiększa zużycie zasobów, ale eliminuje wyścig między zmianami licznika klatek w locie a dostępnością danych klatek. Nie wprowadzono nowych opcji konfiguracyjnych, więc istniejące profile nie wymigracji. Ścieżka ReloadConfigInPlace() jest teraz wspólna z przepływem nadawania uprawnień do pamięci na Androidzie, co zmniejsza rozbieżności. Prace przyszłe mogą zbadać, czy maksymalną liczbę klatek w locie można obniżyć na urządzeniach, gdzie trzy klatki są zbędne, jednak obecna zmiana stawia poprawność nad oszczędnością pamięci. Użytkownicy napotykający podobne awarie rotacji na innych dostawcach GPU powinni przetestować najnowszą kompilację deweloperską i zgłosić, czy problem nadal występuje."
+    }
+  ]
+}

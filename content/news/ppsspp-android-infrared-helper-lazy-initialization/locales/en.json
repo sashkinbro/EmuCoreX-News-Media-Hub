@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-infrared-helper-lazy-initialization",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Android avoids startup ANR by deferring IR helper creation",
+  "summary": "The InfraredHelper is now created only when a game first sends an IR command, preventing a binder call that could hang on the main thread during app startup.",
+  "heroAlt": "A silver PlayStation Portable console lying on a dark surface, showing its infrared port on the top edge",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "infrared",
+    "ANR",
+    "startup",
+    "emulator",
+    "lazy initialization"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23257",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "What caused the startup hang"
+    },
+    {
+      "type": "paragraph",
+      "text": "During Android app initialization, PPSSPP constructed an InfraredHelper in the Activity's onCreate method. That constructor immediately queried the system infrared service over Binder to discover the emitter's supported carrier frequencies. On certain devices this Binder transaction blocked indefinitely, leaving the main thread unresponsive and triggering an Application Not Responding (ANR) dialog before the emulator could even show its UI. The issue appeared in beta builds 1.20.4 and 1.20.5-beta6, affecting any user whose device exhibited the slow or stuck IR service response."
+    },
+    {
+      "type": "heading",
+      "text": "How the lazy initialization works"
+    },
+    {
+      "type": "paragraph",
+      "text": "The patch removes the eager InfraredHelper construction from onCreate and instead creates the helper the first time the emulator processes an \"infrared_command\" from a running game. A new static boolean flag, mInfraredHelperFailed, remembers a construction failure so the service is never queried again after the first error. This mirrors the existing pattern used for other optional hardware helpers such as LocationHelper and CameraHelper, keeping the startup path free of blocking IPC calls while preserving IR functionality for titles that actually need it."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on players and compatibility"
+    },
+    {
+      "type": "paragraph",
+      "text": "Most PSP games never use the infrared port, so the majority of users will see faster, crash-free launches on problematic devices. Games that do rely on IR — for example, certain multiplayer titles or accessories — will still work because the helper is instantiated on demand the moment the first IR command arrives. If the underlying system service is broken, the failure is cached and the game simply receives no IR capability rather than crashing the whole emulator at startup."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and remaining considerations"
+    },
+    {
+      "type": "paragraph",
+      "text": "The change was built but not yet tested on a physical device, so real-world confirmation that the ANR disappears is still pending. Developers should verify that IR-dependent titles still communicate correctly after the first command triggers helper creation, and that the failure cache does not prevent recovery if the system IR service becomes available later. Monitoring crash reports for any new InfraredHelper exceptions will indicate whether the lazy path introduces edge cases not covered by the current guard."
+    }
+  ]
+}

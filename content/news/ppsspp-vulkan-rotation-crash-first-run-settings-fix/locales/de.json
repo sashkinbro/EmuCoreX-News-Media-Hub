@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-rotation-crash-first-run-settings-fix",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP behebt Vulkan-Rotationsabsturz und veraltete Einstellungen beim ersten Start",
+  "summary": "Ein zusammengeführter Pull Request behebt einen Vulkan-Fence-Absturz beim Drehen von Android-Geräten und stellt sicher, dass die Einstellungen nach der erstmaligen Auswahl des Memory-Stick-Ordners konsistent bleiben.",
+  "heroAlt": "Eine silberne PlayStation Portable-Konsole ruht auf einer dunklen Oberfläche, der Bildschirm ist aus und die Bedienelemente sind sichtbar.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Android",
+    "rotation crash",
+    "Rotationsabsturz",
+    "memory stick",
+    "Memory Stick",
+    "first run",
+    "erster Start",
+    "settings"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP Pull Request #23258",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Was falsch lief"
+    },
+    {
+      "type": "paragraph",
+      "text": "Auf Android konnte das Drehen des Geräts während ein Spiel lief den Vulkan-Backend auf Mali-GPUs abstürzen lassen, wie auf einem Galaxy S21 beobachtet. Der Render-Manager erstellte pro Frame Synchronisationsobjekte – Fences, Command Pools und Semaphores – nur für die Inflight-Frame-Anzahl, die der VulkanContext zum Zeitpunkt der Konstruktion hielt. Diese Anzahl kann später steigen, wenn SetInflightFrames() bei der nächsten Swapchain-Neuerschaffung wirksam wird. Da der VulkanContext über Render-Manager hinweg überlebt, würde eine Neuinstallation mit dem Standardwert von zwei starten, dann aber eine gespeicherte Konfiguration laden, die drei Frames anfordert, nachdem der Benutzer einen Memory-Stick-Ordner gewählt hat. Der neue Render-Manager allozierte daher nur zwei Fences; wenn die Rotation die Anzahl auf drei erhöhte, wartete BeginFrame() auf einen nicht existierenden dritten Fence (VK_NULL_HANDLE), und Malis vkWaitForFences dereferenzierte ein Null-Handle. Separate davon ließ der First-Run-Ablauf, der die Konfiguration des gewählten Ordners mitten in der Sitzung lädt, mehrere Einstellungen veraltet zurück: Das Grafik-Backend-Enum in der Konfiguration stimmte nicht mehr mit dem laufenden Backend überein, was zu gespiegelten Screenshots und falschem Debug-Overlay-Verhalten führte; der Log-Dateipfad blieb auf das alte DUMP-Verzeichnis zeigen; und unter Windows ließ ein durch einen Backend-Wechsel ausgelöster Neustart die Argumente --memstick, --config und verwandte Ordnerargumente fallen, sodass der neue Prozess eine andere Konfiguration las."
+    },
+    {
+      "type": "heading",
+      "text": "Wie die Änderung funktioniert"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Vulkan-Render-Manager alloziert und zerstört nun Frame-Daten für die volle MAX_INFLIGHT_FRAMES-Konstante statt für die beim Start aktive Anzahl. Dies garantiert, dass jeder mögliche Inflight-Frame vor jeder Swapchain-Neuerschaffung, die die Anzahl erhöhen könnte, einen gültigen Fence, Command Pool und Semaphore hat. Ein neuer Helfer, ReloadConfigInPlace(), ersetzt den einfachen Config-Load, der nach der Wahl des Memory-Stick-Ordners verwendet wurde. Er bewahrt das aktuell laufende Grafik-Backend, die aktiven Memory-Stick- und NAND-Pfade, wendet dann die Kommandozeilenoptionen erneut an (einschließlich --config und --controlconfig) und führt die gemeinsame PostLoadConfig()-Routine aus. Der Log-Manager verschiebt seine Datei nun neben den Memory Stick, sofern nicht explizit ein --log-Argument gegeben wurde. Unter Windows sammelt die Neustart-Logik die Ordner-auswählenden Argumente über eine neue FolderArgsForRestart()-Methode und fügt sie der Neustart-Kommandozeile voran, sodass die neu gestartete Instanz denselben Memory Stick und dieselben Konfigurationsdateien öffnet."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen für Spieler"
+    },
+    {
+      "type": "paragraph",
+      "text": "Android-Nutzer auf Mali-Geräten (und potenziell anderen Vulkan-Treibern) werden den Emulator nicht mehr abstürzen sehen, wenn sie den Bildschirm während des Spiels drehen, ein Szenario, das zuvor einen Tombstone erzeugte, der auf vkWaitForFences mit einem Null-Fence-Handle zeigte. Die Ersteinrichtung wird zuverlässig: Nach Erteilen der Speicherberechtigung und Wahl eines Memory-Stick-Ordners behält der Emulator das korrekte Grafik-Backend bei, sodass Screenshots, Videoaufnahmen und das Debug-Overlay mit der richtigen Orientierung gerendert werden. Log-Dateien folgen dem gewählten Memory-Stick-Speicherort automatisch, wodurch verwaiste Logs im alten Verzeichnis vermieden werden. Windows-Nutzer, die einen Neustart auslösen – beispielsweise durch Ändern des Grafik-Backends – behalten ihre benutzerdefinierten --memstick-, --nand-, --root- und --config-Pfade bei, wodurch verhindert wird, dass die neue Instanz auf Standardordner zurückfällt und die falschen Einstellungen lädt."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikation und Grenzen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Patch baut erfolgreich und besteht die bestehende Unit-Test-Suite, und der Autor berichtet von erfolgreichen manuellen Tests im Windows-Build. Der Vulkan-Fix ist defensiv: Er alloziert die maximal möglichen Frame-Daten im Voraus, was den Ressourcenverbrauch leicht erhöht, aber das Rennen zwischen Inflight-Anzahl-Änderungen und Frame-Daten-Verfügbarkeit eliminiert. Es werden keine neuen Konfigurationsoptionen eingeführt, sodass bestehende Profile keine Migration benötigen. Der ReloadConfigInPlace()-Pfad wird nun mit dem Android-Speicherberechtigungs-Grant-Flow geteilt, was Divergenz reduziert. Zukünftige Arbeit könnte untersuchen, ob die maximale Inflight-Frame-Anzahl auf Geräten gesenkt werden kann, wo drei Frames unnötig sind, aber die aktuelle Änderung priorisiert Korrektheit über Speichereinsparungen. Nutzer, die ähnliche Rotationsabstürze auf anderen GPU-Herstellern feststellen, sollten den neuesten Development-Build testen und melden, ob das Problem fortbesteht."
+    }
+  ]
+}

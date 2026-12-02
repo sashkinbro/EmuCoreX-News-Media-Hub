@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-infrared-helper-lazy-initialization",
+  "locale": "ja",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Android版、IRヘルパーの作成を遅延させることで起動時のANRを回避",
+  "summary": "InfraredHelperをゲームが最初にIRコマンドを送信した時のみ作成するように変更し、アプリ起動時にメインスレッドを停止させる可能性のあったBinder呼び出しを防ぎます。",
+  "heroAlt": "暗い表面に置かれた銀色のPlayStation Portable本体。上部の赤外線ポートが見える。",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "赤外線",
+    "infrared",
+    "ANR",
+    "起動",
+    "startup",
+    "エミュレータ",
+    "emulator",
+    "遅延初期化"
+  ],
+  "categoryLabels": {
+    "emulation": "エミュレーション",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23257",
+    "implementation": "パッチおよびレビュー"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "起動時のハングアップの原因"
+    },
+    {
+      "type": "paragraph",
+      "text": "Androidアプリの初期化中、PPSSPPはActivityのonCreateメソッド内でInfraredHelperを構築していました。そのコンストラクタは、エミッターがサポートする搬送周波数を検出するために、Binder経由でシステム赤外線サービスに即座にクエリを送信していました。一部のデバイスでは、このBinderトランザクションが無限にブロックされ、メインスレッドが応答不能となり、エミュレータのUIが表示される前にApplication Not Responding (ANR) ダイアログがトリガーされていました。この問題はベータ版1.20.4および1.20.5-beta6で発生し、IRサービスの応答が遅い、または停止するデバイスを使用しているすべてのユーザーに影響を与えていました。"
+    },
+    {
+      "type": "heading",
+      "text": "遅延初期化の仕組み"
+    },
+    {
+      "type": "paragraph",
+      "text": "このパッチでは、onCreateからのInfraredHelperの先行的な構築を削除し、代わりに実行中のゲームから「infrared_command」が初めて処理される時にヘルパーを作成するように変更しました。新しい静的ブールフラグmInfraredHelperFailedが構築の失敗を記録するため、一度エラーが発生した後はサービスへのクエリが二度と行われません。これはLocationHelperやCameraHelperなど、他のオプションのハードウェアヘルパーで使用されている既存のパターンを踏襲しており、起動パスからブロッキングを伴うIPC呼び出しを排除しつつ、IR機能を必要とするタイトルに対しては機能を維持します。"
+    },
+    {
+      "type": "heading",
+      "text": "プレイヤーへの影響と互換性"
+    },
+    {
+      "type": "paragraph",
+      "text": "ほとんどのPSPゲームは赤外線ポートを使用しないため、多くのユーザーは問題のあるデバイスでもより高速でクラッシュのない起動を体験できるようになります。特定のマルチプレイヤータイトルや周辺機器など、IRに依存するゲームであっても、最初のIRコマンドが到着した瞬間にヘルパーがオンデマンドでインスタンス化されるため、引き続き動作します。基盤となるシステムサービスが壊れている場合、その失敗はキャッシュされ、エミュレータ全体が起動時にクラッシュするのではなく、単にゲームがIR機能を利用できなくなるだけとなります。"
+    },
+    {
+      "type": "heading",
+      "text": "検証および今後の検討事項"
+    },
+    {
+      "type": "paragraph",
+      "text": "この変更はビルドされましたが、物理デバイスでのテストはまだ行われていないため、ANRが解消されることの実環境での確認は保留中です。開発者は、IR依存タイトルが最初のコマンドでヘルパー作成がトリガーされた後も正しく通信できるか、またシステムIRサービスが後から利用可能になった場合に失敗キャッシュが復旧を妨げないかを確認する必要があります。InfraredHelperに関する新しい例外がないかクラッシュレポートを監視することで、遅延パスが現在のガードでカバーされていないエッジケースを引き起こしていないかを判断します。"
+    }
+  ]
+}

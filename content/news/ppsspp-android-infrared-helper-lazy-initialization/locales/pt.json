@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-infrared-helper-lazy-initialization",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP para Android evita ANR na inicialização ao adiar a criação do auxiliar de infravermelho",
+  "summary": "O InfraredHelper agora é criado apenas quando um jogo envia um comando de infravermelho pela primeira vez, evitando uma chamada de binder que poderia travar a thread principal durante a inicialização do aplicativo.",
+  "heroAlt": "Um console PlayStation Portable prateado sobre uma superfície escura, mostrando sua porta de infravermelho na borda superior",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "infravermelho",
+    "infrared",
+    "ANR",
+    "inicialização",
+    "startup",
+    "emulador",
+    "lazy initialization",
+    "inicialização preguiçosa"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "Pull request #23257 do PPSSPP",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "O que causava o travamento na inicialização"
+    },
+    {
+      "type": "paragraph",
+      "text": "Durante a inicialização do aplicativo Android, o PPSSPP construía um InfraredHelper no método onCreate da Activity. Esse construtor consultava imediatamente o serviço de infravermelho do sistema via Binder para descobrir as frequências de portadora suportadas pelo emissor. Em certos dispositivos, essa transação Binder bloqueava indefinidamente, deixando a thread principal sem resposta e disparando uma caixa de diálogo de Application Not Responding (ANR) antes mesmo que o emulador pudesse exibir sua interface. O problema apareceu nas compilações beta 1.20.4 e 1.20.5-beta6, afetando qualquer usuário cujo dispositivo apresentasse uma resposta lenta ou travada do serviço de infravermelho."
+    },
+    {
+      "type": "heading",
+      "text": "Como funciona a inicialização preguiçosa"
+    },
+    {
+      "type": "paragraph",
+      "text": "O patch remove a construção antecipada do InfraredHelper do onCreate e, em vez disso, cria o auxiliar na primeira vez que o emulador processa um \"infrared_command\" de um jogo em execução. Um novo sinalizador booleano estático, mInfraredHelperFailed, memoriza uma falha de construção para que o serviço nunca mais seja consultado após o primeiro erro. Isso espelha o padrão existente usado para outros auxiliares de hardware opcionais, como LocationHelper e CameraHelper, mantendo o caminho de inicialização livre de chamadas IPC bloqueantes enquanto preserva a funcionalidade de infravermelho para títulos que realmente precisam dela."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto nos jogadores e compatibilidade"
+    },
+    {
+      "type": "paragraph",
+      "text": "A maioria dos jogos de PSP nunca usa a porta de infravermelho, portanto, a maioria dos usuários verá inicializações mais rápidas e sem travamentos em dispositivos problemáticos. Jogos que dependem de infravermelho — por exemplo, certos títulos multiplayer ou acessórios — ainda funcionarão porque o auxiliar é instanciado sob demanda no momento em que o primeiro comando de infravermelho chega. Se o serviço do sistema subjacente estiver corrompido, a falha é armazenada em cache e o jogo simplesmente não recebe a capacidade de infravermelho em vez de travar todo o emulador na inicialização."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e considerações restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "A alteração foi compilada, mas ainda não testada em um dispositivo físico, portanto, a confirmação real de que o ANR desaparece ainda está pendente. Os desenvolvedores devem verificar se os títulos dependentes de infravermelho ainda se comunicam corretamente após o primeiro comando disparar a criação do auxiliar, e se o cache de falhas não impede a recuperação caso o serviço de infravermelho do sistema fique disponível posteriormente. Monitorar relatórios de falhas para quaisquer novas exceções do InfraredHelper indicará se o caminho preguiçoso introduz casos extremos não cobertos pela proteção atual."
+    }
+  ]
+}

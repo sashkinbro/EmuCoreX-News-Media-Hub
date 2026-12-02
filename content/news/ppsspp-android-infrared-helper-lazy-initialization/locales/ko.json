@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-infrared-helper-lazy-initialization",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Android, IR 헬퍼 생성을 지연시켜 시작 시 ANR 방지",
+  "summary": "이제 InfraredHelper는 게임이 IR 명령을 처음 보낼 때만 생성되므로, 앱 시작 중에 메인 스레드에서 멈춤 현상을 일으킬 수 있는 Binder 호출을 방지합니다.",
+  "heroAlt": "어두운 표면 위에 놓인 은색 PlayStation Portable 콘솔로, 상단 가장자리에 있는 적외선 포트가 보임",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "안드로이드",
+    "infrared",
+    "적외선",
+    "ANR",
+    "startup",
+    "시작",
+    "emulator",
+    "에뮬레이터"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23257",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "시작 시 멈춤 현상의 원인"
+    },
+    {
+      "type": "paragraph",
+      "text": "Android 앱 초기화 과정에서 PPSSPP는 Activity의 onCreate 메서드 내에서 InfraredHelper를 생성했습니다. 해당 생성자는 에미터가 지원하는 반송파 주파수를 확인하기 위해 Binder를 통해 시스템 적외선 서비스를 즉시 쿼리했습니다. 특정 기기에서는 이 Binder 트랜잭션이 무기한 차단되어 메인 스레드가 응답하지 않게 되었고, 에뮬레이터가 UI를 표시하기도 전에 Application Not Responding (ANR) 대화 상자가 트리거되었습니다. 이 문제는 베타 빌드 1.20.4 및 1.20.5-beta6에서 나타났으며, IR 서비스 응답이 느리거나 멈추는 기기를 사용하는 모든 사용자에게 영향을 미쳤습니다."
+    },
+    {
+      "type": "heading",
+      "text": "지연 초기화의 작동 방식"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 패치는 onCreate에서 즉시 수행되던 InfraredHelper 생성을 제거하고, 대신 실행 중인 게임에서 \"infrared_command\"를 처음 처리할 때 헬퍼를 생성하도록 변경했습니다. 새로운 정적 불리언 플래그인 mInfraredHelperFailed는 생성 실패를 기억하여 첫 번째 오류 이후에는 서비스가 다시 쿼리되지 않도록 합니다. 이는 LocationHelper 및 CameraHelper와 같은 다른 선택적 하드웨어 헬퍼에 사용되는 기존 패턴을 따르는 것으로, IR 기능이 실제로 필요한 타이틀에 대해서는 기능을 유지하면서도 시작 경로에서 차단되는 IPC 호출을 제거합니다."
+    },
+    {
+      "type": "heading",
+      "text": "플레이어에 미치는 영향 및 호환성"
+    },
+    {
+      "type": "paragraph",
+      "text": "대부분의 PSP 게임은 적외선 포트를 사용하지 않으므로, 대다수의 사용자는 문제가 있는 기기에서도 더 빠르고 충돌 없는 실행을 경험하게 될 것입니다. IR에 의존하는 게임(예: 특정 멀티플레이어 타이틀이나 액세서리)은 첫 번째 IR 명령이 도착하는 순간 헬퍼가 요청에 따라 인스턴스화되므로 여전히 정상적으로 작동합니다. 기본 시스템 서비스가 손상된 경우, 실패가 캐시되어 에뮬레이터 전체가 시작 시 충돌하는 대신 게임이 단순히 IR 기능을 제공받지 못하게 됩니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 향후 고려 사항"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 변경 사항은 빌드되었으나 실제 기기에서 테스트되지는 않았으므로, ANR이 사라지는지에 대한 실제 확인은 아직 진행 중입니다. 개발자는 IR 의존 타이틀이 첫 번째 명령으로 헬퍼 생성을 트리거한 후에도 올바르게 통신하는지, 그리고 시스템 IR 서비스를 나중에 사용할 수 있게 되었을 때 실패 캐시가 복구를 방해하지 않는지 확인해야 합니다. 새로운 InfraredHelper 예외에 대한 충돌 보고서를 모니터링하면 지연 초기화 경로가 현재 가드에서 다루지 않는 예외 사례를 유발하는지 파악할 수 있을 것입니다."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-infrared-helper-lazy-initialization",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Android vermeidet Startup-ANR durch verzögerte Erstellung des IR-Helfers",
+  "summary": "Der InfraredHelper wird nun nur erstellt, wenn ein Spiel erstmals einen IR-Befehl sendet, wodurch ein Binder-Aufruf verhindert wird, der während des App-Starts im Haupt-Thread hängen könnte.",
+  "heroAlt": "Eine silberne PlayStation Portable-Konsole liegt auf einer dunklen Oberfläche und zeigt ihren Infrarot-Port an der oberen Kante.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "Infrarot",
+    "ANR",
+    "Start",
+    "Emulator",
+    "verzögerte Initialisierung"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23257",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Was den Startup-Hang verursachte"
+    },
+    {
+      "type": "paragraph",
+      "text": "Während der Android-App-Initialisierung erstellte PPSSPP einen InfraredHelper in der onCreate-Methode der Activity. Dieser Konstruktor fragte sofort den systemseitigen Infrarot-Dienst über Binder ab, um die unterstützten Trägerfrequenzen des Emitters zu ermitteln. Auf bestimmten Geräten blockierte diese Binder-Transaktion unendlich lange, wodurch der Haupt-Thread nicht mehr reagierte und ein Application-Not-Responding-Dialog (ANR) erschien, bevor der Emulator überhaupt seine Benutzeroberfläche anzeigen konnte. Das Problem trat in den Beta-Builds 1.20.4 und 1.20.5-beta6 auf und betraf alle Benutzer, deren Geräte eine langsame oder hängende IR-Dienst-Antwort zeigten."
+    },
+    {
+      "type": "heading",
+      "text": "Wie die verzögerte Initialisierung funktioniert"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Patch entfernt die sofortige Erstellung des InfraredHelper aus onCreate und erstellt den Helfer stattdessen beim ersten Mal, wenn der Emulator einen \"infrared_command\" aus einem laufenden Spiel verarbeitet. Ein neues statisches boolesches Flag, mInfraredHelperFailed, speichert einen Erstellungsfehler, sodass der Dienst nach dem ersten Fehler nie wieder abgefragt wird. Dies spiegelt das bestehende Muster wider, das für andere optionale Hardware-Helfer wie LocationHelper und CameraHelper verwendet wird, und hält den Startpfad frei von blockierenden IPC-Aufrufen, während die IR-Funktionalität für Titel erhalten bleibt, die sie tatsächlich benötigen."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Spieler und Kompatibilität"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die meisten PSP-Spiele nutzen den Infrarot-Port nie, sodass die Mehrheit der Benutzer auf problematischen Geräten schnellere, absturzfreie Starts erleben wird. Spiele, die auf IR angewiesen sind — beispielsweise bestimmte Multiplayer-Titel oder Zubehör — funktionieren weiterhin, da der Helfer bei Bedarf instanziiert wird, sobald der erste IR-Befehl eintrifft. Wenn der zugrunde liegende Systemdienst defekt ist, wird der Fehler zwischengespeichert und das Spiel erhält einfach keine IR-Fähigkeit, anstatt den gesamten Emulator beim Start abstürzen zu lassen."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikation und verbleibende Überlegungen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Änderung wurde erstellt, aber noch nicht auf einem physischen Gerät getestet, sodass eine reale Bestätigung, dass der ANR verschwindet, noch aussteht. Entwickler sollten überprüfen, dass IR-abhängige Titel nach dem ersten Befehl, der die Helfer-Erstellung auslöst, weiterhin korrekt kommunizieren, und dass der Fehler-Cache eine Wiederherstellung nicht verhindert, falls der System-IR-Dienst später verfügbar wird. Die Überwachung von Absturzberichten auf neue InfraredHelper-Ausnahmen wird zeigen, ob der verzögerte Pfad Randfälle einführt, die nicht durch den aktuellen Schutz abgedeckt sind."
+    }
+  ]
+}
