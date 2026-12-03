@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-fixes-color-truncation-sega-3d-classics",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar corrige el truncamiento de color para los juegos de SEGA 3D Classics",
+  "summary": "Un nuevo hack permite un truncamiento de color de 16 bits preciso que coincide con el comportamiento de la GPU PICA200, corrigiendo la decoloración en los títulos de SEGA 3D Classics que dependen de la reinterpretación de formato a nivel de bits.",
+  "heroAlt": "Consola portátil Nintendo 3DS mostrando una pantalla de juego con gráficos estilo arcade coloridos",
+  "searchKeywords": [
+    "Azahar",
+    "emulador Nintendo 3DS",
+    "truncamiento de color",
+    "SEGA 3D Classics",
+    "PICA200",
+    "RGB565",
+    "RGB5A1",
+    "precisión de emulación"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2930",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Por qué los SEGA 3D Classics mostraban colores incorrectos"
+    },
+    {
+      "type": "paragraph",
+      "text": "Los títulos de SEGA 3D Classics como Space Harrier y Super Hang-On ejecutan un emulador arcade interno en la 3DS. Para simular hardware de sprites basado en paletas, estos juegos renderizan en un objetivo RGB565 pero codifican la transparencia organizando los bits de modo que la misma memoria se lea de nuevo como RGB5A1 — el bit menos significativo del canal azul se convierte en el bit alfa. Este truco de reinterpretación de bits solo funciona si la GPU escribe los componentes de color exactamente como lo hace la PICA200: truncando los bits bajos en lugar de redondearlos. Las GPUs de escritorio modernas redondean al valor representable más cercano, por lo que una diferencia de un solo bit en el verde o el azul se propaga en colores completamente incorrectos y transparencia rota."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo la PICA200 maneja el color de 16 bits de forma diferente"
+    },
+    {
+      "type": "paragraph",
+      "text": "Cuando la PICA200 expande un canal de 5 bits a 8 bits para procesamiento interno, desplaza los bits hacia la izquierda y replica los bits más significativos en las nuevas posiciones bajas (por ejemplo, 10100 se convierte en 10100101). Al escribir de nuevo en un objetivo de 16 bits, simplemente descarta los tres bits menos significativos. Las GPUs anfitrionas, en cambio, redondean usando esos bits bajos, por lo que el valor final almacenado puede diferir en uno en el bit menos significativo de cada canal. En los juegos de SEGA, ese error de un bit en el verde invierte el MSB del azul, y el error en el LSB del azul invierte el bit alfa, destruyendo la codificación de sprites cuidadosamente diseñada."
+    },
+    {
+      "type": "heading",
+      "text": "Truncamiento a nivel de shader y reinterpretación unificada"
+    },
+    {
+      "type": "paragraph",
+      "text": "La solución añade un nuevo tipo de hack, ACCURATE_COLOR_TRUNCATION, habilitado solo para los IDs de título afectados. Cuando está activo, el generador de shaders de fragmento inserta un paso de truncamiento manual que imita el comportamiento de descartar-y-replicar de la PICA200 antes de que ocurra el redondeo de la GPU anfitriona, neutralizando el efecto de redondeo. Un único nuevo shader GLSL/SPIR-V, color16_reinterpret.frag, reemplaza los antiguos shaders de RGBA4-a-RGB5A1 y maneja las seis conversiones por pares entre RGB565, RGB5A1 y RGBA4. Tanto los backends OpenGL como Vulkan ahora invocan este shader a través de un helper común ReinterpretColor16, y la caché de pipeline del rasterizador respeta la bandera accurate-truncation al construir los shaders."
+    },
+    {
+      "type": "heading",
+      "text": "Alcance y verificación"
+    },
+    {
+      "type": "paragraph",
+      "text": "El hack está restringido mediante una entrada forzada en la lista de hacks, por lo que solo los seis IDs de título conocidos de SEGA 3D Classics (tres regiones cada uno para Space Harrier y Super Hang-On) reciben las instrucciones de shader adicionales. Los demás juegos no ven cambios en el tamaño o rendimiento del shader. Los usuarios pueden verificar la solución iniciando cualquiera de esos títulos y comprobando que los colores de los sprites coinciden con las capturas de referencia — especialmente los bordes de transparencia en los sprites de personajes y capas de fondo. No se requieren cambios de configuración; el hack se activa automáticamente según el ID de título del juego."
+    }
+  ]
+}

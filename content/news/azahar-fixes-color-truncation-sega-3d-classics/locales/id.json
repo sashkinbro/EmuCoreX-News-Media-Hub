@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-fixes-color-truncation-sega-3d-classics",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Memperbaiki Pemotongan Warna untuk Game SEGA 3D Classics",
+  "summary": "Hack baru memungkinkan pemotongan warna 16-bit yang akurat sesuai perilaku GPU PICA200, memperbaiki perubahan warna pada judul SEGA 3D Classics yang mengandalkan reinterpretasi format tingkat-bit.",
+  "heroAlt": "Konsol genggam Nintendo 3DS menampilkan layar game dengan grafis bergaya arcade yang berwarna-warni",
+  "searchKeywords": [
+    "Azahar",
+    "emulator Nintendo 3DS",
+    "pemotongan warna",
+    "SEGA 3D Classics",
+    "PICA200",
+    "RGB565",
+    "RGB5A1",
+    "akurasi emulasi"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2930",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mengapa SEGA 3D Classics Menampilkan Warna Salah"
+    },
+    {
+      "type": "paragraph",
+      "text": "Judul SEGA 3D Classics seperti Space Harrier dan Super Hang-On menjalankan emulator arcade internal di 3DS. Untuk mensimulasikan hardware sprite berbasis palet, game-game ini merender ke target RGB565 tetapi mengenkode transparansi dengan menyusun bit sehingga memori yang sama terbaca kembali sebagai RGB5A1 — bit paling tidak signifikan dari saluran biru menjadi bit alpha. Trik reinterpretasi bit ini hanya berfungsi jika GPU menulis komponen warna persis seperti yang dilakukan PICA200: memotong bit rendah alih-alih membulatkannya. GPU desktop modern membulatkan ke nilai yang dapat direpresentasikan terdekat, sehingga perbedaan satu bit pada hijau atau biru berakibat ke warna yang sepenuhnya salah dan transparansi yang rusak."
+    },
+    {
+      "type": "heading",
+      "text": "Bagaimana PICA200 Menangani Warna 16-Bit Secara Berbeda"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ketika PICA200 memperluas saluran 5-bit menjadi 8-bit untuk pemrosesan internal, ia menggeser bit ke kiri dan mereplikasi bit paling signifikan ke posisi rendah baru (misalnya, 10100 menjadi 10100101). Saat menulis kembali ke target 16-bit, ia hanya membuang tiga bit paling tidak signifikan. GPU host malah membulatkan menggunakan bit-bit rendah tersebut, sehingga nilai yang disimpan akhirnya bisa berbeda satu bit pada bit paling tidak signifikan setiap saluran. Untuk game SEGA, kesalahan satu bit pada hijau membalik MSB biru, dan kesalahan LSB biru membalik bit alpha, menghancurkan encoding sprite yang dirancang dengan cermat."
+    },
+    {
+      "type": "heading",
+      "text": "Pemotongan Tingkat Shader dan Reinterpretasi Terpadu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perbaikan ini menambahkan tipe hack baru, ACCURATE_COLOR_TRUNCATION, yang hanya diaktifkan untuk title ID yang terpengaruh. Saat aktif, generator fragment shader menyisipkan langkah pemotongan manual yang meniru perilaku buang-dan-replikasi PICA200 sebelum pembulatan GPU host terjadi, menetralkan efek pembulatan. Shader GLSL/SPIR-V baru tunggal, color16_reinterpret.frag, menggantikan shader lama RGBA4-ke-RGB5A1 dan menangani semua enam konversi pasangan antara RGB565, RGB5A1, dan RGBA4. Keduanya backend OpenGL dan Vulkan sekarang memanggil shader ini melalui helper ReinterpretColor16 yang umum, dan cache pipeline rasterizer menghormati flag accurate-truncation saat membangun shader."
+    },
+    {
+      "type": "heading",
+      "text": "Cakupan dan Verifikasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hack ini dibatasi oleh entri paksa dalam daftar hack, sehingga hanya enam title ID SEGA 3D Classics yang diketahui (tiga region masing-masing untuk Space Harrier dan Super Hang-On) yang menerima instruksi shader tambahan. Game lain tidak melihat perubahan ukuran shader atau performa. Pengguna dapat memverifikasi perbaikan dengan meluncurkan salah satu judul tersebut dan memeriksa apakah warna sprite cocok dengan screenshot referensi — terutama tepi transparansi pada sprite karakter dan lapisan latar belakang. Tidak diperlukan perubahan konfigurasi; hack aktif secara otomatis berdasarkan title ID game."
+    }
+  ]
+}

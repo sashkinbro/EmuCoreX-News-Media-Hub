@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-fixes-color-truncation-sega-3d-classics",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar, SEGA 3D Classics 게임의 색상 잘림 문제 수정",
+  "summary": "새로운 핵을 통해 PICA200 GPU 동작과 일치하는 정확한 16비트 색상 잘림이 가능해져, 비트 수준 포맷 재해석에 의존하는 SEGA 3D Classics 타이틀의 색상 왜곡 문제가 해결되었습니다.",
+  "heroAlt": "화려한 아케이드 스타일 그래픽의 게임 화면을 보여주는 Nintendo 3DS 휴대용 콘솔",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS 에뮬레이터",
+    "색상 잘림",
+    "SEGA 3D Classics",
+    "PICA200",
+    "RGB565",
+    "RGB5A1",
+    "에뮬레이션 정확도"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "graphics": "그래픽스"
+  },
+  "sourceLabels": {
+    "change": "Azahar 풀 리퀘스트 #2930",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "SEGA 3D Classics가 잘못된 색상을 표시한 이유"
+    },
+    {
+      "type": "paragraph",
+      "text": "Space Harrier와 Super Hang-On 같은 SEGA 3D Classics 타이틀은 3DS에서 내부 아케이드 에뮬레이터를 실행합니다. 팔레트 기반 스프라이트 하드웨어를 시뮬레이션하기 위해, 이 게임들은 RGB565 타겟으로 렌더링하지만 비트를 배열하여 동일한 메모리가 RGB5A1로 읽히도록 함으로써 투명도를 인코딩합니다. 즉, 블루 채널의 최하위 비트가 알파 비트가 됩니다. 이 비트 재해석 트릭은 GPU가 PICA200과 정확히 동일하게 색상 구성 요소를 기록할 때만 작동합니다: 하위 비트를 반올림하는 대신 잘라내는(트렁케이트) 방식입니다. 최신 데스크톱 GPU는 가장 가까운 표현 가능한 값으로 반올림하므로, 녹색 또는 청색 채널에서 단 1비트 차이만으로도 완전히 잘못된 색상과 깨진 투명도가 연쇄적으로 발생합니다."
+    },
+    {
+      "type": "heading",
+      "text": "PICA200이 16비트 색상을 다르게 처리하는 방식"
+    },
+    {
+      "type": "paragraph",
+      "text": "PICA200이 내부 처리를 위해 5비트 채널을 8비트로 확장할 때, 비트를 왼쪽으로 시프트하고 최상위 비트를 새로운 하위 위치에 복제합니다(예: 10100이 10100101이 됨). 16비트 타겟으로 다시 쓸 때는 단순히 하위 3비트를 버립니다. 반면 호스트 GPU는 이 하위 비트들을 사용하여 반올림하므로, 최종 저장된 값이 각 채널의 최하위 비트에서 1만큼 차이날 수 있습니다. SEGA 게임의 경우, 녹색 채널의 1비트 오류가 블루 채널의 MSB를 뒤집고, 블루 채널의 LSB 오류가 알파 비트를 뒤집어, 정교하게 설계된 스프라이트 인코딩을 망가뜨립니다."
+    },
+    {
+      "type": "heading",
+      "text": "셰이더 수준 잘림 및 통합 재해석"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 수정은 ACCURATE_COLOR_TRUNCATION이라는 새로운 핵 유형을 추가하며, 영향을 받는 타이틀 ID에만 활성화됩니다. 활성화되면 프래그먼트 셰이더 생성기가 호스트 GPU의 반올림이 발생하기 전에 PICA200의 버리기-복제 동작을 모방하는 수동 잘림 단계를 삽입하여 반올림 효과를 중화합니다. color16_reinterpret.frag라는 단일 새로운 GLSL/SPIR-V 셰이더가 기존 RGBA4-to-RGB5A1 셰이더들을 대체하며, RGB565, RGB5A1, RGBA4 간의 모든 6가지 쌍방향 변환을 처리합니다. 이제 OpenGL과 Vulkan 백엔드 모두 공통 ReinterpretColor16 헬퍼를 통해 이 셰이더를 호출하며, 래스터라이저의 파이프라인 캐시는 셰이더를 빌드할 때 accurate-truncation 플래그를 준수합니다."
+    },
+    {
+      "type": "heading",
+      "text": "범위 및 검증"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 핵은 핵 목록의 강제 항목 뒤에 게이팅되어 있으므로, 알려진 6개의 SEGA 3D Classics 타이틀 ID(스페이스 해리어와 슈퍼 행온 각각 3개 지역)만 추가 셰이더 명령어를 받습니다. 다른 게임들은 셰이더 크기나 성능에 아무런 변화가 없습니다. 사용자는 해당 타이틀을 실행하여 스프라이트 색상이 참조 스크린샷과 일치하는지 확인함으로써 수정 사항을 검증할 수 있습니다. 특히 캐릭터 스프라이트와 배경 레이어의 투명도 가장자리를 확인하세요. 구성 변경은 필요하지 않으며, 핵은 게임의 타이틀 ID에 따라 자동으로 활성화됩니다."
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-fixes-color-truncation-sega-3d-classics",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Fixes Color Truncation for SEGA 3D Classics Games",
+  "summary": "A new hack enables accurate 16-bit color truncation matching the PICA200 GPU behavior, fixing discoloration in SEGA 3D Classics titles that rely on bit-level format reinterpretation.",
+  "heroAlt": "Nintendo 3DS handheld console showing a game screen with colorful arcade-style graphics",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS emulator",
+    "color truncation",
+    "SEGA 3D Classics",
+    "PICA200",
+    "RGB565",
+    "RGB5A1",
+    "emulation accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2930",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Why SEGA 3D Classics Showed Wrong Colors"
+    },
+    {
+      "type": "paragraph",
+      "text": "SEGA 3D Classics titles like Space Harrier and Super Hang-On run an internal arcade emulator on the 3DS. To simulate palette-based sprite hardware, these games render to an RGB565 target but encode transparency by arranging bits so the same memory reads back as RGB5A1 — the blue channel's least significant bit becomes the alpha bit. This bit-reinterpretation trick only works if the GPU writes color components exactly as the PICA200 does: truncating low bits instead of rounding them. Modern desktop GPUs round to the nearest representable value, so a single-bit difference in green or blue cascades into completely wrong colors and broken transparency."
+    },
+    {
+      "type": "heading",
+      "text": "How the PICA200 Handles 16-Bit Color Differently"
+    },
+    {
+      "type": "paragraph",
+      "text": "When the PICA200 expands a 5-bit channel to 8 bits for internal processing, it shifts the bits left and replicates the most significant bits into the new low positions (for example, 10100 becomes 10100101). When writing back to a 16-bit target, it simply discards the three least significant bits. Host GPUs instead round using those low bits, so the final stored value can differ by one in the least significant bit of each channel. For the SEGA games, that one-bit error in green flips the blue MSB, and the blue LSB error flips the alpha bit, destroying the carefully crafted sprite encoding."
+    },
+    {
+      "type": "heading",
+      "text": "Shader-Level Truncation and Unified Reinterpretation"
+    },
+    {
+      "type": "paragraph",
+      "text": "The fix adds a new hack type, ACCURATE_COLOR_TRUNCATION, enabled only for the affected title IDs. When active, the fragment shader generator inserts a manual truncation step that mimics the PICA200's discard-and-replicate behavior before the host GPU's rounding occurs, neutralizing the rounding effect. A single new GLSL/SPIR-V shader, color16_reinterpret.frag, replaces the old RGBA4-to-RGB5A1 shaders and handles all six pairwise conversions between RGB565, RGB5A1, and RGBA4. Both OpenGL and Vulkan backends now invoke this shader through a common ReinterpretColor16 helper, and the rasterizer's pipeline cache respects the accurate-truncation flag when building shaders."
+    },
+    {
+      "type": "heading",
+      "text": "Scope and Verification"
+    },
+    {
+      "type": "paragraph",
+      "text": "The hack is gated behind a forced entry in the hack list, so only the six known SEGA 3D Classics title IDs (three regions each for Space Harrier and Super Hang-On) receive the extra shader instructions. Other games see no change in shader size or performance. Users can verify the fix by launching any of those titles and checking that sprite colors match reference screenshots — especially the transparency edges on character sprites and background layers. No configuration changes are required; the hack activates automatically based on the game's title ID."
+    }
+  ]
+}

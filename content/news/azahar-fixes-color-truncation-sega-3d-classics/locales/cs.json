@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-fixes-color-truncation-sega-3d-classics",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar opravuje zkracování barev pro hry SEGA 3D Classics",
+  "summary": "Nový hack umožňuje přesné zkracování 16bitových barev odpovídající chování GPU PICA200, čímž opravuje zkreslení barev v titulech SEGA 3D Classics, které spoléhají na přetypování formátu na úrovni bitů.",
+  "heroAlt": "Rukojmí konzole Nintendo 3DS zobrazující herní obrazovku s barevnou arcade grafikou",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS emulator",
+    "zkracování barev",
+    "SEGA 3D Classics",
+    "PICA200",
+    "RGB565",
+    "RGB5A1",
+    "přesnost emulace"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2930",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Proč SEGA 3D Classics zobrazovaly špatné barvy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tituly SEGA 3D Classics, jako Space Harrier a Super Hang-On, spouštějí na 3DS interní arcade emulátor. Pro simulaci hardwaru spriteů založeného na paletách tyto hry vykreslují do cíle RGB565, ale zakódují průhlednost uspořádáním bitů tak, aby se stejná paměť četla zpět jako RGB5A1 – nejméně významný bit modrého kanálu se stane alfa bitem. Tento trik s přetypováním bitů funguje pouze tehdy, pokud GPU zapisuje barevné komponenty přesně tak, jak to dělá PICA200: zkracuje spodní bity místo jejich zaokrouhlování. Moderní stolní GPU zaokrouhlují na nejbližší reprezentovatelnou hodnotu, takže rozdíl jediného bitu ve zelené nebo modré složce kaskádově vede k úplně špatným barvám a poškozené průhlednosti."
+    },
+    {
+      "type": "heading",
+      "text": "Jak PICA200 zpracovává 16bitovou barvu jinak"
+    },
+    {
+      "type": "paragraph",
+      "text": "Když PICA200 rozšiřuje 5bitový kanál na 8 bitů pro interní zpracování, posune bity vlevo a replikuje nejvýznamnější bity do nových nízkých pozic (například 10100 se stane 10100101). Při zápisu zpět do 16bitového cíle jednoduše zahodí tři nejméně významné bity. Hostitelské GPU naopak zaokrouhlují pomocí těchto nízkých bitů, takže finální uložená hodnota se může lišit o jedničku v nejméně významném bitu každého kanálu. U her SEGA tento jedno-bitový chyb v zelené složce přepne MSB modré složky, a chyba v LSB modré složky přepne alfa bit, čímž ničí pečlivě navržené kódování spriteů."
+    },
+    {
+      "type": "heading",
+      "text": "Zkracování na úrovni shaderů a sjednocené přetypování"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oprava přidává nový typ hacku, ACCURATE_COLOR_TRUNCATION, povolený pouze pro ovlivněné title ID. Pokud je aktivní, generátor fragmentových shaderů vloží ruční krok zkracování, který napodobuje chování PICA200 – zahození a replikaci – předtím, než dojde k zaokrouhlování hostitelským GPU, čímž neutralizuje efekt zaokrouhlování. Jediný nový GLSL/SPIR-V shader, color16_reinterpret.frag, nahrazuje staré shadery RGBA4-to-RGB5A1 a zpracovává všechny šest párových konverzí mezi RGB565, RGB5A1 a RGBA4. Oba back-endy OpenGL a Vulkan nyní vyvolávají tento shader společnou pomůckou ReinterpretColor16, a mezipaměť pipeline rasterizéru respektuje příznak accurate-truncation při sestavování shaderů."
+    },
+    {
+      "type": "heading",
+      "text": "Rozsah a ověření"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hack je chráněn vynuceným záznamem v seznamu hacků, takže pouze šest známých title ID her SEGA 3D Classics (tři regiony pro Space Harrier a tři pro Super Hang-On) obdrží dodatečné instrukce shaderu. Ostatní hry nevidí žádnou změnu ve velikosti shaderu ani v výkonu. Uživatelé mohou opravu ověřit spuštěním kterékoliv z těchto her a kontrolou, zda barvy spriteů odpovídají referenčním snímkům obrazovky – zejména hrany průhlednosti u spriteů postav a pozadí. Nejsou vyžadovány žádné změny konfigurace; hack se aktivuje automaticky na základě title ID hry."
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-fixes-color-truncation-sega-3d-classics",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar behebt Farbabschneidung für SEGA 3D Classics-Spiele",
+  "summary": "Ein neuer Hack ermöglicht präzise 16-Bit-Farbabschneidung, die dem Verhalten der PICA200-GPU entspricht, und behebt Farbverfälschungen in SEGA 3D Classics-Titeln, die auf bitweiser Formatuminterpretation basieren.",
+  "heroAlt": "Nintendo 3DS-Handheld-Konsole zeigt einen Spielbildschirm mit farbenfrohen Arcade-Grafiken",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS Emulator",
+    "Farbabschneidung",
+    "SEGA 3D Classics",
+    "PICA200",
+    "RGB565",
+    "RGB5A1",
+    "Emulationsgenauigkeit"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Azahar Pull Request #2930",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Warum SEGA 3D Classics falsche Farben zeigten"
+    },
+    {
+      "type": "paragraph",
+      "text": "SEGA 3D Classics-Titel wie Space Harrier und Super Hang-On führen einen internen Arcade-Emulator auf dem 3DS aus. Um palettenbasierte Sprite-Hardware zu simulieren, rendern diese Spiele in ein RGB565-Ziel, kodieren Transparenz jedoch, indem sie Bits so anordnen, dass derselbe Speicher als RGB5A1 zurückgelesen wird — das least significant bit des Blaukanals wird zum Alphabit. Dieser Bit-Reinterpretations-Trick funktioniert nur, wenn die GPU Farbkomponenten genau so schreibt wie die PICA200: indem sie niedrige Bits abschneidet statt sie zu runden. Moderne Desktop-GPUs runden auf den nächstgelegenen darstellbaren Wert, sodass ein Einzelbit-Unterschied in Grün oder Blau in völlig falsche Farben und kaputte Transparenz kaskadiert."
+    },
+    {
+      "type": "heading",
+      "text": "Wie die PICA200 16-Bit-Farben anders handhabt"
+    },
+    {
+      "type": "paragraph",
+      "text": "Wenn die PICA200 einen 5-Bit-Kanal für die interne Verarbeitung auf 8 Bits erweitert, verschiebt sie die Bits nach links und repliziert die most significant bits in die neuen niedrigen Positionen (zum Beispiel wird 10100 zu 10100101). Beim Zurückschreiben in ein 16-Bit-Ziel verwirft sie einfach die drei least significant bits. Host-GPUs runden stattdessen mithilfe dieser niedrigen Bits, sodass der endgültig gespeicherte Wert im least significant bit jedes Kanals um eins abweichen kann. Bei den SEGA-Spielen kippt dieser Ein-Bit-Fehler in Grün das Blue-MSB, und der Blue-LSB-Fehler kippt das Alphabit, was die sorgfältig gestaltete Sprite-Kodierung zerstört."
+    },
+    {
+      "type": "heading",
+      "text": "Shader-Ebene-Abschneidung und vereinheitlichte Reinterpretation"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Fix fügt einen neuen Hack-Typ hinzu, ACCURATE_COLOR_TRUNCATION, der nur für die betroffenen Title-IDs aktiviert ist. Wenn aktiv, fügt der Fragment-Shader-Generator einen manuellen Abschneide-Schritt ein, der das Discard-and-Replicate-Verhalten der PICA200 nachahmt, bevor das Rundungsverhalten der Host-GPU eintritt, und so den Rundungseffekt neutralisiert. Ein einzelner neuer GLSL/SPIR-V-Shader, color16_reinterpret.frag, ersetzt die alten RGBA4-zu-RGB5A1-Shader und behandelt alle sechs paarweisen Konvertierungen zwischen RGB565, RGB5A1 und RGBA4. Sowohl OpenGL- als auch Vulkan-Backends rufen diesen Shader nun über einen gemeinsamen ReinterpretColor16-Helper auf, und der Pipeline-Cache des Rasterizers berücksichtigt das accurate-truncation-Flag beim Erstellen von Shadern."
+    },
+    {
+      "type": "heading",
+      "text": "Umfang und Verifikation"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Hack wird durch einen erzwungenen Eintrag in der Hack-Liste gesteuert, sodass nur die sechs bekannten SEGA 3D Classics Title-IDs (je drei Regionen für Space Harrier und Super Hang-On) die zusätzlichen Shader-Anweisungen erhalten. Andere Spiele sehen keine Änderung in Shader-Größe oder Leistung. Nutzer können den Fix verifizieren, indem sie einen dieser Titel starten und prüfen, ob die Sprite-Farben mit Referenz-Screenshots übereinstimmen — besonders die Transparenzkanten an Charakter-Sprites und Hintergrundebenen. Keine Konfigurationsänderungen sind erforderlich; der Hack aktiviert sich automatisch basierend auf der Title-ID des Spiels."
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-fixes-color-truncation-sega-3d-classics",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar naprawia obcinanie kolorów w grach SEGA 3D Classics",
+  "summary": "Nowy hack umożliwia precyzyjne obcinanie 16-bitowych kolorów zgodne z zachowaniem GPU PICA200, naprawiając błędne kolory w tytułach SEGA 3D Classics, które polegają na reinterpretacji formatu na poziomie bitów.",
+  "heroAlt": "Konsola przenośna Nintendo 3DS wyświetlająca ekran gry z kolorową grafiką w stylu arcade'owym",
+  "searchKeywords": [
+    "Azahar",
+    "emulator Nintendo 3DS",
+    "obcinanie kolorów",
+    "SEGA 3D Classics",
+    "PICA200",
+    "RGB565",
+    "RGB5A1",
+    "dokładność emulacji"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Pull request Azahar #2930",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Dlaczego SEGA 3D Classics wyświetlały błędne kolory"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tytuły SEGA 3D Classics, takie jak Space Harrier i Super Hang-On, uruchamiają wewnętrzny emulator arcade na 3DS. Aby zasymulować sprzętowy rendering sprite'ów oparty na paletach, te gry renderują do celu RGB565, ale kodują przeźroczystość, układając bity tak, aby ten sam obszar pamięci odczytywał się jako RGB5A1 — najmniej znaczący bit kanału niebieskiego staje się bitem alfa. Ten trik reinterpretacji bitów działa tylko wtedy, gdy GPU zapisuje składowe kolorów dokładnie tak, jak robi to PICA200: obcinając młodsze bity zamiast ich zaokrąglać. Nowoczesne GPU desktopowe zaokrąglają do najbliższej reprezentowalnej wartości, więc różnica jednego bitu w kanale zielonym lub niebieskim kaskadowo prowadzi do całkowicie błędnych kolorów i uszkodzonej przeźroczystości."
+    },
+    {
+      "type": "heading",
+      "text": "Jak PICA200 inaczej obsługuje 16-bitowe kolory"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gdy PICA200 rozszerza 5-bitowy kanał do 8 bitów dla przetwarzania wewnętrznego, przesuwa bity w lewo i replikuje najbardziej znaczące bity na nowe pozycje młodsze (na przykład 10100 staje się 10100101). Przy zapisie z powrotem do 16-bitowego celu po prostu odrzuca trzy najmniej znaczące bity. GPU hosta zamiast tego zaokrągla używając tych bitów, więc końcowa zapisana wartość może różnić się o jeden w najmniej znacznym bicie każdego kanału. W grach SEGA ten błąd jednego bitu w zielonym odwraca najbardziej znaczący bit niebieskiego, a błąd najmniej znaczącego bitu niebieskiego odwraca bit alfa, niszcząc starannie zaprojektowane kodowanie sprite'ów."
+    },
+    {
+      "type": "heading",
+      "text": "Obcinanie na poziomie shaderów i ujednolicona reinterpretacja"
+    },
+    {
+      "type": "paragraph",
+      "text": "Naprawa dodaje nowy typ hacku, ACCURATE_COLOR_TRUNCATION, włączony tylko dla dotkniętych identyfikatorów tytułów. Gdy jest aktywny, generator shaderów fragmentów wstawia ręczny krok obcinania, który naśladuje zachowanie PICA200 odrzucania i replikowania przed zaokrągleniem przez GPU hosta, neutralizując efekt zaokrąglania. Pojedynczy nowy shader GLSL/SPIR-V, color16_reinterpret.frag, zastępuje stare shadery RGBA4-do-RGB5A1 i obsługuje wszystkie sześć parowych konwersji między RGB565, RGB5A1 i RGBA4. Oba backendy OpenGL i Vulkan teraz wywołują ten shader poprzez wspólny helper ReinterpretColor16, a pamięć podręczną potoku rasteryzera szanuje flagę accurate-truncation podczas budowania shaderów."
+    },
+    {
+      "type": "heading",
+      "text": "Zakres i weryfikacja"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hack jest zabezpieczony wpisem wymuszoną na liście hacków, więc tylko sześć znanych identyfikatorów tytułów SEGA 3D Classics (trzy regiony każde dla Space Harrier i Super Hang-On) otrzymuje dodatkowe instrukcje shaderów. Inne gry nie widzą żadnej zmiany w rozmiarze shaderów ani wydajności. Użytkownicy mogą zweryfikować naprawę, uruchamiając dowolny z tych tytułów i sprawdzając, czy kolory sprite'ów zgadzają się ze zrzutami ekranu referencyjnymi — szczególnie krawędzie przeźroczystości na sprite'ach postaci i warstwach tła. Nie wymagane są żadne zmiany konfiguracji; hack aktywuje się automatycznie na podstawie identyfikatora tytułu gry."
+    }
+  ]
+}

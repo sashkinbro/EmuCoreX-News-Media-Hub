@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-fixes-color-truncation-sega-3d-classics",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar 修复 SEGA 3D Classics 游戏的颜色截断问题",
+  "summary": "一个新的 hack 启用了精确的 16 位颜色截断，匹配 PICA200 GPU 的行为，修复了依赖位级格式重新解释的 SEGA 3D Classics 标题中的颜色错误。",
+  "heroAlt": "显示带有色彩丰富的街机风格图形游戏画面的 Nintendo 3DS 手持游戏机",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS 模拟器",
+    "颜色截断",
+    "SEGA 3D Classics",
+    "PICA200",
+    "RGB565",
+    "RGB5A1",
+    "模拟准确性"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "Azahar 拉取请求 #2930",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "为什么 SEGA 3D Classics 显示错误的颜色"
+    },
+    {
+      "type": "paragraph",
+      "text": "SEGA 3D Classics 标题如《Space Harrier》和《Super Hang-On》在 3DS 上运行内部街机模拟器。为了模拟基于调色板的精灵硬件，这些游戏渲染到 RGB565 目标，但通过排列位使相同内存读回为 RGB5A1 来编码透明度——蓝色通道的最低有效位变为 alpha 位。这种位重新解释技巧仅在 GPU 按照 PICA200 完全相同的方式写入颜色分量时才有效：截断低位而不是四舍五入。现代桌面 GPU 会四舍五入到最近的可表示值，因此绿色或蓝色通道单个位的差异会级联导致完全错误的颜色和损坏的透明度。"
+    },
+    {
+      "type": "heading",
+      "text": "PICA200 如何以不同方式处理 16 位颜色"
+    },
+    {
+      "type": "paragraph",
+      "text": "当 PICA200 将 5 位通道扩展为 8 位以进行内部处理时，它将位左移并将最高有效位复制到新的低位位置（例如，10100 变为 10100101）。当写回 16 位目标时，它只是简单地丢弃三个最低有效位。主机 GPU 则使用这些低位进行四舍五入，因此最终存储的值在每个通道的最低有效位上可能相差 1。对于 SEGA 游戏，绿色通道的单个位错误会翻转蓝色通道的 MSB，而蓝色通道的 LSB 错误会翻转 alpha 位，破坏精心设计的精灵编码。"
+    },
+    {
+      "type": "heading",
+      "text": "着色器级截断与统一重新解释"
+    },
+    {
+      "type": "paragraph",
+      "text": "该修复添加了一个新的 hack 类型 ACCURATE_COLOR_TRUNCATION，仅对受影响的标题 ID 启用。激活时，片段着色器生成器会插入一个手动截断步骤，在主机 GPU 的四舍五入发生前模仿 PICA200 的丢弃并复制行为，从而中和四舍五入效果。一个新的 GLSL/SPIR-V 着色器 color16_reinterpret.frag 取代了旧的 RGBA4 到 RGB5A1 着色器，并处理 RGB565、RGB5A1 和 RGBA4 之间所有六种成对转换。OpenGL 和 Vulkan 后端现在都通过通用的 ReinterpretColor16 辅助函数调用此着色器，光栅化器的管线缓存在构建着色器时会遵守 accurate-truncation 标志。"
+    },
+    {
+      "type": "heading",
+      "text": "范围与验证"
+    },
+    {
+      "type": "paragraph",
+      "text": "该 hack 通过 hack 列表中的强制条目进行控制，因此只有六个已知的 SEGA 3D Classics 标题 ID（Space Harrier 和 Super Hang-On 各三个地区）会接收额外的着色器指令。其他游戏在着色器大小或性能方面没有任何变化。用户可以通过启动这些标题之一来验证修复，检查精灵颜色是否与参考截图匹配——特别是角色精灵和背景图层的透明边缘。无需配置更改；hack 会根据游戏的标题 ID 自动激活。"
+    }
+  ]
+}
