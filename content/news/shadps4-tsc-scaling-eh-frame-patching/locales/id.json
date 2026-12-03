@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-tsc-scaling-eh-frame-patching",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "shadPS4 Memperbarui TSC Scaling dengan Matematika 64-Bit Presisi dan Patching Instruksi Berbasis EH",
+  "summary": "Emulator kini melakukan scaling pada Time Stamp Counter host menggunakan perkalian integer 64-bit yang presisi, alih-alih menggunakan pendekatan fixed-point, serta melakukan patching pada instruksi RDTSC/RDTSCP dengan mengikuti batas fungsi DWARF exception-handling dengan fallback ud2 yang terjaga untuk kode yang tidak tercakup.",
+  "heroAlt": "Tampilan jarak dekat motherboard PlayStation 4 yang memperlihatkan APU dan chip memori di bawah pencahayaan studio bernuansa dingin.",
+  "searchKeywords": [
+    "shadPS4",
+    "TSC scaling",
+    "RDTSC patching",
+    "EH frame",
+    "akurasi emulasi",
+    "emulasi CPU",
+    "skala TSC",
+    "patching RDTSC"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5813",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mengapa TSC scaling yang lama kurang optimal"
+    },
+    {
+      "type": "paragraph",
+      "text": "Build sebelumnya mengalikan host TSC dengan konstanta fixed-point 4.60 tunggal dan menggeser produk 128-bit ke bawah sebanyak 60 bit. Pendekatan tersebut berfungsi selama frekuensi host dan guest tetap dalam rasio sederhana, namun setiap perubahan frekuensi — misalnya ketika game beralih antara mode clock base dan Neo — akan menimbulkan kesalahan pembulatan yang terakumulasi seiring waktu. sceKernelReadTsc() milik kernel juga memerlukan fallback untuk compiler tanpa dukungan __int128, yang menambah kompleksitas dan jalur kode kedua yang bisa menyimpang. Kedua masalah ini membuat judul game yang berjalan lama melenceng dari timing hardware asli, merusak logika frame-pacing dan fisika yang bergantung pada TSC yang stabil."
+    },
+    {
+      "type": "heading",
+      "text": "Perkalian 64-bit presisi dengan double-buffered scale"
+    },
+    {
+      "type": "paragraph",
+      "text": "Struktur GuestTscScale yang baru membagi faktor menjadi integer_part dan frac_multiplier. Scaling dilakukan dengan imul 64-bit untuk bagian integer yang diikuti oleh mulq untuk bagian pecahan, menghasilkan hasil 128-bit yang tepat tanpa pergeseran apa pun. Skala aktif berada dalam array dua elemen di balik pointer atomik lock-free; UpdateGuestTscMultiplier() menukar pointer di bawah mutex sehingga pembaca di GenerateScaledGuestRdtsc() tidak akan pernah melihat campuran yang tidak konsisten antara field lama dan baru. sceKernelReadTsc() kini memanggil helper tunggal Core::ScaleHostTsc(), yang menghilangkan fallback uint128 sepenuhnya."
+    },
+    {
+      "type": "heading",
+      "text": "Patching RDTSC berbasis EH-frame dengan jaring pengaman ud2"
+    },
+    {
+      "type": "paragraph",
+      "text": "Alih-alih memindai setiap byte executable secara linear, PatchGuestRdtsc() kini menelusuri tabel function_starts yang didekode dari .eh_frame_hdr. Setiap RDTSC atau RDTSCP di dalam fungsi yang diketahui direlokasi ke trampoline yang menjalankan urutan scaling baru sambil mempertahankan flag, RCX (untuk IA32_TSC_AUX milik RDTSCP), dan red zone SysV 128-byte. Jika sebuah instruksi berada di dekat tepi fungsi atau melintasi batas segmen, lompatan relay jarak dekat akan dipancarkan. Ketika relokasi tidak memungkinkan — misalnya di dalam urutan syscall/sysret atau percabangan relatif yang tidak terselesaikan — ud2 dua-byte ditanamkan dan alamatnya dicatat di module->patched. Handler instruksi ilegal menangkap trap tersebut dan menjalankan kembali RDTSC yang telah diskalakan melalui TryExecuteScaledRdtscTrap(). Pass kedua, PatchUncoveredRdtsc(), menerapkan logika yang sama pada celah executable di luar cakupan EH."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak dan verifikasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Game yang mengubah frekuensi CPU secara dinamis atau mengandalkan delta TSC yang presisi — seperti judul game dengan logika refresh-rate variabel atau fisika yang terikat pada jumlah siklus mentah — kini seharusnya memiliki timing yang sesuai dengan perilaku konsol di seluruh peralihan mode. Pertukaran skala atomik menjamin bahwa transisi mode Neo di tengah frame tidak dapat menghasilkan multiplier yang setengah lama dan setengah baru. Pengembang dapat memverifikasi perubahan ini dengan menjalankan judul game yang mengaktifkan mode Neo dan memeriksa apakah delta sceKernelReadTsc() tetap linear, atau dengan mengaktifkan logging patch CPU untuk mengonfirmasi bahwa lokasi RDTSC direlokasi melalui fungsi EH alih-alih pemindaian linear lama. Jalur trap ud2 hanya digunakan pada assembly yang ditulis tangan atau kode JIT yang tidak memiliki info unwind, sehingga tingkat aktivasinya berfungsi sebagai metrik untuk celah cakupan yang tersisa."
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-opengl-renderer-fixes-mask-swizzle-u4u4u4u4",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Perbaikan Renderer OpenGL Vita3K pada Mask Clearing, Surface Swizzle, dan Unggah Tekstur U4U4U4U4",
+  "summary": "Tiga bug spesifik OpenGL yang menyebabkan latar belakang merah solid dan kerusakan warna pada game seperti Gal*Gunvolt dan Welcome Park telah diselesaikan dengan menyelaraskan backend GL dengan implementasi Vulkan yang sudah ada.",
+  "heroAlt": "Konsol genggam PlayStation Vita yang memperlihatkan layar OLED dan stik analog pada latar belakang netral",
+  "searchKeywords": [
+    "Vita3K",
+    "OpenGL",
+    "renderer",
+    "Gal*Gunvolt",
+    "Welcome Park",
+    "texture swizzle",
+    "mask clearing",
+    "emulasi",
+    "grafis"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Pull request Vita3K #4496",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Apa yang rusak di backend OpenGL"
+    },
+    {
+      "type": "paragraph",
+      "text": "Renderer OpenGL di Vita3K memiliki tiga cacat independen yang tidak ada di backend Vulkan. Pertama, saat mengompilasi shader vertex mask, flag mask-update diteruskan secara tidak benar ke tahap vertex, menyebabkan shader melewatkan penulisan gl_Position. Akibatnya, buffer mask tidak pernah dibersihkan dan game seperti Gal*Gunvolt (PCSG00704) menampilkan latar belakang merah solid dengan hanya garis luar logo putih yang terlihat. Kedua, jalur presentasi di render_frame mengasumsikan setiap permukaan yang ditampilkan menggunakan urutan saluran RGBA, mengabaikan metadata swizzle permukaan yang sebenarnya. Ketiga, format tekstur terpaket U4U4U4U4 diunggah dengan tabel swizzle 8888 standar, namun GL_UNSIGNED_SHORT_4_4_4_4 membaca komponen merah dari nibble yang paling signifikan, sehingga pemetaan saluran terbalik. Hal ini juga bermanifestasi sebagai gelembung kuning di Welcome Park (NPXS10007) alih-alih warna yang seharusnya."
+    },
+    {
+      "type": "heading",
+      "text": "Bagaimana perbaikan menyelaraskan GL dengan perilaku Vulkan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Setiap perbaikan mencerminkan logika yang sudah ada di backend Vulkan. Untuk shader mask, compile_program sekarang meneruskan false untuk flag mask-update saat menerjemahkan shader vertex, dan versi cache SPIR-V ditingkatkan ke 19 sehingga biner GLSL yang usang dibuang. Jalur presentasi mendapatkan parameter output color_format baru dari sourcing_color_surface_for_presentation; render_frame kemudian menerapkan swizzle terbalik saat melakukan blitting permukaan ke layar, persis seperti yang dilakukan kode presentasi Vulkan. Untuk U4U4U4U4, tabel translate_swizzle_4444 khusus diperkenalkan yang memetakan mode swizzle GXM ke urutan nibble yang diharapkan oleh GL_UNSIGNED_SHORT_4_4_4_4. Permukaan yang disampel sebagai U4U4U4U4 tetap menggunakan tabel 8888, sementara tekstur yang diunggah menggunakan tabel 4444 yang baru, menjaga perbedaan yang dibuat perangkat keras antara unggahan terpaket dan pengambilan sampel permukaan."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak yang terlihat bagi pemain"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gal*Gunvolt sekarang merender menu dan gameplay-nya dengan benar pada backend OpenGL alih-alih menampilkan layar merah. Mini-game gelembung di Welcome Park menampilkan warna gelembung yang tepat alih-alih warna kuning. Judul apa pun yang mengandalkan mask clears untuk overlay UI, menggunakan format permukaan non-RGBA untuk frame akhir, atau mengunggah tekstur U4U4U4U4 akan melihat fidelitas visual yang sama pada OpenGL seperti yang sudah dimiliki pengguna Vulkan. Karena perubahan terbatas pada jalur kode GL, pengguna Vulkan tidak terpengaruh, dan tidak ada peretasan khusus game yang ditambahkan — perbaikan bersifat generik dan berbasis format."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan pertimbangan yang tersisa"
+    },
+    {
+      "type": "paragraph",
+      "text": "PR tersebut menyertakan tangkapan layar sebelum dan sesudah untuk Gal*Gunvolt dan Welcome Park yang menunjukkan bahwa regresi telah teratasi. Peningkatan versi cache shader memastikan bahwa pengguna pada backend OpenGL akan mengompilasi ulang shader yang terpengaruh pada peluncuran berikutnya, menghilangkan biner yang usang. Pengembang dapat memverifikasi perbaikan dengan menjalankan dua judul yang disebutkan pada renderer GL dan memeriksa apakah rendering latar belakang dan warna gelembung sudah benar. Tidak diperlukan konfigurasi lebih lanjut; perubahan aktif setelah build yang diperbarui digunakan. Pekerjaan di masa mendatang mungkin melibatkan audit format terpaket lainnya (seperti U1U5U5U5) untuk ketidakcocokan swizzle serupa, tetapi patch saat ini hanya menangani tiga masalah yang diidentifikasi."
+    }
+  ]
+}

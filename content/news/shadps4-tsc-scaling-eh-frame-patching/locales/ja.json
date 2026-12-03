@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-tsc-scaling-eh-frame-patching",
+  "locale": "ja",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "shadPS4が正確な64ビット演算とEHガイド付き命令パッチでTSCスケーリングを刷新",
+  "summary": "このエミュレータは、ホストのTime Stamp Counter（TSC）のスケーリングにおいて、固定小数点近似ではなく正確な64ビット整数乗算を使用するようになりました。また、DWARF例外処理の関数境界に従ってRDTSC/RDTSCP命令にパッチを適用し、対象外のコードにはud2命令による保護付きフォールバックを実装しています。",
+  "heroAlt": "クールなスタジオ照明の下で、PlayStation 4のマザーボード上のAPUとメモリチップをクローズアップした画像。",
+  "searchKeywords": [
+    "shadPS4",
+    "TSC scaling",
+    "TSCスケーリング",
+    "RDTSC patching",
+    "RDTSCパッチ",
+    "EH frame",
+    "EHフレーム",
+    "emulation accuracy",
+    "エミュレーション精度",
+    "CPU emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "エミュレーション",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5813",
+    "implementation": "パッチおよびレビュー"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "従来のTSCスケーリングが不十分だった理由"
+    },
+    {
+      "type": "paragraph",
+      "text": "以前のビルドでは、ホストのTSCを単一の4.60固定小数点定数で乗算し、128ビットの積を60ビット右シフトしていました。この近似はホストとゲストの周波数が単純な比率を維持している間は機能しますが、ゲームがベースクロックモードとNeoクロックモードを切り替える際など、周波数が変化すると時間の経過とともに蓄積される丸め誤差が生じます。また、カーネルのsceKernelReadTsc()は__int128をサポートしないコンパイラのためにフォールバックを必要としており、複雑さが増すとともに分岐する可能性のある2つ目のコードパスが追加されていました。これら2つの問題により、長時間動作するタイトルでは実機のタイミングからドリフトが発生し、安定したTSCに依存するフレームペーシングロジックや物理演算が破綻していました。"
+    },
+    {
+      "type": "heading",
+      "text": "ダブルバッファースケールを用いた正確な64ビット乗算"
+    },
+    {
+      "type": "paragraph",
+      "text": "新しいGuestTscScale構造体は、係数をinteger_part（整数部）とfrac_multiplier（小数部乗数）に分割します。スケーリングは、整数部に対して64ビットのimulを実行し、続いて小数部に対してmulqを実行することで行われ、シフト操作なしで正確な128ビットの結果を生成します。アクティブなスケールはロックフリーの原子ポインタの背後にある2要素配列に保持されます。UpdateGuestTscMultiplier()はミューテックス下でポインタを入れ替えるため、GenerateScaledGuestRdtsc()内の読み取り側が古いフィールドと新しいフィールドが混在した状態を参照することはありません。sceKernelReadTsc()は単一のCore::ScaleHostTsc()ヘルパーを呼び出すようになり、uint128のフォールバックは完全に排除されました。"
+    },
+    {
+      "type": "heading",
+      "text": "EHフレームガイド付きRDTSCパッチとud2セーフティネット"
+    },
+    {
+      "type": "paragraph",
+      "text": "PatchGuestRdtsc()は、実行可能ファイルを線形にスキャンするのではなく、.eh_frame_hdrからデコードされたfunction_startsテーブルを走査するようになりました。既知の関数内の各RDTSCまたはRDTSCP命令は、フラグ、RCX（RDTSCPのIA32_TSC_AUX用）、および128バイトのSysVレッドゾーンを保持しながら、新しいスケーリングシーケンスを実行するトランポリンへリロケートされます。命令が関数の端に近い場合やセグメント境界をまたぐ場合は、ニアリレー・ジャンプが発行されます。syscall/sysretシーケンス内や解決不可能な相対分岐内など、リロケーションが不可能な場合は2バイトのud2命令が埋め込まれ、そのアドレスがmodule->patchedに記録されます。不正命令ハンドラがこのトラップを捕捉し、TryExecuteScaledRdtscTrap()を介してスケーリングされたRDTSCを再実行します。2回目のパスであるPatchUncoveredRdtsc()は、EHカバレッジ外の実行可能領域に対して同じロジックを適用します。"
+    },
+    {
+      "type": "heading",
+      "text": "影響と検証"
+    },
+    {
+      "type": "paragraph",
+      "text": "CPU周波数を動的に変更するゲームや、可変リフレッシュレートロジック、あるいは生のサイクル数に依存する物理演算など、正確なTSCデルタに依存するタイトルでは、モード切り替え時でもコンソール機と同等のタイミングが得られるはずです。原子的なスケール入れ替えにより、フレーム途中のNeoモード遷移で古い乗数と新しい乗数が混在することはなくなりました。開発者は、Neoモードを切り替えるタイトルを実行してsceKernelReadTsc()のデルタが線形であることを確認するか、CPUパッチログを有効にしてRDTSCサイトが従来の線形スキャンではなくEH関数を介してリロケートされていることを確認することで、この変更を検証できます。ud2トラップパスはアンワインド情報を持たない手書きのアセンブリやJITコードでのみ実行されるため、その起動率は残りのカバレッジギャップを測定する指標となります。"
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-opengl-renderer-fixes-mask-swizzle-u4u4u4u4",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K OpenGL Renderer Fixes Mask Clearing, Surface Swizzle, and U4U4U4U4 Texture Upload",
+  "summary": "Three OpenGL-specific bugs that caused solid red backgrounds and color corruption in games like Gal*Gunvolt and Welcome Park have been resolved by aligning the GL backend with the existing Vulkan implementation.",
+  "heroAlt": "PlayStation Vita handheld console showing its OLED screen and analog sticks on a neutral background",
+  "searchKeywords": [
+    "Vita3K",
+    "OpenGL",
+    "renderer",
+    "Gal*Gunvolt",
+    "Welcome Park",
+    "texture swizzle",
+    "mask clearing"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4496",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "What was broken in the OpenGL backend"
+    },
+    {
+      "type": "paragraph",
+      "text": "The OpenGL renderer in Vita3K had three independent defects that did not exist in the Vulkan backend. First, when compiling mask vertex shaders, the mask-update flag was incorrectly forwarded to the vertex stage, causing the shader to skip writing gl_Position. As a result, the mask buffer was never cleared and games such as Gal*Gunvolt (PCSG00704) displayed a solid red background with only white logo outlines visible. Second, the present path in render_frame assumed every displayed surface used an RGBA channel order, ignoring the surface's actual swizzle metadata. Third, the U4U4U4U4 packed texture format was uploaded with the standard 8888 swizzle table, but GL_UNSIGNED_SHORT_4_4_4_4 reads the red component from the most-significant nibble, so the channel mapping was inverted. This also manifested as yellow bubbles in Welcome Park (NPXS10007) instead of the intended colors."
+    },
+    {
+      "type": "heading",
+      "text": "How the fixes align GL with Vulkan behavior"
+    },
+    {
+      "type": "paragraph",
+      "text": "Each fix mirrors the logic already present in the Vulkan backend. For mask shaders, compile_program now passes false for the mask-update flag when translating the vertex shader, and the SPIR-V cache version is bumped to 19 so stale GLSL binaries are discarded. The presentation path gains a new color_format output parameter from sourcing_color_surface_for_presentation; render_frame then applies the inverse swizzle when blitting the surface to the screen, exactly as the Vulkan present code does. For U4U4U4U4, a dedicated translate_swizzle_4444 table is introduced that maps the GXM swizzle modes to the nibble order expected by GL_UNSIGNED_SHORT_4_4_4_4. Surfaces sampled as U4U4U4U4 continue to use the 8888 table, while uploaded textures use the new 4444 table, preserving the distinction the hardware makes between packed uploads and surface sampling."
+    },
+    {
+      "type": "heading",
+      "text": "Visible impact for players"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gal*Gunvolt now renders its menus and gameplay correctly on the OpenGL backend instead of showing a red screen. Welcome Park's bubble mini-game displays the proper bubble colors rather than a yellow tint. Any title that relies on mask clears for UI overlays, uses non-RGBA surface formats for the final frame, or uploads U4U4U4U4 textures will see the same visual fidelity on OpenGL that Vulkan users already had. Because the changes are confined to the GL code paths, Vulkan users are unaffected, and no game-specific hacks were added — the fixes are generic and format-driven."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and remaining considerations"
+    },
+    {
+      "type": "paragraph",
+      "text": "The PR includes before-and-after screenshots for Gal*Gunvolt and Welcome Park demonstrating the regressions are resolved. The shader cache version bump ensures that users on the OpenGL backend will recompile affected shaders on next launch, eliminating stale binaries. Developers can verify the fixes by running the two mentioned titles on the GL renderer and checking for correct background rendering and bubble colors. No further configuration is required; the changes are active once the updated build is used. Future work may involve auditing other packed formats (such as U1U5U5U5) for similar swizzle mismatches, but the current patch addresses only the three issues identified."
+    }
+  ]
+}

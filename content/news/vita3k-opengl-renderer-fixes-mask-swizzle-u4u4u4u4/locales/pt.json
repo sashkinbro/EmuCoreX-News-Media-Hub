@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-opengl-renderer-fixes-mask-swizzle-u4u4u4u4",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "O renderizador OpenGL do Vita3K corrige a limpeza de máscara, o swizzle de superfície e o upload de texturas U4U4U4U4",
+  "summary": "Três bugs específicos do OpenGL que causavam fundos vermelhos sólidos e corrupção de cores em jogos como Gal*Gunvolt e Welcome Park foram resolvidos ao alinhar o backend GL com a implementação existente do Vulkan.",
+  "heroAlt": "Console portátil PlayStation Vita exibindo sua tela OLED e alavancas analógicas em um fundo neutro",
+  "searchKeywords": [
+    "Vita3K",
+    "OpenGL",
+    "renderizador",
+    "Gal*Gunvolt",
+    "Welcome Park",
+    "texture swizzle",
+    "swizzle de textura",
+    "mask clearing",
+    "limpeza de máscara"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Pull request #4496 do Vita3K",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "O que estava quebrado no backend OpenGL"
+    },
+    {
+      "type": "paragraph",
+      "text": "O renderizador OpenGL no Vita3K tinha três defeitos independentes que não existiam no backend Vulkan. Primeiro, ao compilar shaders de vértice de máscara, a flag de atualização de máscara era encaminhada incorretamente para o estágio de vértice, fazendo com que o shader ignorasse a escrita de gl_Position. Como resultado, o buffer de máscara nunca era limpo e jogos como Gal*Gunvolt (PCSG00704) exibiam um fundo vermelho sólido com apenas os contornos brancos do logotipo visíveis. Segundo, o caminho de apresentação em render_frame assumia que toda superfície exibida usava uma ordem de canal RGBA, ignorando os metadados de swizzle reais da superfície. Terceiro, o formato de textura compactada U4U4U4U4 era carregado com a tabela de swizzle 8888 padrão, mas GL_UNSIGNED_SHORT_4_4_4_4 lê o componente vermelho do nibble mais significativo, portanto, o mapeamento de canal era invertido. Isso também se manifestava como bolhas amarelas em Welcome Park (NPXS10007) em vez das cores pretendidas."
+    },
+    {
+      "type": "heading",
+      "text": "Como as correções alinham o GL com o comportamento do Vulkan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Cada correção reflete a lógica já presente no backend Vulkan. Para shaders de máscara, compile_program agora passa falso para a flag de atualização de máscara ao traduzir o shader de vértice, e a versão do cache SPIR-V é atualizada para 19, para que binários GLSL obsoletos sejam descartados. O caminho de apresentação ganha um novo parâmetro de saída color_format de sourcing_color_surface_for_presentation; render_frame então aplica o swizzle inverso ao realizar o blit da superfície para a tela, exatamente como o código de apresentação do Vulkan faz. Para U4U4U4U4, uma tabela dedicada translate_swizzle_4444 é introduzida, que mapeia os modos de swizzle GXM para a ordem de nibble esperada por GL_UNSIGNED_SHORT_4_4_4_4. Superfícies amostradas como U4U4U4U4 continuam a usar a tabela 8888, enquanto texturas carregadas usam a nova tabela 4444, preservando a distinção que o hardware faz entre uploads compactados e amostragem de superfície."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto visível para os jogadores"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gal*Gunvolt agora renderiza seus menus e jogabilidade corretamente no backend OpenGL em vez de mostrar uma tela vermelha. O minijogo de bolhas de Welcome Park exibe as cores de bolha adequadas em vez de um tom amarelado. Qualquer título que dependa de limpezas de máscara para sobreposições de interface, use formatos de superfície não-RGBA para o quadro final ou carregue texturas U4U4U4U4 verá a mesma fidelidade visual no OpenGL que os usuários do Vulkan já tinham. Como as alterações estão confinadas aos caminhos de código GL, os usuários do Vulkan não são afetados e nenhum hack específico de jogo foi adicionado — as correções são genéricas e baseadas em formato."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e considerações restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "O PR inclui capturas de tela de antes e depois para Gal*Gunvolt e Welcome Park, demonstrando que as regressões foram resolvidas. O aumento da versão do cache de shader garante que os usuários no backend OpenGL recompilarão os shaders afetados na próxima inicialização, eliminando binários obsoletos. Os desenvolvedores podem verificar as correções executando os dois títulos mencionados no renderizador GL e verificando a renderização correta do fundo e as cores das bolhas. Nenhuma configuração adicional é necessária; as alterações ficam ativas assim que a versão atualizada for usada. Trabalhos futuros podem envolver a auditoria de outros formatos compactados (como U1U5U5U5) para incompatibilidades de swizzle semelhantes, mas o patch atual aborda apenas os três problemas identificados."
+    }
+  ]
+}

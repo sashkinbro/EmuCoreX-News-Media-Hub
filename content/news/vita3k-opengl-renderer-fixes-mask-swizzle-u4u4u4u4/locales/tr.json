@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-opengl-renderer-fixes-mask-swizzle-u4u4u4u4",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K OpenGL Oluşturucusu Maske Temizleme, Yüzey Swizzle ve U4U4U4U4 Doku Yükleme Sorunlarını Gideriyor",
+  "summary": "Gal*Gunvolt ve Welcome Park gibi oyunlarda düz kırmızı arka planlara ve renk bozulmalarına neden olan OpenGL'ye özgü üç hata, GL arka ucunun mevcut Vulkan uygulamasıyla uyumlu hale getirilmesiyle çözüldü.",
+  "heroAlt": "Nötr bir arka plan üzerinde OLED ekranını ve analog çubuklarını gösteren PlayStation Vita el konsolu",
+  "searchKeywords": [
+    "Vita3K",
+    "OpenGL",
+    "renderer",
+    "oluşturucu",
+    "Gal*Gunvolt",
+    "Welcome Park",
+    "texture swizzle",
+    "doku swizzle",
+    "mask clearing",
+    "maske temizleme"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "graphics": "Grafikler"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4496",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "OpenGL arka ucunda neler bozuktu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K'daki OpenGL oluşturucusu, Vulkan arka ucunda bulunmayan üç bağımsız kusura sahipti. İlk olarak, maske köşe gölgelendiricileri (vertex shaders) derlenirken, maske güncelleme bayrağı yanlış bir şekilde köşe aşamasına iletiliyordu ve bu da gölgelendiricinin gl_Position yazma işlemini atlamasına neden oluyordu. Sonuç olarak, maske arabelleği hiçbir zaman temizlenmiyordu ve Gal*Gunvolt (PCSG00704) gibi oyunlar, yalnızca beyaz logo ana hatlarının göründüğü düz kırmızı bir arka plan görüntülüyordu. İkinci olarak, render_frame içindeki sunum yolu, görüntülenen her yüzeyin RGBA kanal sırasını kullandığını varsayıyor ve yüzeyin gerçek swizzle meta verilerini göz ardı ediyordu. Üçüncü olarak, U4U4U4U4 paketlenmiş doku formatı standart 8888 swizzle tablosu ile yükleniyordu, ancak GL_UNSIGNED_SHORT_4_4_4_4 kırmızı bileşeni en anlamlı nibble'dan okuduğu için kanal eşlemesi tersine dönüyordu. Bu durum ayrıca Welcome Park (NPXS10007) oyununda amaçlanan renkler yerine sarı baloncuklar olarak kendini gösteriyordu."
+    },
+    {
+      "type": "heading",
+      "text": "Düzeltmeler GL'yi Vulkan davranışıyla nasıl uyumlu hale getiriyor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Her düzeltme, Vulkan arka ucunda zaten mevcut olan mantığı yansıtır. Maske gölgelendiricileri için, compile_program artık köşe gölgelendiricisini çevirirken maske güncelleme bayrağı için false değerini iletiyor ve SPIR-V önbellek sürümü 19'a yükseltilerek eski GLSL ikili dosyalarının atılması sağlanıyor. Sunum yolu, sourcing_color_surface_for_presentation kaynağından yeni bir color_format çıktı parametresi kazanıyor; render_frame daha sonra yüzeyi ekrana blit ederken, tıpkı Vulkan sunum kodunun yaptığı gibi ters swizzle işlemini uyguluyor. U4U4U4U4 için, GXM swizzle modlarını GL_UNSIGNED_SHORT_4_4_4_4 tarafından beklenen nibble sırasına eşleyen özel bir translate_swizzle_4444 tablosu tanıtıldı. U4U4U4U4 olarak örneklenen yüzeyler 8888 tablosunu kullanmaya devam ederken, yüklenen dokular yeni 4444 tablosunu kullanıyor ve donanımın paketlenmiş yüklemeler ile yüzey örnekleme arasında yaptığı ayrımı koruyor."
+    },
+    {
+      "type": "heading",
+      "text": "Oyuncular için görünür etki"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gal*Gunvolt artık kırmızı bir ekran göstermek yerine OpenGL arka ucunda menülerini ve oynanışını doğru bir şekilde oluşturuyor. Welcome Park'ın baloncuk mini oyunu, sarı bir renk tonu yerine uygun baloncuk renklerini görüntülüyor. UI kaplamaları için maske temizlemelerine dayanan, son kare için RGBA olmayan yüzey formatları kullanan veya U4U4U4U4 dokuları yükleyen herhangi bir oyun, Vulkan kullanıcılarının zaten sahip olduğu görsel sadakatin aynısını OpenGL'de görecektir. Değişiklikler GL kod yollarıyla sınırlı olduğundan, Vulkan kullanıcıları etkilenmez ve oyuna özel hiçbir hack eklenmemiştir; düzeltmeler genel ve format odaklıdır."
+    },
+    {
+      "type": "heading",
+      "text": "Doğrulama ve kalan hususlar"
+    },
+    {
+      "type": "paragraph",
+      "text": "PR, Gal*Gunvolt ve Welcome Park için regresyonların çözüldüğünü gösteren öncesi ve sonrası ekran görüntülerini içerir. Gölgelendirici önbellek sürümünün yükseltilmesi, OpenGL arka ucundaki kullanıcıların bir sonraki başlatmada etkilenen gölgelendiricileri yeniden derlemesini sağlayarak eski ikili dosyaları ortadan kaldırır. Geliştiriciler, bahsedilen iki oyunu GL oluşturucuda çalıştırarak ve doğru arka plan oluşturma ile baloncuk renklerini kontrol ederek düzeltmeleri doğrulayabilirler. Başka bir yapılandırma gerekmez; güncellenmiş yapı kullanıldığında değişiklikler aktif hale gelir. Gelecekteki çalışmalar, benzer swizzle uyumsuzlukları için diğer paketlenmiş formatların (U1U5U5U5 gibi) denetlenmesini içerebilir, ancak mevcut yama yalnızca tanımlanan üç sorunu ele almaktadır."
+    }
+  ]
+}

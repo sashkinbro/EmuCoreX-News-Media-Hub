@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-tsc-scaling-eh-frame-patching",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "shadPS4 通过精确的 64 位数学运算和 EH 引导的指令修补重构了 TSC 缩放",
+  "summary": "该模拟器现在使用精确的 64 位整数乘法而非定点近似来缩放宿主机 Time Stamp Counter，并通过遵循 DWARF 异常处理函数边界来修补 RDTSC/RDTSCP 指令，同时为未覆盖的代码提供受保护的 ud2 回退机制。",
+  "heroAlt": "PlayStation 4 主板特写，在冷色调摄影灯光下展示了 APU 和内存芯片。",
+  "searchKeywords": [
+    "shadPS4",
+    "TSC scaling",
+    "TSC 缩放",
+    "RDTSC patching",
+    "RDTSC 修补",
+    "EH frame",
+    "EH 帧",
+    "emulation accuracy",
+    "模拟精度",
+    "CPU emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5813",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "旧版 TSC 缩放为何不足"
+    },
+    {
+      "type": "paragraph",
+      "text": "之前的构建版本将宿主机 TSC 乘以一个 4.60 定点常数，并将 128 位乘积右移 60 位。当宿主机和客户机频率保持简单比例时，这种近似方法有效，但任何频率变化（例如当游戏在基础时钟模式和 Neo 时钟模式之间切换时）都会引入随时间累积的舍入误差。内核的 sceKernelReadTsc() 也需要为不支持 __int128 的编译器提供回退方案，这增加了复杂性并引入了可能导致分歧的第二条代码路径。这两个问题都导致长时间运行的游戏偏离真实硬件计时，从而破坏了依赖于稳定 TSC 的帧同步逻辑和物理效果。"
+    },
+    {
+      "type": "heading",
+      "text": "具有双缓冲缩放功能的精确 64 位乘法"
+    },
+    {
+      "type": "paragraph",
+      "text": "新的 GuestTscScale 结构将因子拆分为 integer_part 和 frac_multiplier。缩放操作通过对整数部分执行 64 位 imul，随后对小数部分执行 mulq 来完成，从而产生精确的 128 位结果，无需任何位移。活动的缩放比例驻留在无锁原子指针后的双元素数组中；UpdateGuestTscMultiplier() 在互斥锁下交换指针，因此 GenerateScaledGuestRdtsc() 中的读取者永远不会看到旧字段和新字段混合导致的错误数据。sceKernelReadTsc() 现在调用单一的 Core::ScaleHostTsc() 辅助函数，彻底消除了 uint128 回退方案。"
+    },
+    {
+      "type": "heading",
+      "text": "基于 EH-frame 引导的 RDTSC 修补与 ud2 安全网"
+    },
+    {
+      "type": "paragraph",
+      "text": "PatchGuestRdtsc() 不再线性扫描每个可执行字节，而是遍历从 .eh_frame_hdr 解码出的 function_starts 表。已知函数内的每个 RDTSC 或 RDTSCP 指令都会被重定向到一个蹦床（trampoline），该蹦床在执行新的缩放序列的同时保留标志位、RCX（用于 RDTSCP 的 IA32_TSC_AUX）以及 128 字节的 SysV 红区（red zone）。如果指令位于函数边缘附近或跨越段边界，则会发出近程中继跳转。当无法进行重定位时（例如在 syscall/sysret 序列内或存在未解析的相对分支），会植入一个双字节的 ud2 指令，并将地址记录在 module->patched 中。非法指令处理程序会捕获该陷阱，并通过 TryExecuteScaledRdtscTrap() 重新执行缩放后的 RDTSC。第二轮扫描 PatchUncoveredRdtsc() 会将相同的逻辑应用于 EH 覆盖范围之外的可执行间隙。"
+    },
+    {
+      "type": "heading",
+      "text": "影响与验证"
+    },
+    {
+      "type": "paragraph",
+      "text": "动态改变 CPU 频率或依赖精确 TSC 增量的游戏（例如具有可变刷新率逻辑或物理效果与原始周期计数绑定的游戏）现在应该能看到与主机行为一致的计时表现，即使在模式切换时也是如此。原子缩放交换保证了帧中间的 Neo 模式转换不会产生一半旧、一半新的乘数。开发人员可以通过运行切换 Neo 模式的游戏并检查 sceKernelReadTsc() 增量是否保持线性来验证此更改，或者通过启用 CPU 修补日志记录来确认 RDTSC 位点是通过 EH 函数重定位的，而不是通过旧的线性扫描。ud2 陷阱路径仅在缺乏展开信息的手写汇编或 JIT 代码上触发，因此其激活率可作为衡量剩余覆盖缺口的指标。"
+    }
+  ]
+}

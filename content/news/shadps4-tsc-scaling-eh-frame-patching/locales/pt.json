@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-tsc-scaling-eh-frame-patching",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "shadPS4 reformula o escalonamento de TSC com matemática exata de 64 bits e correção de instruções guiada por EH",
+  "summary": "O emulador agora escala o Time Stamp Counter do host usando multiplicação precisa de inteiros de 64 bits em vez de uma aproximação de ponto fixo, e corrige instruções RDTSC/RDTSCP seguindo os limites de função de tratamento de exceções DWARF com um fallback ud2 protegido para código não coberto.",
+  "heroAlt": "Close-up de uma placa-mãe de PlayStation 4 mostrando a APU e chips de memória sob iluminação de estúdio em tons frios.",
+  "searchKeywords": [
+    "shadPS4",
+    "TSC scaling",
+    "escalonamento de TSC",
+    "RDTSC patching",
+    "correção de RDTSC",
+    "EH frame",
+    "emulation accuracy",
+    "precisão de emulação",
+    "CPU emulation",
+    "emulação de CPU"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5813",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Por que o antigo escalonamento de TSC era insuficiente"
+    },
+    {
+      "type": "paragraph",
+      "text": "As compilações anteriores multiplicavam o TSC do host por uma constante de ponto fixo 4.60 e deslocavam o produto de 128 bits para baixo em 60 bits. Essa aproximação funciona enquanto as frequências do host e do convidado permanecem em uma proporção simples, mas qualquer mudança de frequência — por exemplo, quando um jogo alterna entre os modos de clock base e Neo — introduz erros de arredondamento que se acumulam ao longo do tempo. O sceKernelReadTsc() do kernel também precisava de um fallback para compiladores sem suporte a __int128, adicionando complexidade e um segundo caminho de código que poderia divergir. Ambos os problemas faziam com que títulos de longa duração se desviassem do tempo do hardware real, quebrando a lógica de frame-pacing e a física que dependem de um TSC estável."
+    },
+    {
+      "type": "heading",
+      "text": "Multiplicação exata de 64 bits com escala de buffer duplo"
+    },
+    {
+      "type": "paragraph",
+      "text": "A nova estrutura GuestTscScale divide o fator em uma integer_part e um frac_multiplier. O escalonamento é realizado com um imul de 64 bits para a porção inteira seguido por um mulq para a porção fracionária, produzindo o resultado exato de 128 bits sem qualquer deslocamento. A escala ativa reside em um array de dois elementos atrás de um ponteiro atômico lock-free; UpdateGuestTscMultiplier() troca o ponteiro sob um mutex para que leitores em GenerateScaledGuestRdtsc() nunca vejam uma mistura corrompida de campos antigos e novos. O sceKernelReadTsc() agora chama o helper único Core::ScaleHostTsc(), eliminando totalmente o fallback uint128."
+    },
+    {
+      "type": "heading",
+      "text": "Correção de RDTSC guiada por EH-frame com rede de segurança ud2"
+    },
+    {
+      "type": "paragraph",
+      "text": "Em vez de escanear cada byte executável linearmente, PatchGuestRdtsc() agora percorre a tabela function_starts decodificada a partir de .eh_frame_hdr. Cada RDTSC ou RDTSCP dentro de uma função conhecida é realocado para um trampoline que executa a nova sequência de escalonamento enquanto preserva flags, RCX (para o IA32_TSC_AUX do RDTSCP) e a red zone de 128 bytes do SysV. Se uma instrução estiver próxima a uma borda de função ou cruzar um limite de segmento, um salto de relé próximo é emitido. Quando a realocação é impossível — por exemplo, dentro de uma sequência syscall/sysret ou um branch relativo não resolvido — um ud2 de dois bytes é plantado e o endereço registrado em module->patched. O manipulador de instrução ilegal captura o trap e reexecuta o RDTSC escalonado via TryExecuteScaledRdtscTrap(). Uma segunda passagem, PatchUncoveredRdtsc(), aplica a mesma lógica a lacunas executáveis fora da cobertura EH."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto e verificação"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jogos que alteram dinamicamente a frequência da CPU ou dependem de deltas de TSC precisos — como títulos com lógica de taxa de atualização variável ou física vinculada a contagens brutas de ciclos — agora devem apresentar um tempo que corresponde ao comportamento do console durante as alternâncias de modo. A troca atômica de escala garante que uma transição de modo Neo no meio de um frame não possa produzir um multiplicador metade antigo, metade novo. Os desenvolvedores podem verificar a mudança executando um título que alterna o modo Neo e verificando se os deltas do sceKernelReadTsc() permanecem lineares, ou habilitando o log de patches de CPU para confirmar que os locais de RDTSC são realocados via funções EH em vez do antigo escaneamento linear. O caminho de trap ud2 é exercido apenas em assembly escrito à mão ou código JIT que carece de informações de desenrolamento (unwind info), portanto, sua taxa de ativação serve como uma métrica para lacunas de cobertura restantes."
+    }
+  ]
+}

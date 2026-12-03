@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-opengl-renderer-fixes-mask-swizzle-u4u4u4u4",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K OpenGL-Renderer behebt Mask Clearing, Surface Swizzle und U4U4U4U4-Textur-Uploads",
+  "summary": "Drei OpenGL-spezifische Fehler, die in Spielen wie Gal*Gunvolt und Welcome Park zu einfarbig roten Hintergründen und Farbfehlern führten, wurden durch die Angleichung des GL-Backends an die bestehende Vulkan-Implementierung behoben.",
+  "heroAlt": "PlayStation Vita Handheld-Konsole mit OLED-Bildschirm und Analogsticks auf neutralem Hintergrund",
+  "searchKeywords": [
+    "Vita3K",
+    "OpenGL",
+    "Renderer",
+    "Gal*Gunvolt",
+    "Welcome Park",
+    "texture swizzle",
+    "Textur-Swizzle",
+    "mask clearing",
+    "Maskenlöschung"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Vita3K Pull Request #4496",
+    "implementation": "Patch und Überprüfung"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Was im OpenGL-Backend defekt war"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der OpenGL-Renderer in Vita3K wies drei unabhängige Defekte auf, die im Vulkan-Backend nicht existierten. Erstens wurde beim Kompilieren von Masken-Vertex-Shadern das Mask-Update-Flag fälschlicherweise an die Vertex-Stufe weitergeleitet, wodurch der Shader das Schreiben von gl_Position übersprang. Infolgedessen wurde der Masken-Puffer nie gelöscht und Spiele wie Gal*Gunvolt (PCSG00704) zeigten einen einfarbig roten Hintergrund, bei dem nur die weißen Umrisse des Logos sichtbar waren. Zweitens nahm der Präsentationspfad in render_frame an, dass jede angezeigte Oberfläche eine RGBA-Kanalreihenfolge verwendet, wobei die tatsächlichen Swizzle-Metadaten der Oberfläche ignoriert wurden. Drittens wurde das gepackte Texturformat U4U4U4U4 mit der Standard-8888-Swizzle-Tabelle hochgeladen, aber GL_UNSIGNED_SHORT_4_4_4_4 liest die rote Komponente vom höchstwertigen Nibble, sodass die Kanalzuordnung invertiert war. Dies äußerte sich in Welcome Park (NPXS10007) ebenfalls als gelbe Blasen anstelle der beabsichtigten Farben."
+    },
+    {
+      "type": "heading",
+      "text": "Wie die Korrekturen das GL-Verhalten an Vulkan angleichen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jede Korrektur spiegelt die Logik wider, die bereits im Vulkan-Backend vorhanden ist. Für Masken-Shader übergibt compile_program nun false für das Mask-Update-Flag bei der Übersetzung des Vertex-Shaders, und die SPIR-V-Cache-Version wurde auf 19 angehoben, damit veraltete GLSL-Binärdateien verworfen werden. Der Präsentationspfad erhält einen neuen color_format-Ausgabeparameter von sourcing_color_surface_for_presentation; render_frame wendet dann beim Blitten der Oberfläche auf den Bildschirm das inverse Swizzle an, genau wie es der Vulkan-Präsentationscode tut. Für U4U4U4U4 wurde eine dedizierte translate_swizzle_4444-Tabelle eingeführt, die die GXM-Swizzle-Modi auf die Nibble-Reihenfolge abbildet, die von GL_UNSIGNED_SHORT_4_4_4_4 erwartet wird. Oberflächen, die als U4U4U4U4 abgetastet werden, verwenden weiterhin die 8888-Tabelle, während hochgeladene Texturen die neue 4444-Tabelle verwenden, wodurch die Unterscheidung, die die Hardware zwischen gepackten Uploads und Oberflächenabtastung macht, gewahrt bleibt."
+    },
+    {
+      "type": "heading",
+      "text": "Sichtbare Auswirkungen für Spieler"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gal*Gunvolt rendert seine Menüs und das Gameplay nun korrekt auf dem OpenGL-Backend, anstatt einen roten Bildschirm anzuzeigen. Das Blasen-Minispiel in Welcome Park zeigt die richtigen Blasenfarben anstelle eines gelben Farbstichs. Jeder Titel, der sich auf Maskenlöschungen für UI-Overlays verlässt, Nicht-RGBA-Oberflächenformate für den finalen Frame verwendet oder U4U4U4U4-Texturen hochlädt, wird dieselbe visuelle Wiedergabetreue auf OpenGL sehen, die Vulkan-Benutzer bereits hatten. Da die Änderungen auf die GL-Codepfade beschränkt sind, sind Vulkan-Benutzer nicht betroffen, und es wurden keine spielspezifischen Hacks hinzugefügt – die Korrekturen sind generisch und formatgesteuert."
+    },
+    {
+      "type": "heading",
+      "text": "Überprüfung und verbleibende Überlegungen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der PR enthält Vorher-Nachher-Screenshots für Gal*Gunvolt und Welcome Park, die zeigen, dass die Regressionen behoben sind. Die Erhöhung der Shader-Cache-Version stellt sicher, dass Benutzer auf dem OpenGL-Backend betroffene Shader beim nächsten Start neu kompilieren, wodurch veraltete Binärdateien eliminiert werden. Entwickler können die Korrekturen überprüfen, indem sie die beiden genannten Titel auf dem GL-Renderer ausführen und auf korrektes Hintergrund-Rendering und Blasenfarben prüfen. Es ist keine weitere Konfiguration erforderlich; die Änderungen sind aktiv, sobald der aktualisierte Build verwendet wird. Zukünftige Arbeiten könnten die Prüfung anderer gepackter Formate (wie U1U5U5U5) auf ähnliche Swizzle-Fehlanpassungen beinhalten, aber der aktuelle Patch adressiert nur die drei identifizierten Probleme."
+    }
+  ]
+}

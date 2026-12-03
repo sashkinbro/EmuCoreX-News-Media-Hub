@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-tsc-scaling-eh-frame-patching",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "shadPS4 retravaille la mise à l'échelle du TSC avec des calculs 64 bits exacts et un patch d'instructions guidé par EH",
+  "summary": "L'émulateur met désormais à l'échelle le Time Stamp Counter de l'hôte en utilisant une multiplication entière 64 bits précise au lieu d'une approximation à virgule fixe, et patch les instructions RDTSC/RDTSCP en suivant les limites des fonctions de gestion des exceptions DWARF avec un repli ud2 sécurisé pour le code non couvert.",
+  "heroAlt": "Gros plan sur une carte mère de PlayStation 4 montrant l'APU et les puces mémoire sous un éclairage de studio aux tons froids.",
+  "searchKeywords": [
+    "shadPS4",
+    "TSC scaling",
+    "mise à l'échelle du TSC",
+    "RDTSC patching",
+    "patch RDTSC",
+    "EH frame",
+    "emulation accuracy",
+    "précision de l'émulation",
+    "CPU emulation",
+    "émulation CPU"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5813",
+    "implementation": "Patch et revue"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Pourquoi l'ancienne mise à l'échelle du TSC était insuffisante"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les versions précédentes multipliaient le TSC de l'hôte par une constante à virgule fixe 4.60 et décalaient le produit 128 bits de 60 bits vers la droite. Cette approximation fonctionne tant que les fréquences de l'hôte et de l'invité restent dans un rapport simple, mais tout changement de fréquence — par exemple lorsqu'un jeu bascule entre les modes d'horloge base et Neo — introduit une erreur d'arrondi qui s'accumule avec le temps. La fonction sceKernelReadTsc() du noyau nécessitait également un repli pour les compilateurs sans support __int128, ajoutant de la complexité et un second chemin de code susceptible de diverger. Ces deux problèmes faisaient dériver les titres longs du timing réel du matériel, brisant la logique de rythme d'images (frame-pacing) et la physique dépendant d'un TSC stable."
+    },
+    {
+      "type": "heading",
+      "text": "Multiplication 64 bits exacte avec mise à l'échelle à double tampon"
+    },
+    {
+      "type": "paragraph",
+      "text": "La nouvelle structure GuestTscScale divise le facteur en une integer_part et un frac_multiplier. La mise à l'échelle est effectuée avec un imul 64 bits pour la partie entière suivi d'un mulq pour la partie fractionnaire, produisant le résultat 128 bits exact sans aucun décalage. L'échelle active réside dans un tableau à deux éléments derrière un pointeur atomique sans verrou ; UpdateGuestTscMultiplier() échange le pointeur sous un mutex afin que les lecteurs dans GenerateScaledGuestRdtsc() ne voient jamais un mélange corrompu d'anciens et de nouveaux champs. sceKernelReadTsc() appelle désormais l'unique fonction auxiliaire Core::ScaleHostTsc(), éliminant totalement le repli uint128."
+    },
+    {
+      "type": "heading",
+      "text": "Patch RDTSC guidé par EH-frame avec filet de sécurité ud2"
+    },
+    {
+      "type": "paragraph",
+      "text": "Au lieu de scanner chaque octet exécutable de manière linéaire, PatchGuestRdtsc() parcourt désormais la table function_starts décodée à partir de .eh_frame_hdr. Chaque RDTSC ou RDTSCP à l'intérieur d'une fonction connue est déplacé vers un trampoline qui exécute la nouvelle séquence de mise à l'échelle tout en préservant les drapeaux, RCX (pour l'IA32_TSC_AUX de RDTSCP) et la zone rouge SysV de 128 octets. Si une instruction se trouve près d'une limite de fonction ou traverse une limite de segment, un saut de relais proche est émis. Lorsque le déplacement est impossible — par exemple à l'intérieur d'une séquence syscall/sysret ou d'une branche relative non résolue — un ud2 de deux octets est implanté et l'adresse est enregistrée dans module->patched. Le gestionnaire d'instructions illégales intercepte le piège et réexécute le RDTSC mis à l'échelle via TryExecuteScaledRdtscTrap(). Un second passage, PatchUncoveredRdtsc(), applique la même logique aux espaces exécutables en dehors de la couverture EH."
+    },
+    {
+      "type": "heading",
+      "text": "Impact et vérification"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les jeux qui modifient dynamiquement la fréquence du CPU ou qui reposent sur des deltas de TSC précis — tels que les titres avec une logique de taux de rafraîchissement variable ou une physique liée au nombre brut de cycles — devraient désormais bénéficier d'un timing correspondant au comportement de la console lors des changements de mode. L'échange d'échelle atomique garantit qu'une transition en mode Neo au milieu d'une image ne peut pas produire un multiplicateur partiellement ancien et partiellement nouveau. Les développeurs peuvent vérifier le changement en exécutant un titre qui bascule le mode Neo et en vérifiant que les deltas de sceKernelReadTsc() restent linéaires, ou en activant la journalisation des patchs CPU pour confirmer que les sites RDTSC sont déplacés via les fonctions EH plutôt que par l'ancien scan linéaire. Le chemin de piège ud2 n'est exercé que sur l'assembleur écrit à la main ou le code JIT dépourvu d'informations de déroulement, son taux d'activation sert donc de métrique pour les lacunes de couverture restantes."
+    }
+  ]
+}

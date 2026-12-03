@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-tsc-scaling-eh-frame-patching",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "shadPS4 přepracovává škálování TSC pomocí přesné 64bitové matematiky a oprav instrukcí řízených pomocí EH",
+  "summary": "Emulátor nyní škáluje hostitelský Time Stamp Counter pomocí přesného 64bitového celočíselného násobení namísto aproximace s pevnou řádovou čárkou a opravuje instrukce RDTSC/RDTSCP sledováním hranic funkcí pro zpracování výjimek DWARF s bezpečnostní pojistkou ud2 pro nepokrytý kód.",
+  "heroAlt": "Detail základní desky PlayStation 4 zobrazující APU a paměťové čipy pod studeným studiovým osvětlením.",
+  "searchKeywords": [
+    "shadPS4",
+    "TSC scaling",
+    "škálování TSC",
+    "RDTSC patching",
+    "oprava RDTSC",
+    "EH frame",
+    "emulation accuracy",
+    "přesnost emulace",
+    "CPU emulation",
+    "emulace CPU"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5813",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Proč staré škálování TSC nestačilo"
+    },
+    {
+      "type": "paragraph",
+      "text": "Předchozí verze násobily hostitelský TSC konstantou s pevnou řádovou čárkou 4.60 a posouvaly 128bitový součin o 60 bitů. Tato aproximace funguje, dokud hostitelská a hostovaná frekvence zůstávají v jednoduchém poměru, ale jakákoli změna frekvence – například když hra přepíná mezi základním a Neo režimem taktování – zavádí chybu zaokrouhlení, která se v čase kumuluje. Funkce jádra sceKernelReadTsc() také vyžadovala záložní řešení pro kompilátory bez podpory __int128, což zvyšovalo složitost a vytvářelo druhou cestu kódu, která se mohla rozcházet. Oba problémy způsobovaly, že se dlouho běžící tituly rozcházely s časováním reálného hardwaru, což narušovalo logiku snímkové frekvence a fyziku, které závisí na stabilním TSC."
+    },
+    {
+      "type": "heading",
+      "text": "Přesné 64bitové násobení s dvojitě bufferovaným škálováním"
+    },
+    {
+      "type": "paragraph",
+      "text": "Nová struktura GuestTscScale rozděluje faktor na integer_part a frac_multiplier. Škálování se provádí pomocí 64bitové instrukce imul pro celočíselnou část, následované mulq pro zlomkovou část, čímž vzniká přesný 128bitový výsledek bez jakéhokoli posunu. Aktivní měřítko je uloženo v dvouprvkovém poli za atomickým ukazatelem bez zámků; UpdateGuestTscMultiplier() vymění ukazatel pod mutexem, takže čtenáři v GenerateScaledGuestRdtsc() nikdy neuvidí nekonzistentní směs starých a nových polí. sceKernelReadTsc() nyní volá jedinou pomocnou funkci Core::ScaleHostTsc(), čímž zcela eliminuje záložní řešení uint128."
+    },
+    {
+      "type": "heading",
+      "text": "Oprava RDTSC řízená pomocí EH-frame s bezpečnostní sítí ud2"
+    },
+    {
+      "type": "paragraph",
+      "text": "Namísto lineárního skenování každého bajtu spustitelného souboru nyní PatchGuestRdtsc() prochází tabulku function_starts dekódovanou z .eh_frame_hdr. Každá instrukce RDTSC nebo RDTSCP uvnitř známé funkce je přesunuta na trampolínu, která provede novou sekvenci škálování při zachování příznaků, registru RCX (pro IA32_TSC_AUX u RDTSCP) a 128bajtové SysV red zóny. Pokud se instrukce nachází blízko okraje funkce nebo překračuje hranici segmentu, je vygenerován blízký reléový skok. Pokud je přemístění nemožné – například uvnitř sekvence syscall/sysret nebo u nevyřešené relativní větve – je vložen dvoubajtový kód ud2 a adresa je zaznamenána v module->patched. Obslužná rutina neplatných instrukcí zachytí trap a znovu provede škálovaný RDTSC pomocí TryExecuteScaledRdtscTrap(). Druhý průchod, PatchUncoveredRdtsc(), aplikuje stejnou logiku na spustitelné mezery mimo pokrytí EH."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad a ověření"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hry, které dynamicky mění frekvenci CPU nebo spoléhají na přesné delty TSC – jako jsou tituly s logikou variabilní obnovovací frekvence nebo fyzikou vázanou na surový počet cyklů – by nyní měly vykazovat časování odpovídající chování konzole napříč přepínáním režimů. Atomická výměna měřítka zaručuje, že přechod do Neo režimu uprostřed snímku nemůže vytvořit napůl starý a napůl nový multiplikátor. Vývojáři mohou změnu ověřit spuštěním titulu, který přepíná Neo režim, a kontrolou, zda delty sceKernelReadTsc() zůstávají lineární, nebo povolením logování oprav CPU, aby potvrdili, že místa s RDTSC jsou přemístěna pomocí EH funkcí namísto starého lineárního skenování. Cesta přes trap ud2 je využita pouze u ručně psaného assembleru nebo JIT kódu postrádajícího informace o odvíjení (unwind info), takže míra jeho aktivace slouží jako metrika pro zbývající mezery v pokrytí."
+    }
+  ]
+}

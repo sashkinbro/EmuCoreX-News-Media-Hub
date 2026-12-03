@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-tsc-scaling-eh-frame-patching",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "shadPS4 Reworks TSC Scaling with Exact 64-Bit Math and EH-Guided Instruction Patching",
+  "summary": "The emulator now scales the host Time Stamp Counter using precise 64-bit integer multiplication instead of a fixed-point approximation, and patches RDTSC/RDTSCP instructions by following DWARF exception-handling function boundaries with a guarded ud2 fallback for uncovered code.",
+  "heroAlt": "Close-up of a PlayStation 4 motherboard showing the APU and memory chips under cool-toned studio lighting.",
+  "searchKeywords": [
+    "shadPS4",
+    "TSC scaling",
+    "RDTSC patching",
+    "EH frame",
+    "emulation accuracy",
+    "CPU emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5813",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Why the old TSC scaling fell short"
+    },
+    {
+      "type": "paragraph",
+      "text": "Previous builds multiplied the host TSC by a single 4.60 fixed-point constant and shifted the 128-bit product down by 60 bits. That approximation works while the host and guest frequencies stay in a simple ratio, but any frequency change — for example when a game switches between base and Neo clock modes — introduces rounding error that accumulates over time. The kernel's sceKernelReadTsc() also needed a fallback for compilers without __int128 support, adding complexity and a second code path that could diverge. Both issues made long-running titles drift away from real hardware timing, breaking frame-pacing logic and physics that depend on a stable TSC."
+    },
+    {
+      "type": "heading",
+      "text": "Exact 64-bit multiply with double-buffered scale"
+    },
+    {
+      "type": "paragraph",
+      "text": "The new GuestTscScale structure splits the factor into an integer_part and a frac_multiplier. Scaling is performed with a 64-bit imul for the integer portion followed by a mulq for the fractional portion, producing the exact 128-bit result without any shift. The active scale lives in a two-element array behind a lock-free atomic pointer; UpdateGuestTscMultiplier() swaps the pointer under a mutex so readers in GenerateScaledGuestRdtsc() never see a torn mix of old and new fields. sceKernelReadTsc() now calls the single Core::ScaleHostTsc() helper, eliminating the uint128 fallback entirely."
+    },
+    {
+      "type": "heading",
+      "text": "EH-frame-guided RDTSC patching with ud2 safety net"
+    },
+    {
+      "type": "paragraph",
+      "text": "Instead of scanning every executable byte linearly, PatchGuestRdtsc() now walks the function_starts table decoded from .eh_frame_hdr. Each RDTSC or RDTSCP inside a known function is relocated to a trampoline that executes the new scaling sequence while preserving flags, RCX (for RDTSCP's IA32_TSC_AUX), and the 128-byte SysV red zone. If an instruction sits near a function edge or crosses a segment boundary, a near relay jump is emitted. When relocation is impossible — for instance inside a syscall/sysret sequence or an unresolved relative branch — a two-byte ud2 is planted and the address recorded in module->patched. The illegal-instruction handler catches the trap and re-executes the scaled RDTSC via TryExecuteScaledRdtscTrap(). A second pass, PatchUncoveredRdtsc(), applies the same logic to executable gaps outside EH coverage."
+    },
+    {
+      "type": "heading",
+      "text": "Impact and verification"
+    },
+    {
+      "type": "paragraph",
+      "text": "Games that dynamically change CPU frequency or rely on precise TSC deltas — such as titles with variable refresh-rate logic or physics tied to raw cycle counts — should now see timing that matches console behavior across mode switches. The atomic scale swap guarantees that a Neo-mode transition mid-frame cannot produce a half-old, half-new multiplier. Developers can verify the change by running a title that toggles Neo mode and checking that sceKernelReadTsc() deltas remain linear, or by enabling CPU patch logging to confirm RDTSC sites are relocated via EH functions rather than the old linear scan. The ud2 trap path is exercised only on hand-written assembly or JIT code lacking unwind info, so its activation rate serves as a metric for remaining coverage gaps."
+    }
+  ]
+}

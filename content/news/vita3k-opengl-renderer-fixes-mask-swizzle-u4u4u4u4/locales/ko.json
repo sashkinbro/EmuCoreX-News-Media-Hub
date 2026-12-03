@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-opengl-renderer-fixes-mask-swizzle-u4u4u4u4",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K OpenGL 렌더러, 마스크 클리어링, 표면 스위즐 및 U4U4U4U4 텍스처 업로드 수정",
+  "summary": "Gal*Gunvolt 및 Welcome Park와 같은 게임에서 단색 빨간색 배경과 색상 깨짐 현상을 유발했던 세 가지 OpenGL 관련 버그가 GL 백엔드를 기존 Vulkan 구현과 일치시킴으로써 해결되었습니다.",
+  "heroAlt": "중립적인 배경 위에 OLED 화면과 아날로그 스틱이 보이는 PlayStation Vita 휴대용 콘솔",
+  "searchKeywords": [
+    "Vita3K",
+    "OpenGL",
+    "렌더러",
+    "Gal*Gunvolt",
+    "Welcome Park",
+    "텍스처 스위즐",
+    "마스크 클리어링",
+    "에뮬레이션",
+    "그래픽"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "graphics": "그래픽"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4496",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "OpenGL 백엔드에서 무엇이 문제였나"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K의 OpenGL 렌더러에는 Vulkan 백엔드에는 존재하지 않는 세 가지 독립적인 결함이 있었습니다. 첫째, 마스크 정점 셰이더를 컴파일할 때 마스크 업데이트 플래그가 정점 단계로 잘못 전달되어 셰이더가 gl_Position 작성을 건너뛰는 문제가 발생했습니다. 그 결과 마스크 버퍼가 지워지지 않았고, Gal*Gunvolt (PCSG00704)와 같은 게임에서 흰색 로고 윤곽선만 보이는 단색 빨간색 배경이 표시되었습니다. 둘째, render_frame의 프레젠테이션 경로는 모든 표시된 표면이 RGBA 채널 순서를 사용한다고 가정하여 표면의 실제 스위즐 메타데이터를 무시했습니다. 셋째, U4U4U4U4 패킹 텍스처 형식은 표준 8888 스위즐 테이블로 업로드되었지만, GL_UNSIGNED_SHORT_4_4_4_4는 가장 중요한 니블(nibble)에서 빨간색 구성 요소를 읽기 때문에 채널 매핑이 반전되었습니다. 이로 인해 Welcome Park (NPXS10007)에서 의도한 색상 대신 노란색 거품이 나타나는 현상이 발생했습니다."
+    },
+    {
+      "type": "heading",
+      "text": "수정 사항이 GL을 Vulkan 동작과 일치시키는 방법"
+    },
+    {
+      "type": "paragraph",
+      "text": "각 수정 사항은 Vulkan 백엔드에 이미 존재하는 로직을 반영합니다. 마스크 셰이더의 경우, compile_program은 이제 정점 셰이더를 변환할 때 마스크 업데이트 플래그에 대해 false를 전달하며, SPIR-V 캐시 버전이 19로 상향되어 오래된 GLSL 바이너리가 폐기됩니다. 프레젠테이션 경로는 sourcing_color_surface_for_presentation에서 새로운 color_format 출력 매개변수를 얻게 되며, render_frame은 Vulkan 프레젠테이션 코드와 정확히 동일하게 표면을 화면에 블리팅할 때 역 스위즐을 적용합니다. U4U4U4U4의 경우, GXM 스위즐 모드를 GL_UNSIGNED_SHORT_4_4_4_4에서 예상하는 니블 순서로 매핑하는 전용 translate_swizzle_4444 테이블이 도입되었습니다. U4U4U4U4로 샘플링된 표면은 계속해서 8888 테이블을 사용하지만, 업로드된 텍스처는 새로운 4444 테이블을 사용하여 하드웨어가 패킹된 업로드와 표면 샘플링 간에 구분하는 방식을 유지합니다."
+    },
+    {
+      "type": "heading",
+      "text": "플레이어에게 미치는 가시적인 영향"
+    },
+    {
+      "type": "paragraph",
+      "text": "이제 Gal*Gunvolt는 빨간색 화면 대신 OpenGL 백엔드에서 메뉴와 게임 플레이를 올바르게 렌더링합니다. Welcome Park의 거품 미니 게임은 노란색 색조 대신 적절한 거품 색상을 표시합니다. UI 오버레이를 위해 마스크 클리어를 사용하거나, 최종 프레임에 비 RGBA 표면 형식을 사용하거나, U4U4U4U4 텍스처를 업로드하는 모든 타이틀은 Vulkan 사용자가 이미 경험했던 것과 동일한 시각적 충실도를 OpenGL에서도 보게 될 것입니다. 변경 사항이 GL 코드 경로에만 국한되어 있으므로 Vulkan 사용자는 영향을 받지 않으며, 게임별 핵은 추가되지 않았습니다. 수정 사항은 일반적이고 형식 기반입니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 남은 고려 사항"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 PR에는 Gal*Gunvolt와 Welcome Park의 수정 전후 스크린샷이 포함되어 있어 회귀 현상이 해결되었음을 보여줍니다. 셰이더 캐시 버전 상향을 통해 OpenGL 백엔드 사용자는 다음 실행 시 영향을 받는 셰이더를 다시 컴파일하게 되어 오래된 바이너리가 제거됩니다. 개발자는 언급된 두 타이틀을 GL 렌더러에서 실행하고 올바른 배경 렌더링과 거품 색상을 확인하여 수정 사항을 검증할 수 있습니다. 추가 구성은 필요하지 않으며, 업데이트된 빌드를 사용하면 변경 사항이 즉시 적용됩니다. 향후 작업에는 유사한 스위즐 불일치를 확인하기 위해 다른 패킹 형식(예: U1U5U5U5)을 감사하는 작업이 포함될 수 있지만, 현재 패치는 확인된 세 가지 문제만 해결합니다."
+    }
+  ]
+}

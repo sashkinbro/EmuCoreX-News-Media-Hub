@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-opengl-renderer-fixes-mask-swizzle-u4u4u4u4",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K OpenGL 渲染器修复了遮罩清除、表面重排（Surface Swizzle）以及 U4U4U4U4 纹理上传问题",
+  "summary": "通过将 GL 后端与现有的 Vulkan 实现对齐，解决了三个导致《Gal*Gunvolt》和《Welcome Park》等游戏中出现纯红色背景及色彩损坏的 OpenGL 特定错误。",
+  "heroAlt": "PlayStation Vita 手持游戏机，展示其 OLED 屏幕和模拟摇杆，背景为中性色",
+  "searchKeywords": [
+    "Vita3K",
+    "OpenGL",
+    "renderer",
+    "渲染器",
+    "Gal*Gunvolt",
+    "Welcome Park",
+    "texture swizzle",
+    "纹理重排",
+    "mask clearing",
+    "遮罩清除"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4496",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "OpenGL 后端中存在的问题"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K 中的 OpenGL 渲染器存在三个独立缺陷，而 Vulkan 后端并不存在这些问题。首先，在编译遮罩顶点着色器时，遮罩更新标志被错误地转发到了顶点阶段，导致着色器跳过了 gl_Position 的写入。结果，遮罩缓冲区从未被清除，导致《Gal*Gunvolt》(PCSG00704) 等游戏显示为纯红色背景，且仅能看到白色徽标轮廓。其次，render_frame 中的呈现路径假设每个显示的表面都使用 RGBA 通道顺序，而忽略了表面实际的重排（swizzle）元数据。第三，U4U4U4U4 打包纹理格式在上传时使用了标准的 8888 重排表，但 GL_UNSIGNED_SHORT_4_4_4_4 会从最高有效半字节（nibble）读取红色分量，因此通道映射被反转了。这在《Welcome Park》(NPXS10007) 中表现为黄色气泡，而非预期的颜色。"
+    },
+    {
+      "type": "heading",
+      "text": "修复如何使 GL 与 Vulkan 行为保持一致"
+    },
+    {
+      "type": "paragraph",
+      "text": "每一项修复都映射了 Vulkan 后端中已有的逻辑。对于遮罩着色器，compile_program 现在在转换顶点着色器时为遮罩更新标志传递 false，并将 SPIR-V 缓存版本提升至 19，以便丢弃过时的 GLSL 二进制文件。呈现路径从 sourcing_color_surface_for_presentation 中获得了一个新的 color_format 输出参数；render_frame 随后在将表面位块传输（blit）到屏幕时应用反向重排，这与 Vulkan 的呈现代码完全一致。对于 U4U4U4U4，引入了一个专门的 translate_swizzle_4444 表，它将 GXM 重排模式映射到 GL_UNSIGNED_SHORT_4_4_4_4 所预期的半字节顺序。作为 U4U4U4U4 采样的表面继续使用 8888 表，而上传的纹理则使用新的 4444 表，从而保留了硬件在打包上传和表面采样之间所做的区分。"
+    },
+    {
+      "type": "heading",
+      "text": "对玩家的直观影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "《Gal*Gunvolt》现在可以在 OpenGL 后端正确渲染其菜单和游戏画面，而不再显示红色屏幕。《Welcome Park》的气泡小游戏现在显示正确的气泡颜色，而不是黄色调。任何依赖遮罩清除进行 UI 覆盖、对最终帧使用非 RGBA 表面格式或上传 U4U4U4U4 纹理的游戏，都将在 OpenGL 上获得与 Vulkan 用户相同的视觉保真度。由于这些更改仅限于 GL 代码路径，Vulkan 用户不受影响，且没有添加任何针对特定游戏的补丁——这些修复是通用的且基于格式的。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与后续考虑"
+    },
+    {
+      "type": "paragraph",
+      "text": "该 PR 包含了《Gal*Gunvolt》和《Welcome Park》修复前后的对比截图，证明了这些回归问题已得到解决。着色器缓存版本的提升确保了使用 OpenGL 后端的用户在下次启动时会重新编译受影响的着色器，从而消除了过时的二进制文件。开发者可以通过在 GL 渲染器上运行上述两款游戏并检查背景渲染和气泡颜色是否正确来验证修复效果。无需进一步配置；一旦使用更新后的版本，更改即会生效。未来的工作可能涉及审计其他打包格式（如 U1U5U5U5）是否存在类似的重排不匹配问题，但目前的补丁仅解决了已识别出的这三个问题。"
+    }
+  ]
+}

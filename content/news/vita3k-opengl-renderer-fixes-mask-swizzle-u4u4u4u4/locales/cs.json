@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-opengl-renderer-fixes-mask-swizzle-u4u4u4u4",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K OpenGL renderer opravuje čištění masek, swizzle povrchů a nahrávání textur U4U4U4U4",
+  "summary": "Tři chyby specifické pro OpenGL, které způsobovaly plné červené pozadí a poškození barev ve hrách jako Gal*Gunvolt a Welcome Park, byly vyřešeny sjednocením GL backendu se stávající implementací Vulkan.",
+  "heroAlt": "Ruční konzole PlayStation Vita zobrazující svou OLED obrazovku a analogové páčky na neutrálním pozadí",
+  "searchKeywords": [
+    "Vita3K",
+    "OpenGL",
+    "renderer",
+    "vykreslovač",
+    "Gal*Gunvolt",
+    "Welcome Park",
+    "texture swizzle",
+    "swizzle textur",
+    "mask clearing",
+    "čištění masek"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4496",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co bylo v OpenGL backendu rozbité"
+    },
+    {
+      "type": "paragraph",
+      "text": "OpenGL renderer ve Vita3K měl tři nezávislé defekty, které v backendu Vulkan neexistovaly. Zaprvé, při kompilaci vertex shaderů masek byl příznak mask-update nesprávně předán do vertex fáze, což způsobilo, že shader přeskočil zápis gl_Position. V důsledku toho nebyla maskovací vyrovnávací paměť nikdy vyčištěna a hry jako Gal*Gunvolt (PCSG00704) zobrazovaly plné červené pozadí, kde byly viditelné pouze bílé obrysy loga. Zadruhé, cesta prezentace v render_frame předpokládala, že každý zobrazený povrch používá pořadí kanálů RGBA, přičemž ignorovala skutečná swizzle metadata povrchu. Zatřetí, formát balených textur U4U4U4U4 byl nahráván se standardní tabulkou swizzle 8888, ale GL_UNSIGNED_SHORT_4_4_4_4 čte červenou složku z nejvýznamnějšího nibble, takže mapování kanálů bylo invertováno. To se také projevilo jako žluté bubliny ve hře Welcome Park (NPXS10007) namísto zamýšlených barev."
+    },
+    {
+      "type": "heading",
+      "text": "Jak opravy sjednocují GL s chováním Vulkan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Každá oprava zrcadlí logiku již přítomnou v backendu Vulkan. Pro shadery masek nyní compile_program předává hodnotu false pro příznak mask-update při překladu vertex shaderu a verze mezipaměti SPIR-V je zvýšena na 19, takže zastaralé binární soubory GLSL jsou zahozeny. Cesta prezentace získává nový výstupní parametr color_format z funkce sourcing_color_surface_for_presentation; render_frame následně aplikuje inverzní swizzle při blittingu povrchu na obrazovku, přesně tak, jak to dělá prezentační kód Vulkanu. Pro U4U4U4U4 je zavedena dedikovaná tabulka translate_swizzle_4444, která mapuje režimy GXM swizzle na pořadí nibble očekávané funkcí GL_UNSIGNED_SHORT_4_4_4_4. Povrchy vzorkované jako U4U4U4U4 nadále používají tabulku 8888, zatímco nahrané textury používají novou tabulku 4444, čímž se zachovává rozdíl, který hardware dělá mezi baleným nahráváním a vzorkováním povrchu."
+    },
+    {
+      "type": "heading",
+      "text": "Viditelný dopad pro hráče"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gal*Gunvolt nyní vykresluje své nabídky a hratelnost na OpenGL backendu správně namísto zobrazení červené obrazovky. Bublinová minihra ve Welcome Park zobrazuje správné barvy bublin namísto žlutého nádechu. Každý titul, který spoléhá na čištění masek pro překryvy uživatelského rozhraní, používá pro finální snímek jiné formáty povrchu než RGBA nebo nahrává textury U4U4U4U4, uvidí na OpenGL stejnou vizuální věrnost, jakou již měli uživatelé Vulkanu. Protože jsou změny omezeny na cesty kódu GL, uživatelé Vulkanu nejsou ovlivněni a nebyly přidány žádné hacky specifické pro hry — opravy jsou obecné a řízené formátem."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a zbývající úvahy"
+    },
+    {
+      "type": "paragraph",
+      "text": "PR obsahuje snímky obrazovky před a po pro Gal*Gunvolt a Welcome Park, které dokazují, že regrese jsou vyřešeny. Zvýšení verze mezipaměti shaderů zajišťuje, že uživatelé na OpenGL backendu při příštím spuštění znovu zkompilují ovlivněné shadery, čímž se eliminují zastaralé binární soubory. Vývojáři mohou opravy ověřit spuštěním dvou zmíněných titulů na GL rendereru a kontrolou správného vykreslování pozadí a barev bublin. Není vyžadována žádná další konfigurace; změny jsou aktivní, jakmile je použit aktualizovaný build. Budoucí práce mohou zahrnovat audit dalších balených formátů (jako U1U5U5U5) kvůli podobným neshodám ve swizzle, ale současná záplata řeší pouze tři identifikované problémy."
+    }
+  ]
+}

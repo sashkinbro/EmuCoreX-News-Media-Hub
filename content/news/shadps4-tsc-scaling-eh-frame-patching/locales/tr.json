@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-tsc-scaling-eh-frame-patching",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "shadPS4, Kesin 64-Bit Matematik ve EH-Kılavuzlu Talimat Yamalama ile TSC Ölçeklendirmeyi Yeniden Düzenliyor",
+  "summary": "Emülatör artık ana bilgisayar Time Stamp Counter'ını sabit noktalı bir yaklaşım yerine kesin 64-bit tamsayı çarpımı kullanarak ölçeklendiriyor ve RDTSC/RDTSCP talimatlarını, kapsanmayan kodlar için korumalı bir ud2 yedeği ile DWARF istisna işleme işlev sınırlarını takip ederek yamalıyor.",
+  "heroAlt": "Soğuk tonlu stüdyo ışığı altında APU ve bellek yongalarını gösteren bir PlayStation 4 anakartının yakın çekimi.",
+  "searchKeywords": [
+    "shadPS4",
+    "TSC ölçeklendirme",
+    "RDTSC yamalama",
+    "EH frame",
+    "emülasyon doğruluğu",
+    "CPU emülasyonu",
+    "TSC scaling",
+    "RDTSC patching",
+    "emulation accuracy",
+    "CPU emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5813",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Eski TSC ölçeklendirme neden yetersiz kaldı"
+    },
+    {
+      "type": "paragraph",
+      "text": "Önceki yapılar, ana bilgisayar TSC'sini 4.60 sabit noktalı bir sabitle çarpıyor ve 128-bitlik sonucu 60 bit aşağı kaydırıyordu. Bu yaklaşım, ana bilgisayar ve konuk frekansları basit bir oranda kaldığı sürece çalışır, ancak herhangi bir frekans değişikliği — örneğin bir oyun temel ve Neo saat modları arasında geçiş yaptığında — zamanla biriken yuvarlama hatasına neden olur. Çekirdeğin sceKernelReadTsc() işlevi de __int128 desteği olmayan derleyiciler için bir yedeğe ihtiyaç duyuyordu, bu da karmaşıklığı artırıyor ve sapabilecek ikinci bir kod yolu oluşturuyordu. Her iki sorun da uzun süreli çalışan oyunların gerçek donanım zamanlamasından sapmasına neden olarak kare hızlandırma mantığını ve kararlı bir TSC'ye bağlı olan fiziği bozuyordu."
+    },
+    {
+      "type": "heading",
+      "text": "Çift arabelleğe alınmış ölçek ile kesin 64-bit çarpım"
+    },
+    {
+      "type": "paragraph",
+      "text": "Yeni GuestTscScale yapısı, çarpanı bir integer_part ve bir frac_multiplier olarak ayırır. Ölçeklendirme, tamsayı kısmı için 64-bit imul ve ardından kesirli kısım için mulq ile gerçekleştirilir ve herhangi bir kaydırma olmadan kesin 128-bit sonuç üretilir. Aktif ölçek, kilitlenmeyen atomik bir işaretçinin arkasındaki iki öğeli bir dizide yaşar; UpdateGuestTscMultiplier(), işaretçiyi bir mutex altında değiştirir, böylece GenerateScaledGuestRdtsc() içindeki okuyucular asla eski ve yeni alanların bozuk bir karışımını görmez. sceKernelReadTsc() artık tek bir Core::ScaleHostTsc() yardımcısını çağırarak uint128 yedeğini tamamen ortadan kaldırır."
+    },
+    {
+      "type": "heading",
+      "text": "ud2 güvenlik ağı ile EH-frame kılavuzlu RDTSC yamalama"
+    },
+    {
+      "type": "paragraph",
+      "text": "PatchGuestRdtsc(), her yürütülebilir baytı doğrusal olarak taramak yerine, artık .eh_frame_hdr'den çözümlenen function_starts tablosunu izler. Bilinen bir işlev içindeki her RDTSC veya RDTSCP, bayrakları, RCX'i (RDTSCP'nin IA32_TSC_AUX'u için) ve 128-baytlık SysV kırmızı bölgesini korurken yeni ölçeklendirme dizisini yürüten bir tramboline taşınır. Bir talimat bir işlev kenarının yakınındaysa veya bir segment sınırını geçiyorsa, yakın bir röle atlaması yayınlanır. Yeniden konumlandırma imkansız olduğunda — örneğin bir syscall/sysret dizisi içinde veya çözülmemiş bir göreceli dalda — iki baytlık bir ud2 yerleştirilir ve adres module->patched içine kaydedilir. Yasadışı talimat işleyicisi tuzağı yakalar ve ölçeklendirilmiş RDTSC'yi TryExecuteScaledRdtscTrap() aracılığıyla yeniden yürütür. İkinci bir geçiş olan PatchUncoveredRdtsc(), aynı mantığı EH kapsamı dışındaki yürütülebilir boşluklara uygular."
+    },
+    {
+      "type": "heading",
+      "text": "Etki ve doğrulama"
+    },
+    {
+      "type": "paragraph",
+      "text": "CPU frekansını dinamik olarak değiştiren veya kesin TSC deltalarına dayanan oyunlar — değişken yenileme hızı mantığına veya ham döngü sayılarına bağlı fiziğe sahip oyunlar gibi — artık mod geçişlerinde konsol davranışıyla eşleşen bir zamanlama görmelidir. Atomik ölçek değişimi, kare ortasında bir Neo-mod geçişinin yarı eski, yarı yeni bir çarpan üretemeyeceğini garanti eder. Geliştiriciler, Neo modunu değiştiren bir oyun çalıştırarak ve sceKernelReadTsc() deltalarının doğrusal kaldığını kontrol ederek veya RDTSC sitelerinin eski doğrusal tarama yerine EH işlevleri aracılığıyla yeniden konumlandırıldığını doğrulamak için CPU yama günlüğünü etkinleştirerek değişikliği doğrulayabilirler. ud2 tuzak yolu yalnızca el yazısı montaj veya unwind bilgisinden yoksun JIT kodunda kullanılır, bu nedenle aktivasyon oranı kalan kapsam boşlukları için bir metrik görevi görür."
+    }
+  ]
+}

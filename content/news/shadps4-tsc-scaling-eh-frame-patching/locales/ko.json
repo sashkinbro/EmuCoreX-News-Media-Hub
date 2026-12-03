@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-tsc-scaling-eh-frame-patching",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "shadPS4, 정확한 64비트 연산 및 EH 기반 명령어 패칭으로 TSC 스케일링 개선",
+  "summary": "이 에뮬레이터는 이제 고정 소수점 근사치 대신 정밀한 64비트 정수 곱셈을 사용하여 호스트 Time Stamp Counter를 스케일링하며, DWARF 예외 처리 함수 경계를 따라 RDTSC/RDTSCP 명령어를 패치하고 커버되지 않은 코드에는 ud2 폴백을 적용합니다.",
+  "heroAlt": "차가운 톤의 스튜디오 조명 아래 APU와 메모리 칩이 보이는 PlayStation 4 메인보드 근접 촬영.",
+  "searchKeywords": [
+    "shadPS4",
+    "TSC 스케일링",
+    "RDTSC 패칭",
+    "EH 프레임",
+    "에뮬레이션 정확도",
+    "CPU 에뮬레이션"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5813",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "기존 TSC 스케일링이 부족했던 이유"
+    },
+    {
+      "type": "paragraph",
+      "text": "이전 빌드에서는 호스트 TSC에 4.60 고정 소수점 상수를 곱하고 128비트 결과값을 60비트만큼 시프트했습니다. 이 근사치는 호스트와 게스트 주파수가 단순한 비율을 유지할 때는 작동하지만, 게임이 베이스 클럭 모드와 Neo 클럭 모드 사이를 전환하는 등 주파수가 변경될 때마다 시간이 지남에 따라 누적되는 반올림 오차가 발생했습니다. 커널의 sceKernelReadTsc() 또한 __int128을 지원하지 않는 컴파일러를 위한 폴백이 필요했으며, 이로 인해 복잡성이 증가하고 분기될 수 있는 두 번째 코드 경로가 추가되었습니다. 두 문제 모두 장시간 실행되는 타이틀이 실제 하드웨어 타이밍에서 벗어나게 만들어, 안정적인 TSC에 의존하는 프레임 페이싱 로직과 물리 엔진을 손상시켰습니다."
+    },
+    {
+      "type": "heading",
+      "text": "더블 버퍼 스케일을 적용한 정확한 64비트 곱셈"
+    },
+    {
+      "type": "paragraph",
+      "text": "새로운 GuestTscScale 구조체는 계수를 integer_part와 frac_multiplier로 나눕니다. 스케일링은 정수 부분에 대해 64비트 imul을 수행한 뒤 소수 부분에 대해 mulq를 수행하여, 어떠한 시프트 없이 정확한 128비트 결과를 생성합니다. 활성 스케일은 락 프리(lock-free) 원자적 포인터 뒤의 2요소 배열에 저장됩니다. UpdateGuestTscMultiplier()는 뮤텍스 하에서 포인터를 교체하므로 GenerateScaledGuestRdtsc()의 리더는 이전 필드와 새 필드가 섞인 상태를 보지 않습니다. 이제 sceKernelReadTsc()는 단일 Core::ScaleHostTsc() 헬퍼를 호출하여 uint128 폴백을 완전히 제거했습니다."
+    },
+    {
+      "type": "heading",
+      "text": "ud2 안전망을 갖춘 EH 프레임 기반 RDTSC 패칭"
+    },
+    {
+      "type": "paragraph",
+      "text": "PatchGuestRdtsc()는 이제 모든 실행 가능한 바이트를 선형적으로 스캔하는 대신 .eh_frame_hdr에서 디코딩된 function_starts 테이블을 탐색합니다. 알려진 함수 내의 각 RDTSC 또는 RDTSCP는 플래그, RCX(RDTSCP의 IA32_TSC_AUX용), 128바이트 SysV 레드 존을 보존하면서 새로운 스케일링 시퀀스를 실행하는 트램펄린으로 재배치됩니다. 명령어가 함수 끝부분 근처에 있거나 세그먼트 경계를 넘어가면 근거리 릴레이 점프가 생성됩니다. syscall/sysret 시퀀스 내부나 해결되지 않은 상대 분기 등 재배치가 불가능한 경우, 2바이트 ud2가 삽입되고 해당 주소가 module->patched에 기록됩니다. 불법 명령어 핸들러가 트랩을 포착하고 TryExecuteScaledRdtscTrap()을 통해 스케일링된 RDTSC를 재실행합니다. 두 번째 패스인 PatchUncoveredRdtsc()는 EH 커버리지 외부의 실행 가능한 간격에 동일한 로직을 적용합니다."
+    },
+    {
+      "type": "heading",
+      "text": "영향 및 검증"
+    },
+    {
+      "type": "paragraph",
+      "text": "가변 재생률 로직이나 원시 사이클 카운트에 의존하는 물리 엔진을 사용하는 타이틀처럼 CPU 주파수를 동적으로 변경하거나 정밀한 TSC 델타에 의존하는 게임들은 이제 모드 전환 전반에 걸쳐 콘솔 동작과 일치하는 타이밍을 보여줄 것입니다. 원자적 스케일 교체는 프레임 중간의 Neo 모드 전환이 이전과 새로운 배율이 섞인 결과를 생성할 수 없음을 보장합니다. 개발자는 Neo 모드를 토글하는 타이틀을 실행하여 sceKernelReadTsc() 델타가 선형적으로 유지되는지 확인하거나, CPU 패치 로깅을 활성화하여 RDTSC 사이트가 이전의 선형 스캔 방식이 아닌 EH 함수를 통해 재배치되는지 확인함으로써 변경 사항을 검증할 수 있습니다. ud2 트랩 경로는 언와인드 정보가 부족한 수동 어셈블리나 JIT 코드에서만 실행되므로, 그 활성화율은 남은 커버리지 격차를 측정하는 지표로 활용됩니다."
+    }
+  ]
+}

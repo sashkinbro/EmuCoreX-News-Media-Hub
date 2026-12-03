@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-tsc-scaling-eh-frame-patching",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "shadPS4 przebudowuje skalowanie TSC za pomocą precyzyjnej matematyki 64-bitowej i patchowania instrukcji sterowanego przez EH",
+  "summary": "Emulator skaluje teraz hostowy Time Stamp Counter przy użyciu precyzyjnego mnożenia liczb całkowitych 64-bitowych zamiast przybliżenia stałoprzecinkowego oraz patchuje instrukcje RDTSC/RDTSCP, podążając za granicami funkcji obsługi wyjątków DWARF z zabezpieczonym fallbackiem ud2 dla nieobjętego kodu.",
+  "heroAlt": "Zbliżenie na płytę główną PlayStation 4 pokazujące APU i kości pamięci w chłodnym oświetleniu studyjnym.",
+  "searchKeywords": [
+    "shadPS4",
+    "skalowanie TSC",
+    "TSC scaling",
+    "patchowanie RDTSC",
+    "RDTSC patching",
+    "ramka EH",
+    "EH frame",
+    "dokładność emulacji",
+    "emulation accuracy",
+    "emulacja CPU"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5813",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Dlaczego stare skalowanie TSC było niewystarczające"
+    },
+    {
+      "type": "paragraph",
+      "text": "Poprzednie kompilacje mnożyły hostowy TSC przez stałą stałoprzecinkową 4.60 i przesuwały 128-bitowy wynik w prawo o 60 bitów. To przybliżenie sprawdza się, gdy częstotliwości hosta i gościa pozostają w prostym stosunku, ale każda zmiana częstotliwości — na przykład gdy gra przełącza się między bazowym trybem zegara a trybem Neo — wprowadza błąd zaokrąglenia, który kumuluje się w czasie. Funkcja jądra sceKernelReadTsc() wymagała również fallbacku dla kompilatorów bez wsparcia __int128, co zwiększało złożoność i tworzyło drugą ścieżkę kodu, która mogła się rozbiegać. Oba problemy powodowały, że długo działające tytuły traciły synchronizację z czasem rzeczywistego sprzętu, co psuło logikę frame-pacingu i fizykę zależną od stabilnego TSC."
+    },
+    {
+      "type": "heading",
+      "text": "Precyzyjne mnożenie 64-bitowe z podwójnie buforowaną skalą"
+    },
+    {
+      "type": "paragraph",
+      "text": "Nowa struktura GuestTscScale dzieli współczynnik na integer_part i frac_multiplier. Skalowanie jest wykonywane za pomocą 64-bitowej instrukcji imul dla części całkowitej, a następnie mulq dla części ułamkowej, co daje dokładny 128-bitowy wynik bez żadnych przesunięć. Aktywna skala znajduje się w dwuelementowej tablicy za bezblokadowym wskaźnikiem atomowym; UpdateGuestTscMultiplier() zamienia wskaźnik pod muteksem, więc czytelnicy w GenerateScaledGuestRdtsc() nigdy nie widzą niepełnej mieszanki starych i nowych pól. sceKernelReadTsc() wywołuje teraz pojedynczy pomocnik Core::ScaleHostTsc(), całkowicie eliminując fallback uint128."
+    },
+    {
+      "type": "heading",
+      "text": "Patchowanie RDTSC sterowane ramkami EH z siatką bezpieczeństwa ud2"
+    },
+    {
+      "type": "paragraph",
+      "text": "Zamiast liniowego skanowania każdego bajtu pliku wykonywalnego, PatchGuestRdtsc() przeszukuje teraz tabelę function_starts zdekodowaną z .eh_frame_hdr. Każda instrukcja RDTSC lub RDTSCP wewnątrz znanej funkcji jest przenoszona do trampoliny, która wykonuje nową sekwencję skalowania, zachowując flagi, rejestr RCX (dla IA32_TSC_AUX w RDTSCP) oraz 128-bajtową strefę czerwoną SysV. Jeśli instrukcja znajduje się blisko krawędzi funkcji lub przekracza granicę segmentu, emitowany jest bliski skok przekaźnikowy. Gdy relokacja jest niemożliwa — na przykład wewnątrz sekwencji syscall/sysret lub nierozwiązanej gałęzi relatywnej — wstawiany jest dwubajtowy kod ud2, a adres jest rejestrowany w module->patched. Procedura obsługi nielegalnych instrukcji przechwytuje pułapkę i wykonuje przeskalowany RDTSC poprzez TryExecuteScaledRdtscTrap(). Drugi przebieg, PatchUncoveredRdtsc(), stosuje tę samą logikę do luk w kodzie wykonywalnym poza zasięgiem EH."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ i weryfikacja"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gry, które dynamicznie zmieniają częstotliwość CPU lub polegają na precyzyjnych deltach TSC — takie jak tytuły z logiką zmiennej częstotliwości odświeżania lub fizyką powiązaną z surową liczbą cykli — powinny teraz wykazywać taktowanie zgodne z zachowaniem konsoli podczas przełączania trybów. Atomowa zamiana skali gwarantuje, że przejście w tryb Neo w środku klatki nie może wyprodukować częściowo starego, a częściowo nowego mnożnika. Deweloperzy mogą zweryfikować zmianę, uruchamiając tytuł przełączający tryb Neo i sprawdzając, czy delty sceKernelReadTsc() pozostają liniowe, lub włączając logowanie patchowania CPU, aby potwierdzić, że miejsca RDTSC są relokowane przez funkcje EH, a nie przez stare skanowanie liniowe. Ścieżka pułapki ud2 jest używana tylko w ręcznie pisanym asemblerze lub kodzie JIT pozbawionym informacji o odwijaniu stosu, więc jej częstotliwość aktywacji służy jako metryka pozostałych luk w pokryciu."
+    }
+  ]
+}
