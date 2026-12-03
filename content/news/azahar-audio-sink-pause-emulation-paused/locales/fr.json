@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-audio-sink-pause-emulation-paused",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar met en pause la sortie audio lorsque l'émulation s'arrête pour économiser la batterie",
+  "summary": "Un nouveau rappel de pause arrête complètement le flux audio hôte lorsque l'utilisateur met l'émulation en pause, éliminant le flux silencieux à faible latence qui vidait la batterie sur les appareils Android verrouillés.",
+  "heroAlt": "Console Nintendo 3DS posée sur une table avec ses écrans éteints, représentant une session d'émulation en pause",
+  "searchKeywords": [
+    "Azahar",
+    "audio",
+    "batterie",
+    "pause",
+    "Android",
+    "émulation",
+    "3DS"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2931",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Pourquoi le flux audio continuait de tourner"
+    },
+    {
+      "type": "paragraph",
+      "text": "Lorsqu'un joueur mettait l'émulation en pause dans Azahar, le frontend coupait précédemment le volume à zéro mais laissait le récepteur audio à faible latence actif. Ce récepteur continuait à demander des données de rappel et à pousser des tampons silencieux vers l'API audio hôte (Cubeb, OpenAL ou SDL2). Sur Android, cela signifiait que le HAL audio restait éveillé, empêchant le CPU d'entrer en veille profonde pendant que l'écran était verrouillé, ce qui provoquait une décharge de batterie notable signalée dans l'issue #519."
+    },
+    {
+      "type": "heading",
+      "text": "Comment le rappel de pause arrête le flux"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le FrameLimiter possède désormais un PauseCallback qui se déclenche lorsque le thread d'émulation entre et sort de son état d'attente d'avancement de frame. Le constructeur System connecte ce rappel à DspInterface::SetOutputPaused, qui acquiert un mutex de sink et transmet la demande de pause à l'implémentation Sink active. Chaque backend — Cubeb, OpenAL, SDL2 — implémente SetPaused en appelant sa fonction native stop/start ou pause/play, afin que le périphérique audio hôte puisse passer complètement au ralenti."
+    },
+    {
+      "type": "heading",
+      "text": "Ce qui change pour les joueurs"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sur Android, mettre un jeu en pause et verrouiller l'écran ne maintient plus un flux audio actif en cours d'exécution. L'appareil peut entrer normalement dans des états de faible consommation, prolongeant l'autonomie de la batterie pendant les pauses. Les utilisateurs de bureau en bénéficient également : le périphérique audio est libéré, permettant à d'autres applications d'en réclamer l'accès exclusif ou au système de mettre hors tension le matériel audio. Le changement est transparent — la reprise de l'émulation redémarre le flux instantanément sans artefacts audibles."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et considérations restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correction peut être vérifiée en mettant l'émulation en pause sur Android, en verrouillant l'écran et en observant une réduction des wake-locks dans une trace d'historique de batterie, ou en confirmant que les mélangeurs audio de bureau montrent le flux de l'émulateur disparaître pendant la pause. La PR touche les trois backends sink et le frame limiter, donc les tests de régression devraient couvrir les cycles de pause/reprise sur chaque plateforme. Aucun travail supplémentaire n'est mentionné dans la PR, mais les futurs backends audio devront implémenter la nouvelle méthode virtuelle SetPaused."
+    }
+  ]
+}

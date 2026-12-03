@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-audio-sink-pause-emulation-paused",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Pauses Audio Output When Emulation Stops to Save Battery",
+  "summary": "A new pause callback stops the host audio stream entirely when the user pauses emulation, eliminating the silent low-latency stream that drained battery on locked Android devices.",
+  "heroAlt": "Nintendo 3DS console lying on a table with its screens off, representing a paused emulation session",
+  "searchKeywords": [
+    "Azahar",
+    "audio",
+    "battery",
+    "pause",
+    "Android",
+    "emulation",
+    "3DS"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2931",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Why the audio stream kept running"
+    },
+    {
+      "type": "paragraph",
+      "text": "When a player paused emulation in Azahar, the frontend previously muted the volume to zero but left the low-latency audio sink active. The sink continued to request callback data and push silent buffers to the host audio API (Cubeb, OpenAL, or SDL2). On Android this meant the audio HAL stayed awake, preventing the CPU from entering deep sleep while the screen was locked, which caused noticeable battery drain reported in issue #519."
+    },
+    {
+      "type": "heading",
+      "text": "How the pause callback stops the stream"
+    },
+    {
+      "type": "paragraph",
+      "text": "The FrameLimiter now owns a PauseCallback that fires when the emulation thread enters and leaves its wait-for-frame-advance state. The System constructor wires this callback to DspInterface::SetOutputPaused, which acquires a sink mutex and forwards the pause request to the active Sink implementation. Each backend — Cubeb, OpenAL, SDL2 — implements SetPaused by calling its native stop/start or pause/play function, so the host audio device can idle completely."
+    },
+    {
+      "type": "heading",
+      "text": "What changes for players"
+    },
+    {
+      "type": "paragraph",
+      "text": "On Android, pausing a game and locking the screen no longer keeps an active audio stream running. The device can enter low-power states normally, extending battery life during breaks. Desktop users also benefit: the audio device is released, so other applications can claim exclusive access or the system can power down the audio hardware. The change is transparent — resuming emulation restarts the stream instantly without audible glitches."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and remaining considerations"
+    },
+    {
+      "type": "paragraph",
+      "text": "The fix can be verified by pausing emulation on Android, locking the screen, and observing reduced wake-locks in a battery historian trace, or by confirming that desktop audio mixers show the emulator's stream disappear while paused. The PR touches all three sink backends and the frame limiter, so regression testing should cover pause/resume cycles on each platform. No further work is mentioned in the PR, but future audio backends will need to implement the new SetPaused virtual method."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-audio-sink-pause-emulation-paused",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar pausiert die Audioausgabe, wenn die Emulation stoppt, um Batterie zu sparen",
+  "summary": "Ein neuer Pause-Callback stoppt den Host-Audiostream vollständig, wenn der Benutzer die Emulation pausiert, und beseitigt den stillen Low-Latency-Stream, der auf gesperrten Android-Geräten die Batterie entleerte.",
+  "heroAlt": "Nintendo 3DS-Konsole liegt auf einem Tisch mit ausgeschalteten Bildschirmen, stellt eine pausierte Emulationssitzung dar",
+  "searchKeywords": [
+    "Azahar",
+    "Audio",
+    "Batterie",
+    "Pause",
+    "Android",
+    "Emulation",
+    "3DS"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Azahar Pull Request #2931",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Warum der Audiostream weiterlief"
+    },
+    {
+      "type": "paragraph",
+      "text": "Wenn ein Spieler die Emulation in Azahar pausierte, hatte das Frontend zuvor die Lautstärke auf null gedämpft, ließ aber den Low-Latency-Audio-Sink aktiv. Der Sink forderte weiterhin Callback-Daten an und schob stille Puffer an die Host-Audio-API (Cubeb, OpenAL oder SDL2). Auf Android bedeutete dies, dass der Audio-HAL wach blieb, was verhinderte, dass die CPU in den Tiefschlaf wechselte, während der Bildschirm gesperrt war, was einen spürbaren Akkuverbrauch verursachte, der in Issue #519 gemeldet wurde."
+    },
+    {
+      "type": "heading",
+      "text": "Wie der Pause-Callback den Stream stoppt"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der FrameLimiter besitzt nun einen Pause-Callback, der ausgelöst wird, wenn der Emulationsthread in den Wartezustand für den Frame-Vorlauf eintritt und ihn verlässt. Der System-Konstruktor verbindet diesen Callback mit DspInterface::SetOutputPaused, welcher ein Sink-Mutex erlangt und die Pausenanforderung an die aktive Sink-Implementierung weiterleitet. Jedes Backend – Cubeb, OpenAL, SDL2 – implementiert SetPaused, indem es seine native Stop/Start- oder Pause/Play-Funktion aufruft, sodass das Host-Audio-Gerät vollständig in den Leerlauf versetzt werden kann."
+    },
+    {
+      "type": "heading",
+      "text": "Was sich für Spieler ändert"
+    },
+    {
+      "type": "paragraph",
+      "text": "Auf Android führt das Pausieren eines Spiels und das Sperren des Bildschirms nicht mehr dazu, dass ein aktiver Audiostream weiterläuft. Das Gerät kann nun normal in Energiesparzustände wechseln, was die Akkulaufzeit während Pausen verlängert. Auch Desktop-Nutzer profitieren: Das Audiogerät wird freigegeben, sodass andere Anwendungen exklusiven Zugriff beanspruchen oder das System die Audiohardware herunterfahren kann. Die Änderung ist transparent – das Fortsetzen der Emulation startet den Stream sofort ohne hörbare Artefakte."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikation und verbleibende Überlegungen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Korrektur kann verifiziert werden, indem man die Emulation auf Android pausiert, den Bildschirm sperrt und reduzierte Wake-Locks in einem Battery-Historian-Trace beobachtet, oder indem man bestätigt, dass Desktop-Audio-Mixer den Stream des Emulators während der Pause nicht mehr anzeigen. Der PR betrifft alle drei Sink-Backends und den Frame-Limiter, daher sollten Regressionstests Pause/Resume-Zyklen auf jeder Plattform abdecken. Im PR wird keine weitere Arbeit erwähnt, aber zukünftige Audio-Backends müssen die neue virtuelle Methode SetPaused implementieren."
+    }
+  ]
+}

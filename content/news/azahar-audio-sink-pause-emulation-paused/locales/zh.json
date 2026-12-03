@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-audio-sink-pause-emulation-paused",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar 在模拟停止时暂停音频输出以节省电量",
+  "summary": "新的暂停回调在用户暂停模拟时完全停止主机音频流，消除了在锁屏的 Android 设备上耗电的静音低延迟流。",
+  "heroAlt": "放在桌面上且屏幕关闭的 Nintendo 3DS 主机，代表暂停的模拟会话",
+  "searchKeywords": [
+    "Azahar",
+    "audio",
+    "音频",
+    "battery",
+    "电池",
+    "pause",
+    "暂停",
+    "Android",
+    "emulation",
+    "模拟"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "audio": "音频"
+  },
+  "sourceLabels": {
+    "change": "Azahar 拉取请求 #2931",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "音频流为何持续运行"
+    },
+    {
+      "type": "paragraph",
+      "text": "当玩家在 Azahar 中暂停模拟时，前端之前仅将音量静音为零，但保持低延迟音频接收器处于活动状态。接收器继续请求回调数据并将静音缓冲区推送到主机音频 API（Cubeb、OpenAL 或 SDL2）。在 Android 上，这意味着音频 HAL 保持唤醒状态，阻止 CPU 在屏幕锁定时进入深度睡眠，导致 issue #519 中报告的明显电量消耗。"
+    },
+    {
+      "type": "heading",
+      "text": "暂停回调如何停止流"
+    },
+    {
+      "type": "paragraph",
+      "text": "FrameLimiter 现在拥有一个 PauseCallback，当模拟线程进入和离开等待帧推进状态时触发。System 构造函数将此回调连接到 DspInterface::SetOutputPaused，后者获取接收器互斥锁并将暂停请求转发给活动的 Sink 实现。每个后端 —— Cubeb、OpenAL、SDL2 —— 通过调用其原生的 stop/start 或 pause/play 函数来实现 SetPaused，从而使主机音频设备能够完全空闲。"
+    },
+    {
+      "type": "heading",
+      "text": "玩家体验的变化"
+    },
+    {
+      "type": "paragraph",
+      "text": "在 Android 上，暂停游戏并锁屏不再保持活动的音频流运行。设备可以正常进入低功耗状态，在休息期间延长电池续航。桌面用户也受益：音频设备被释放，因此其他应用程序可以申请独占访问，或系统可以关闭音频硬件。该更改是透明的 —— 恢复模拟会即时重启流，且无可听见的故障。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与剩余考量"
+    },
+    {
+      "type": "paragraph",
+      "text": "可通过在 Android 上暂停模拟、锁屏，并在 battery historian 跟踪中观察到减少的唤醒锁来验证修复，或通过确认桌面音频混合器显示模拟器的流在暂停时消失来验证。该 PR 涉及所有三个接收器后端和帧限制器，因此回归测试应覆盖每个平台上的暂停/恢复周期。PR 中未提及进一步工作，但未来的音频后端将需要实现新的 SetPaused 虚方法。"
+    }
+  ]
+}

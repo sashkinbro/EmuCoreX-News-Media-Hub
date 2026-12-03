@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-audio-sink-pause-emulation-paused",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Menghentikan Output Audio Saat Emulasi Berhenti untuk Menghemat Baterai",
+  "summary": "Callback pause baru menghentikan stream audio host sepenuhnya saat pengguna menjeda emulasi, menghilangkan stream low-latency diam yang menguras baterai pada perangkat Android terkunci.",
+  "heroAlt": "Konsol Nintendo 3DS tergeletak di meja dengan layarnya mati, merepresentasikan sesi emulasi dijeda",
+  "searchKeywords": [
+    "Azahar",
+    "audio",
+    "baterai",
+    "jeda",
+    "Android",
+    "emulasi",
+    "3DS"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2931",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mengapa stream audio terus berjalan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Saat pemain menjeda emulasi di Azahar, frontend sebelumnya mematikan volume ke nol tetapi membiarkan sink audio low-latency tetap aktif. Sink terus meminta data callback dan mendorong buffer diam ke API audio host (Cubeb, OpenAL, atau SDL2). Di Android, hal ini berarti audio HAL tetap terjaga, mencegah CPU memasuki deep sleep saat layar terkunci, yang menyebabkan pengurasan baterai yang terlihat seperti yang dilaporkan di issue #519."
+    },
+    {
+      "type": "heading",
+      "text": "Bagaimana callback pause menghentikan stream"
+    },
+    {
+      "type": "paragraph",
+      "text": "FrameLimiter kini memiliki PauseCallback yang terpicu saat thread emulasi memasuki dan meninggalkan state wait-for-frame-advance. Konstruktor System menghubungkan callback ini ke DspInterface::SetOutputPaused, yang mengakuisisi mutex sink dan meneruskan permintaan pause ke implementasi Sink aktif. Setiap backend — Cubeb, OpenAL, SDL2 — mengimplementasikan SetPaused dengan memanggil fungsi native stop/start atau pause/play, sehingga perangkat audio host dapat idle sepenuhnya."
+    },
+    {
+      "type": "heading",
+      "text": "Apa yang berubah bagi pemain"
+    },
+    {
+      "type": "paragraph",
+      "text": "Di Android, menjeda game dan mengunci layar tidak lagi menjaga stream audio aktif berjalan. Perangkat dapat memasuki state low-power secara normal, memperpanjang umur baterai selama jeda. Pengguna desktop juga mendapat manfaat: perangkat audio dilepaskan, sehingga aplikasi lain dapat mengklaim akses eksklusif atau sistem dapat mematikan hardware audio. Perubahan ini transparan — melanjutkan emulasi memulai ulang stream secara instan tanpa glitch yang terdengar."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan pertimbangan tersisa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perbaikan dapat diverifikasi dengan menjeda emulasi di Android, mengunci layar, dan mengamati wake-locks yang berkurang dalam trace battery historian, atau dengan memastikan bahwa mixer audio desktop menampilkan stream emulator menghilang saat dijeda. PR ini menyentuh ketiga backend sink dan frame limiter, sehingga pengujian regresi harus mencakup siklus pause/resume di setiap platform. Tidak ada pekerjaan lebih lanjut yang disebutkan dalam PR, tetapi backend audio masa depan akan perlu mengimplementasikan metode virtual SetPaused baru."
+    }
+  ]
+}

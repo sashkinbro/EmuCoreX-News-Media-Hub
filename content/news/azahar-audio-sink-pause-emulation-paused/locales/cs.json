@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-audio-sink-pause-emulation-paused",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar pozastavuje zvukový výstup, když emulace zastaví, aby šetřil baterii",
+  "summary": "Nový zpětné volání pozastavení zcela zastaví hostitelský zvukový proud, když uživatel pozastaví emulaci, čímž eliminuje tichý proud s nízkou latencí, který vybíjel baterii na zamčených zařízeních Android.",
+  "heroAlt": "Konzole Nintendo 3DS ležící na stole s vypnutými obrazovkami, představující pozastavenou emulační relaci",
+  "searchKeywords": [
+    "Azahar",
+    "zvuk",
+    "baterie",
+    "pozastavení",
+    "Android",
+    "emulace",
+    "3DS"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "audio": "Zvuk"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2931",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Proč zvukový proud běžel dál"
+    },
+    {
+      "type": "paragraph",
+      "text": "Když hráč pozastavil emulaci v Azaharu, frontend dříve ztlumil hlasitost na nulu, ale nechal aktivní zvukový sink s nízkou latencí. Sink nadále požadoval data zpětného volání a posílal tiché buffery do hostitelského zvukového API (Cubeb, OpenAL nebo SDL2). Na Androidu to znamenalo, že zvukový HAL zůstal probouzený, čímž bránil CPU ve vstupu do hlubokého spánku, zatímco byla obrazovka zamčená, což způsobilo výrazné vybíjení baterie nahlášené v issue #519."
+    },
+    {
+      "type": "heading",
+      "text": "Jak zpětné volání pozastavení zastaví proud"
+    },
+    {
+      "type": "paragraph",
+      "text": "FrameLimiter nyní vlastní PauseCallback, který se spustí, když emulační vlákno vstoupí do stavu čekání na posun snímku a z něj vyjde. Konstruktor System propojí toto zpětné volání s DspInterface::SetOutputPaused, které získane mutex sinku a předá požadavek na pozastavení aktivní implementaci Sink. Každý backend – Cubeb, OpenAL, SDL2 – implementuje SetPaused voláním své nativní funkce stop/start nebo pause/play, takže hostitelské zvukové zařízení může zcela odpočinout."
+    },
+    {
+      "type": "heading",
+      "text": "Co se mění pro hráče"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na Androidu pozastavení hry a zamknutí obrazovky již neudržuje aktivní zvukový proud. Zařízení může normálně vstupovat do stavů nízké spotřeby, čímž prodlužuje výdrž baterie během přestávek. Uživatelé desktopů také profitují: zvukové zařízení je uvolněno, takže jiné aplikace mohou získat exkluzivní přístup nebo systém může vypnout zvukový hardware. Změna je transparentní – obnovení emulace okamžitě restartuje proud bez slyšitelných chyb."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a zbývající úvahy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oprava lze ověřit pozastavením emulace na Androidu, zamknutím obrazovky a pozorováním snížených wake-locků v trasování baterie (battery historian), nebo potvrzením, že desktopové zvukové mixéry ukazují zánik proudu emulátoru během pozastavení. PR ovlivňuje všechny tři sinkové backends a frame limiter, proto by regresní testování mělo pokrývat cykly pozastavení/obnovení na každé platformě. V PR není zmíněna žádná další práce, ale budoucí zvukové backends budou muset implementovat novou virtuální metodu SetPaused."
+    }
+  ]
+}

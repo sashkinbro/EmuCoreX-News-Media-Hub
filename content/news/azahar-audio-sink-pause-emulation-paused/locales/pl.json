@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-audio-sink-pause-emulation-paused",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar wstrzymuje wyjście audio, gdy emulacja zatrzymuje się, aby oszczędzać baterię",
+  "summary": "Nowy callback pauzy całkowicie zatrzymuje strumień audio hosta, gdy użytkownik pauzuje emulację, eliminując cichy strumień o niskim opóźnieniu, który rozładowywał baterię na zablokowanych urządzeniach z Androidem.",
+  "heroAlt": "Konsola Nintendo 3DS leżąca na stole z wyłączonymi ekranami, przedstawiająca zapauzowaną sesję emulacji",
+  "searchKeywords": [
+    "Azahar",
+    "audio, dźwięk",
+    "battery, bateria",
+    "pause, pauza",
+    "Android",
+    "emulation, emulacja",
+    "3DS"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2931",
+    "implementation": "Patch i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Dlaczego strumień audio nadal działał"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gdy gracz pauzował emulację w Azahar, frontend wcześniej wyciszał głośność do zera, ale pozostawiał aktywny ujście audio o niskim opóźnieniu. Ujście to nadal żądało danych wywołania zwrotnego i wysyłało bufory ciszy do hostowego API audio (Cubeb, OpenAL lub SDL2). Na Androidzie oznaczało to, że warstwa HAL audio pozostała aktywna, uniemożliwiając procesorowi wejście w tryb głębokiego snu, gdy ekran był zablokowany, co powodowało zauważalne zużycie baterii zgłoszone w issue #519."
+    },
+    {
+      "type": "heading",
+      "text": "Jak callback pauzy zatrzymuje strumień"
+    },
+    {
+      "type": "paragraph",
+      "text": "FrameLimiter teraz posiada PauseCallback, który uruchamia się, gdy wątek emulacji wchodzi i opuszcza stan oczekiwania na przejście do następnej klatki. Konstruktor System podłącza ten callback do DspInterface::SetOutputPaused, który uzyskuje mutex ujścia i przekazuje żądanie pauzy do aktywnej implementacji Sink. Każdy backend — Cubeb, OpenAL, SDL2 — implementuje SetPaused wywołując swoją natywną funkcję stop/start lub pause/play, dzięki czemu urządzenie audio hosta może całkowicie przejść w stan bezczynności."
+    },
+    {
+      "type": "heading",
+      "text": "Co się zmienia dla graczy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na Androidzie pauzowanie gry i blokowanie ekranu nie powoduje już utrzymywania aktywnego strumienia audio. Urządzenie może normalnie wejść w stany niskiego zużycia energii, co wydłuża czas pracy baterii w trakcie przerw. Użytkownicy komputerów stacjonarnych również zyskują: urządzenie audio jest zwalniane, dzięki czemu inne aplikacje mogą uzyskać dostęp wyłączny lub system może wyłączyć sprzęt audio. Zmiana jest transparentna — wznawianie emulacji natychmiast ponownie uruchamia strumień bez słyszalnych zakłóceń."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i pozostałe kwestie"
+    },
+    {
+      "type": "paragraph",
+      "text": "Naprawę można zweryfikować, pauzując emulację na Androidzie, blokując ekran i obserwując zmniejszoną liczbę wake-locków w śladzie battery historian, lub potwierdzając, że miksery audio na komputerach stacjonarnych pokazują zniknięcie strumienia emulatora podczas pauzy. PR dotyka wszystkich trzech backendów ujścia oraz limitera klatek, dlatego testy regresyjne powinny obejmować cykle pauza/wznowienie na każdej platformie. W PR nie wspomniano o dalszej pracy, ale przyszłe backendy audio będą musiały zaimplementować nową wirtualną metodę SetPaused."
+    }
+  ]
+}

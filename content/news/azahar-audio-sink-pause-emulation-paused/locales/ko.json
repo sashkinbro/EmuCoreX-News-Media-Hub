@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-audio-sink-pause-emulation-paused",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar, 배터리 절약을 위해 에뮬레이션 정지 시 오디오 출력 일시 중지",
+  "summary": "새로운 일시 중지 콜백은 사용자가 에뮬레이션을 일시 중지할 때 호스트 오디오 스트림을 완전히 정지시켜, 잠긴 Android 기기에서 배터리를 소모하던 무음 저지연 스트림을 제거합니다.",
+  "heroAlt": "화면이 꺼진 채로 테이블 위에 놓인 Nintendo 3DS 콘솔, 일시 중지된 에뮬레이션 세션을 나타냄",
+  "searchKeywords": [
+    "Azahar",
+    "오디오",
+    "배터리",
+    "일시 중지",
+    "Android",
+    "에뮬레이션",
+    "3DS"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "audio": "오디오"
+  },
+  "sourceLabels": {
+    "change": "Azahar 풀 리퀘스트 #2931",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "오디오 스트림이 계속 실행되던 이유"
+    },
+    {
+      "type": "paragraph",
+      "text": "플레이어가 Azahar에서 에뮬레이션을 일시 중지하면, 프론트엔드는 이전에 볼륨을 0으로 음소거했지만 저지연 오디오 싱크를 활성 상태로 두었습니다. 싱크는 계속해서 콜백 데이터를 요청하고 무음 버퍼를 호스트 오디오 API(Cubeb, OpenAL, SDL2)로 푸시했습니다. Android에서는 이로 인해 오디오 HAL이 깨어 있는 상태를 유지하여, 화면이 잠겨 있는 동안 CPU가 딥 슬립 모드로 진입하는 것을 막았고, 이는 이슈 #519에서 보고된 눈에 띄는 배터리 소모를 초래했습니다."
+    },
+    {
+      "type": "heading",
+      "text": "일시 중지 콜백이 스트림을 정지하는 방식"
+    },
+    {
+      "type": "paragraph",
+      "text": "이제 FrameLimiter는 에뮬레이션 스레드가 프레임 대기 상태에 진입하고 벗어날 때 실행되는 PauseCallback을 가집니다. System 생성자는 이 콜백을 DspInterface::SetOutputPaused에 연결하며, 이는 싱크 뮤텍스를 획득하고 일시 중지 요청을 활성 Sink 구현체로 전달합니다. 각 백엔드(Cubeb, OpenAL, SDL2)는 네이티브 stop/start 또는 pause/play 함수를 호출하여 SetPaused를 구현하므로, 호스트 오디오 장치가 완전히 유휴 상태가 될 수 있습니다."
+    },
+    {
+      "type": "heading",
+      "text": "플레이어에게 달라지는 점"
+    },
+    {
+      "type": "paragraph",
+      "text": "Android에서는 게임을 일시 중지하고 화면을 잠가도 더 이상 활성 오디오 스트림이 실행되지 않습니다. 기기가 정상적으로 저전력 상태에 진입할 수 있어, 휴식 시간 동안 배터리 수명이 연장됩니다. 데스크톱 사용자도 이점을 얻습니다: 오디오 장치가 해제되어 다른 애플리케이션이 독점 액세스를 주장하거나 시스템이 오디오 하드웨어의 전원을 끌 수 있습니다. 이 변경은 투명하게 작동합니다 — 에뮬레이션을 재개하면 스트림이 즉시 재시작되며 가청 글리치 없이 작동합니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 남은 고려 사항"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 수정은 Android에서 에뮬레이션을 일시 중지하고 화면을 잠근 뒤, 배터리 히스토리언 추적에서 줄어든 웨이크락을 관찰하거나, 데스크톱 오디오 믹서에서 일시 중지 중 에뮬레이터의 스트림이 사라지는 것을 확인함으로써 검증할 수 있습니다. 이 PR은 세 가지 싱크 백엔드와 프레임 리미터 모두를 수정하므로, 회귀 테스트는 각 플랫폼에서 일시 중지/재개 주기를 포함해야 합니다. PR에는 추가 작업이 언급되지 않았지만, 향후 오디오 백엔드는 새로운 SetPaused 가상 메서드를 구현해야 합니다."
+    }
+  ]
+}

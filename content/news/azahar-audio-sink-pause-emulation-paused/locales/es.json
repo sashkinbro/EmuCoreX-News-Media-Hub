@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-audio-sink-pause-emulation-paused",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar pausa la salida de audio cuando la emulación se detiene para ahorrar batería",
+  "summary": "Una nueva devolución de llamada de pausa detiene por completo el flujo de audio del host cuando el usuario pausa la emulación, eliminando el flujo silencioso de baja latencia que agotaba la batería en dispositivos Android bloqueados.",
+  "heroAlt": "Consola Nintendo 3DS sobre una mesa con las pantallas apagadas, representando una sesión de emulación pausada",
+  "searchKeywords": [
+    "Azahar",
+    "audio",
+    "batería",
+    "pausa",
+    "Android",
+    "emulación",
+    "3DS"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Azahar solicitud de extracción #2931",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Por qué el flujo de audio seguía ejecutándose"
+    },
+    {
+      "type": "paragraph",
+      "text": "Cuando un jugador pausaba la emulación en Azahar, el frontend anteriormente silenciaba el volumen a cero pero dejaba activo el sumidero de audio de baja latencia. El sumidero continuaba solicitando datos de devolución de llamada y enviando búferes silenciosos a la API de audio del host (Cubeb, OpenAL o SDL2). En Android, esto significaba que el HAL de audio permanecía activo, impidiendo que la CPU entrara en suspensión profunda mientras la pantalla estaba bloqueada, lo que causaba un notable agotamiento de la batería reportado en el issue #519."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo la devolución de llamada de pausa detiene el flujo"
+    },
+    {
+      "type": "paragraph",
+      "text": "El FrameLimiter ahora posee una PauseCallback que se dispara cuando el hilo de emulación entra y sale de su estado de espera de avance de frame. El constructor de System conecta esta devolución de llamada a DspInterface::SetOutputPaused, que adquiere un mutex del sumidero y reenvía la solicitud de pausa a la implementación activa de Sink. Cada backend — Cubeb, OpenAL, SDL2 — implementa SetPaused llamando a su función nativa stop/start o pause/play, de modo que el dispositivo de audio del host pueda quedar completamente inactivo."
+    },
+    {
+      "type": "heading",
+      "text": "Qué cambia para los jugadores"
+    },
+    {
+      "type": "paragraph",
+      "text": "En Android, pausar un juego y bloquear la pantalla ya no mantiene un flujo de audio activo en ejecución. El dispositivo puede entrar en estados de bajo consumo normalmente, prolongando la duración de la batería durante los descansos. Los usuarios de escritorio también se benefician: el dispositivo de audio se libera, por lo que otras aplicaciones pueden reclamar acceso exclusivo o el sistema puede apagar el hardware de audio. El cambio es transparente: reanudar la emulación reinicia el flujo instantáneamente sin artefactos audibles."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y consideraciones restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "La corrección puede verificarse pausando la emulación en Android, bloqueando la pantalla y observando una reducción de los wake-locks en un registro de battery historian, o confirmando que los mezcladores de audio de escritorio muestren que el flujo del emulador desaparece mientras está pausado. El PR afecta a los tres backends de sumidero y al limitador de frames, por lo que las pruebas de regresión deben cubrir ciclos de pausa/reanudación en cada plataforma. No se menciona trabajo adicional en el PR, pero los futuros backends de audio deberán implementar el nuevo método virtual SetPaused."
+    }
+  ]
+}
