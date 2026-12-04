@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-initialize-terminate-guards",
+  "locale": "ja",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3KがGXMの二重初期化および不正な終了呼び出しに対するガードを追加",
+  "summary": "PlayStation VitaエミュレーターがGXMライブラリの初期化状態を追跡するようになり、ゲームがsceGxmInitializeを二度呼び出したり、対応する初期化なしでsceGxmTerminateを呼び出したりすることを防ぐようになりました。以前は失敗していた自動テストがパスするようになっています。",
+  "heroAlt": "ニュートラルな背景にOLEDスクリーンとデュアルアナログスティックを表示したPlayStation Vita携帯ゲーム機",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "PlayStation Vita エミュレーター",
+    "GXM",
+    "graphics library",
+    "グラフィックスライブラリ",
+    "initialization",
+    "初期化",
+    "sceGxmInitialize",
+    "sceGxmTerminate"
+  ],
+  "categoryLabels": {
+    "emulation": "エミュレーション",
+    "compatibility": "互換性"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4536",
+    "implementation": "パッチおよびレビュー"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "GXM実装における欠落していたもの"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3KのオリジナルのGXMモジュールは、sceGxmInitializeが既に呼び出されたかどうかを追跡していませんでした。これは、ゲームがエラーなしで関数を二度呼び出すことができ、初期化が行われていない場合でもsceGxmTerminateが成功してしまうことを意味していました。実機ではライブラリが内部的に初期化フラグを保持しているため、そのような誤用は無視されるか、エラーコードが返されます。このガードの欠如により、自動テストのgxm_initialize_twiceが失敗し、エミュレーターの動作が実機と乖離していることが示されていました。"
+    },
+    {
+      "type": "heading",
+      "text": "変更の仕組み"
+    },
+    {
+      "type": "paragraph",
+      "text": "vita3k/gxm/include/gxm/state.h内のGxmState構造体に、initializedという名前のブール型フィールドが追加されました。このフラグはsceGxmInitialize内でtrueに設定され、sceGxmTerminate内でfalseにリセットされます。両関数は現在このフラグをチェックします。2回目の初期化は内部リソースを再初期化する代わりにエラーを返し、対応する初期化なしでの終了も同様にエラーを返します。display_queue_destroyヘルパーは、エラーを黙って無視するのではなく伝播するように更新され、クリーンアップの失敗が呼び出し元から確認できるようになりました。"
+    },
+    {
+      "type": "heading",
+      "text": "プレイヤーと互換性への影響"
+    },
+    {
+      "type": "paragraph",
+      "text": "レベルの再読み込み時やグラフィックスコンテキストの切り替え時など、意図的または意図せずsceGxmInitializeを複数回呼び出すゲームは、実機のVitaと同じエラーコードを受け取るようになります。これにより、ディスプレイキューのリークやシェーダーキャッシュの破損といった未定義の動作が防止されます。以前は失敗していた自動テストのgxm_initialize_twiceがパスするようになり、エミュレーターが期待されるAPIコントラクトに準拠していることが確認されました。すでに正しい初期化/終了シーケンスに従っているタイトルには影響ありません。"
+    },
+    {
+      "type": "heading",
+      "text": "検証と今後の検討事項"
+    },
+    {
+      "type": "paragraph",
+      "text": "この変更は既存の自動テストスイートによってカバーされており、gxm_initialize_twiceテストを実行することでガードが機能していることが確認できます。開発者は、初期化前にsceGxmTerminateを呼び出す手動テストを追加して、エラーが返されることを検証することも可能です。チェックは単一のブール値の読み取りであるため、パフォーマンスへの影響は予想されません。今後の作業として、ネストされたコンテキスト作成のより厳格な検証や、タイトルがそれらのエッジケースに依存している場合に備えたスレッドごとの初期化状態の追跡などが含まれる可能性があります。"
+    }
+  ]
+}

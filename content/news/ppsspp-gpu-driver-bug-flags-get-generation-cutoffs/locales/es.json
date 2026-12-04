@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-gpu-driver-bug-flags-get-generation-cutoffs",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP añade límites de generación de GPU para solucionar errores de controladores",
+  "summary": "Las soluciones para errores de controladores de PowerVR, Adreno y Mali ahora se dirigen a generaciones de GPU específicas en lugar de a proveedores completos. Un nuevo flag headless permite a los desarrolladores probar si un dispositivo todavía necesita cada solución.",
+  "heroAlt": "Una consola PlayStation Portable descansando sobre un escritorio junto a un smartphone moderno, representando la emulación a través de generaciones de hardware.",
+  "searchKeywords": [
+    "PPSSPP",
+    "GPU driver bugs",
+    "errores de controladores de GPU",
+    "PowerVR Rogue",
+    "Adreno",
+    "Mali",
+    "Vulkan",
+    "emulation accuracy",
+    "precisión de emulación"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23271",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Por qué las soluciones generales se convirtieron en un problema"
+    },
+    {
+      "type": "paragraph",
+      "text": "PPSSPP ha mantenido durante mucho tiempo una lista de flags de errores de controladores de GPU que habilitan soluciones para problemas de renderizado específicos. Muchos de estos flags se aplicaban a todo un proveedor (todos los PowerVR, todos los Adreno, todos los Mali) porque el error se vio por primera vez en un dispositivo y no había una forma sencilla de probar hardware más nuevo. Con el tiempo, esto significó que las GPU modernas ejecutaban soluciones innecesarias que podían reducir el rendimiento o introducir diferencias visuales sutiles. El proyecto necesitaba una forma de limitar cada solución a las generaciones de hardware que realmente la requerían, y un método para verificar si un dispositivo determinado todavía presentaba el error."
+    },
+    {
+      "type": "heading",
+      "text": "Límites de generación para PowerVR, Adreno y Mali"
+    },
+    {
+      "type": "paragraph",
+      "text": "El pull request introduce límites de hardware aproximados para los flags más impactantes. En PowerVR Vulkan, las soluciones `EQUAL_DEPTH_TEST_BROKEN` y `RASTER_DEPTH_COPY_INEXACT` ahora están habilitadas solo para las GPU de la serie Rogue (Series 6 a 9, como G6xxx, GE8320, GT7600). Una BXM-8-256 (Moto G54) renderiza los fotogramas de prueba correctamente sin ellas, mientras que una GE8320 todavía necesita ambas. Las familias más nuevas (series B, C, D) están excluidas explícitamente de la comprobación Rogue porque los controladores antiguos las reportaban erróneamente como Rogue. Para Adreno, el flag `NO_DEPTH_CANNOT_DISCARD_STENCIL_ADRENO` ahora está configurado en las GPU Adreno 7xx, 8xx y Snapdragon X después de que el error reapareciera en una Adreno 840 y una X1-85; el antiguo `ADRENO_DISCARD_DEPTH_REJECTED` permanece limitado a la serie 6xx. Mali mantiene `NO_DEPTH_CANNOT_DISCARD_STENCIL_MALI` en una G57 con el controlador r54, por lo que aún no se ha añadido ningún límite allí. Turnip, el controlador Vulkan de Freedreno, no recibe ninguna de las soluciones de Qualcomm y ahora se detecta por su ID de controlador Vulkan además de por su nombre."
+    },
+    {
+      "type": "heading",
+      "text": "Flag headless para verificación en el dispositivo"
+    },
+    {
+      "type": "paragraph",
+      "text": "Una nueva opción de línea de comandos `--ignore-gpu-bugs=NAME,...` (solo para headless) permite a los desarrolladores desactivar soluciones específicas en tiempo de ejecución. Esto hace posible renderizar el mismo volcado de fotogramas con y sin una solución en el mismo dispositivo y comparar los resultados. Si las imágenes coinciden, la GPU ya no necesita esa solución. El flag acepta nombres de errores separados por comas tal como se definen en `Draw::Bugs`, y el ejecutor headless advierte si un error solicitado no está configurado actualmente para la GPU. Esta herramienta se utilizó para establecer los límites anteriores y ahora está disponible para cualquiera que pruebe nuevos dispositivos o actualizaciones de controladores."
+    },
+    {
+      "type": "heading",
+      "text": "Flags obsoletos documentados y brechas conocidas restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tres flags — `EQUAL_WZ_CORRUPTS_DEPTH`, `SUBPASS_FEEDBACK_BROKEN` y `EMPTY_RENDERPASS_BROKEN_MALI` — todavía están configurados en la máscara de bits de errores, pero nada en el código base los lee ya. Ahora están anotados como obsoletos (dead) en `thin3d.h` con el commit que eliminó sus consumidores, preservando un registro de qué GPU los activaban alguna vez. El nuevo `docs/gpu-driver-bugs.md` resume el estado actual: Mali todavía necesita `RASTER_DEPTH_COPY_INEXACT` en OpenGL; el problema de z-fighting de Adreno 5xx en Vulkan no tiene solución; el fallback de blending de doble fuente no es exacto en Intel Iris Xe; y la solución de stencil de Mali sigue siendo necesaria en una G78 con el controlador r38p0 (58 volcados de fotogramas fallan sin ella). Se señalan los riesgos de regresión: una GPU PowerVR omitida por la comprobación de nombre Rogue perdería las soluciones de prueba de profundidad, Adreno 7xx/8xx/X ahora pagan un pequeño coste al escribir profundidad de fragmento en dibujos solo de stencil, y Turnip pierde la solución de stencil 5xx y la prohibición de MSAA anterior a 6xx."
+    }
+  ]
+}

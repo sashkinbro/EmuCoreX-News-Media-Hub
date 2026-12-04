@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-initialize-terminate-guards",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K aggiunge protezioni contro il doppio GXM Initialize e chiamate Terminate non valide",
+  "summary": "L'emulatore PlayStation Vita ora traccia lo stato di inizializzazione della libreria GXM, impedendo ai giochi di chiamare sceGxmInitialize due volte o sceGxmTerminate senza una corrispondente inizializzazione. Un autotest precedentemente fallito ora viene superato.",
+  "heroAlt": "Una console portatile PlayStation Vita che mostra il suo schermo OLED e i doppi stick analogici su uno sfondo neutro",
+  "searchKeywords": [
+    "Vita3K",
+    "emulatore PlayStation Vita",
+    "GXM",
+    "libreria grafica",
+    "inizializzazione",
+    "sceGxmInitialize",
+    "sceGxmTerminate"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "compatibility": "Compatibilità"
+  },
+  "sourceLabels": {
+    "change": "Pull request Vita3K #4536",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Cosa mancava nell'implementazione GXM"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il modulo GXM originale in Vita3K non tracciava se sceGxmInitialize fosse già stato chiamato. Ciò significava che un gioco poteva invocare la funzione una seconda volta senza errori, e sceGxmTerminate avrebbe avuto successo anche quando non era avvenuta alcuna inizializzazione precedente. Sull'hardware reale la libreria mantiene un flag di inizializzazione interno, quindi tale uso improprio verrebbe ignorato o restituirebbe un codice di errore. La protezione mancante causava il fallimento dell'autotest gxm_initialize_twice, segnalando che il comportamento dell'emulatore divergeva da quello della console."
+    },
+    {
+      "type": "heading",
+      "text": "Come funziona la modifica"
+    },
+    {
+      "type": "paragraph",
+      "text": "Un campo booleano chiamato initialized è stato aggiunto alla struttura GxmState in vita3k/gxm/include/gxm/state.h. Il flag viene impostato su true all'interno di sceGxmInitialize e reimpostato su false all'interno di sceGxmTerminate. Entrambe le funzioni ora controllano il flag: una seconda inizializzazione restituisce un errore invece di reinizializzare le risorse interne, e una terminazione senza una corrispondente inizializzazione restituisce anch'essa un errore. L'helper display_queue_destroy è stato aggiornato per propagare gli errori di attesa invece di ignorarli silenziosamente, assicurando che i fallimenti di pulizia siano visibili ai chiamanti."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto sui giocatori e compatibilità"
+    },
+    {
+      "type": "paragraph",
+      "text": "I giochi che chiamano accidentalmente o intenzionalmente sceGxmInitialize più volte — ad esempio durante il ricaricamento dei livelli o quando si passa da un contesto grafico all'altro — ora riceveranno gli stessi codici di errore che otterrebbero su una Vita reale. Questo previene comportamenti indefiniti come la perdita di code di visualizzazione o il danneggiamento delle cache degli shader. L'autotest gxm_initialize_twice precedentemente fallito ora viene superato, confermando che l'emulatore rispetta il contratto API previsto. I titoli che seguivano già la corretta sequenza di inizializzazione/terminazione non sono influenzati."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e considerazioni future"
+    },
+    {
+      "type": "paragraph",
+      "text": "La modifica è coperta dalla suite di autotest esistente; l'esecuzione del test gxm_initialize_twice conferma che la protezione funziona. Gli sviluppatori possono anche aggiungere test manuali che chiamano sceGxmTerminate prima di qualsiasi inizializzazione per verificare il ritorno dell'errore. Non è previsto alcun impatto sulle prestazioni poiché il controllo è una singola lettura booleana. Il lavoro futuro potrebbe includere una validazione più rigorosa della creazione di contesti nidificati o il tracciamento dello stato di inizializzazione per thread se alcuni titoli dovessero fare affidamento su tali casi limite."
+    }
+  ]
+}

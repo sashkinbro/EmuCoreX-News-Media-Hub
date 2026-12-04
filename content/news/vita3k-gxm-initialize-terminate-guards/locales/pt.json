@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-initialize-terminate-guards",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K adiciona proteções contra inicialização dupla do GXM e chamadas de encerramento inválidas",
+  "summary": "O emulador de PlayStation Vita agora rastreia o estado de inicialização da biblioteca GXM, impedindo que jogos chamem sceGxmInitialize duas vezes ou sceGxmTerminate sem uma inicialização correspondente. Um teste automático que falhava anteriormente agora passa.",
+  "heroAlt": "Um console portátil PlayStation Vita exibindo sua tela OLED e dois analógicos em um fundo neutro",
+  "searchKeywords": [
+    "Vita3K",
+    "emulador de PlayStation Vita",
+    "GXM",
+    "biblioteca gráfica",
+    "inicialização",
+    "sceGxmInitialize",
+    "sceGxmTerminate"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "compatibility": "Compatibilidade"
+  },
+  "sourceLabels": {
+    "change": "Pull request #4536 do Vita3K",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "O que faltava na implementação do GXM"
+    },
+    {
+      "type": "paragraph",
+      "text": "O módulo GXM original no Vita3K não rastreava se sceGxmInitialize já havia sido chamado. Isso significava que um jogo poderia invocar a função uma segunda vez sem erro, e sceGxmTerminate teria sucesso mesmo quando nenhuma inicialização anterior tivesse ocorrido. No hardware real, a biblioteca mantém um sinalizador de inicialização interno, portanto, tal uso indevido seria ignorado ou retornaria um código de erro. A proteção ausente fazia com que o teste automático gxm_initialize_twice falhasse, sinalizando que o comportamento do emulador divergia do console."
+    },
+    {
+      "type": "heading",
+      "text": "Como a mudança funciona"
+    },
+    {
+      "type": "paragraph",
+      "text": "Um campo booleano chamado initialized foi adicionado à estrutura GxmState em vita3k/gxm/include/gxm/state.h. O sinalizador é definido como true dentro de sceGxmInitialize e redefinido para false dentro de sceGxmTerminate. Ambas as funções agora verificam o sinalizador: uma segunda inicialização retorna um erro em vez de reinicializar os recursos internos, e um encerramento sem uma inicialização correspondente também retorna um erro. O auxiliar display_queue_destroy foi atualizado para propagar erros de espera em vez de ignorá-los silenciosamente, garantindo que falhas de limpeza sejam visíveis para quem as chama."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto nos jogadores e compatibilidade"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jogos que acidental ou intencionalmente chamam sceGxmInitialize várias vezes — por exemplo, durante recarregamentos de nível ou ao alternar entre contextos gráficos — agora receberão os mesmos códigos de erro que receberiam em um Vita real. Isso evita comportamentos indefinidos, como vazamento de filas de exibição ou corrupção de caches de shader. O teste automático gxm_initialize_twice, que falhava anteriormente, agora passa, confirmando que o emulador corresponde ao contrato de API esperado. Títulos que já seguiam a sequência correta de inicialização/encerramento não são afetados."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e considerações futuras"
+    },
+    {
+      "type": "paragraph",
+      "text": "A mudança é coberta pelo conjunto de testes automáticos existente; executar o teste gxm_initialize_twice confirma que a proteção funciona. Os desenvolvedores também podem adicionar testes manuais que chamam sceGxmTerminate antes de qualquer inicialização para verificar o retorno de erro. Nenhum impacto no desempenho é esperado, pois a verificação é uma leitura booleana simples. Trabalhos futuros podem incluir uma validação mais rigorosa da criação de contextos aninhados ou o rastreamento do estado de inicialização por thread, caso algum título dependa desses casos extremos."
+    }
+  ]
+}

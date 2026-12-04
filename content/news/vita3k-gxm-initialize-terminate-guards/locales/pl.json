@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-initialize-terminate-guards",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K dodaje zabezpieczenia przed podwójną inicjalizacją GXM i nieprawidłowym wywołaniem zakończenia",
+  "summary": "Emulator PlayStation Vita śledzi teraz stan inicjalizacji biblioteki GXM, zapobiegając dwukrotnemu wywołaniu sceGxmInitialize przez gry lub wywołaniu sceGxmTerminate bez wcześniejszej inicjalizacji. Poprzednio nieudany autotest został zaliczony.",
+  "heroAlt": "Konsola przenośna PlayStation Vita z ekranem OLED i dwoma analogowymi drążkami na neutralnym tle",
+  "searchKeywords": [
+    "Vita3K",
+    "emulator PlayStation Vita",
+    "GXM",
+    "biblioteka graficzna",
+    "inicjalizacja",
+    "sceGxmInitialize",
+    "sceGxmTerminate"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "compatibility": "Kompatybilność"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4536",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Czego brakowało w implementacji GXM"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oryginalny moduł GXM w Vita3K nie śledził, czy funkcja sceGxmInitialize została już wywołana. Oznaczało to, że gra mogła wywołać tę funkcję po raz drugi bez błędu, a sceGxmTerminate kończyło się sukcesem nawet wtedy, gdy nie nastąpiła wcześniejsza inicjalizacja. Na prawdziwym sprzęcie biblioteka utrzymuje wewnętrzną flagę inicjalizacji, więc takie niewłaściwe użycie byłoby ignorowane lub zwracałoby kod błędu. Brak zabezpieczenia powodował niepowodzenie autotestu gxm_initialize_twice, sygnalizując, że zachowanie emulatora różni się od konsoli."
+    },
+    {
+      "type": "heading",
+      "text": "Jak działa ta zmiana"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pole logiczne o nazwie initialized zostało dodane do struktury GxmState w pliku vita3k/gxm/include/gxm/state.h. Flaga jest ustawiana na true wewnątrz sceGxmInitialize i resetowana na false wewnątrz sceGxmTerminate. Obie funkcje sprawdzają teraz tę flagę: ponowna inicjalizacja zwraca błąd zamiast ponownie inicjalizować zasoby wewnętrzne, a zakończenie bez pasującej inicjalizacji również zwraca błąd. Funkcja pomocnicza display_queue_destroy została zaktualizowana, aby propagować błędy oczekiwania zamiast je cicho ignorować, co zapewnia, że błędy czyszczenia są widoczne dla wywołujących."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na graczy i kompatybilność"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gry, które przypadkowo lub celowo wywołują sceGxmInitialize wielokrotnie — na przykład podczas przeładowywania poziomów lub przełączania się między kontekstami graficznymi — otrzymają teraz te same kody błędów, co na prawdziwej konsoli Vita. Zapobiega to niezdefiniowanemu zachowaniu, takiemu jak wycieki kolejek wyświetlania lub uszkodzenie pamięci podręcznej shaderów. Poprzednio nieudany autotest gxm_initialize_twice teraz przechodzi, potwierdzając, że emulator jest zgodny z oczekiwaną umową API. Tytuły, które już wcześniej stosowały poprawną sekwencję inicjalizacji/zakończenia, pozostają bez zmian."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i przyszłe rozważania"
+    },
+    {
+      "type": "paragraph",
+      "text": "Zmiana jest objęta istniejącym zestawem autotestów; uruchomienie testu gxm_initialize_twice potwierdza, że zabezpieczenie działa. Deweloperzy mogą również dodać ręczne testy, które wywołują sceGxmTerminate przed jakąkolwiek inicjalizacją, aby zweryfikować zwracany błąd. Nie przewiduje się wpływu na wydajność, ponieważ sprawdzenie polega na pojedynczym odczycie wartości logicznej. Przyszłe prace mogą obejmować ściślejszą walidację zagnieżdżonego tworzenia kontekstów lub śledzenie stanu inicjalizacji dla każdego wątku, jeśli jakiekolwiek tytuły polegają na takich przypadkach brzegowych."
+    }
+  ]
+}

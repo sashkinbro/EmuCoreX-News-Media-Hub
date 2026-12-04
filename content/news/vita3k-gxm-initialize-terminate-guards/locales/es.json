@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-initialize-terminate-guards",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K añade protecciones contra llamadas dobles a GXM Initialize y terminaciones no válidas",
+  "summary": "El emulador de PlayStation Vita ahora rastrea el estado de inicialización de la biblioteca GXM, evitando que los juegos llamen a sceGxmInitialize dos veces o a sceGxmTerminate sin una inicialización previa correspondiente. Una prueba automática que fallaba anteriormente ahora se completa con éxito.",
+  "heroAlt": "Una consola portátil PlayStation Vita mostrando su pantalla OLED y sus dos sticks analógicos sobre un fondo neutro",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "emulador de PlayStation Vita",
+    "GXM",
+    "graphics library",
+    "biblioteca de gráficos",
+    "initialization",
+    "inicialización",
+    "sceGxmInitialize",
+    "sceGxmTerminate"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "compatibility": "Compatibilidad"
+  },
+  "sourceLabels": {
+    "change": "Pull request #4536 de Vita3K",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Lo que faltaba en la implementación de GXM"
+    },
+    {
+      "type": "paragraph",
+      "text": "El módulo GXM original en Vita3K no rastreaba si sceGxmInitialize ya había sido llamado. Esto significaba que un juego podía invocar la función por segunda vez sin error, y sceGxmTerminate tendría éxito incluso cuando no se hubiera producido ninguna inicialización previa. En el hardware real, la biblioteca mantiene una bandera de inicialización interna, por lo que dicho uso indebido sería ignorado o devolvería un código de error. La protección faltante causaba que la prueba automática gxm_initialize_twice fallara, señalando que el comportamiento del emulador difería del de la consola."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo funciona el cambio"
+    },
+    {
+      "type": "paragraph",
+      "text": "Se añadió un campo booleano llamado initialized a la estructura GxmState en vita3k/gxm/include/gxm/state.h. La bandera se establece en true dentro de sceGxmInitialize y se restablece a false dentro de sceGxmTerminate. Ambas funciones ahora verifican la bandera: una segunda inicialización devuelve un error en lugar de reinicializar los recursos internos, y una terminación sin una inicialización correspondiente también devuelve un error. El asistente display_queue_destroy se actualizó para propagar los errores de espera en lugar de ignorarlos silenciosamente, asegurando que los fallos de limpieza sean visibles para quienes realizan la llamada."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en los jugadores y la compatibilidad"
+    },
+    {
+      "type": "paragraph",
+      "text": "Los juegos que accidental o intencionalmente llamen a sceGxmInitialize varias veces —por ejemplo, durante la recarga de niveles o al cambiar entre contextos gráficos— ahora recibirán los mismos códigos de error que recibirían en una Vita real. Esto evita comportamientos indefinidos como fugas en las colas de pantalla o la corrupción de cachés de sombreadores. La prueba automática gxm_initialize_twice, que fallaba anteriormente, ahora se completa con éxito, confirmando que el emulador coincide con el contrato de API esperado. Los títulos que ya seguían la secuencia correcta de inicialización/terminación no se ven afectados."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y consideraciones futuras"
+    },
+    {
+      "type": "paragraph",
+      "text": "El cambio está cubierto por el conjunto de pruebas automáticas existente; ejecutar la prueba gxm_initialize_twice confirma que la protección funciona. Los desarrolladores también pueden añadir pruebas manuales que llamen a sceGxmTerminate antes de cualquier inicialización para verificar el retorno de error. No se espera impacto en el rendimiento porque la verificación es una simple lectura booleana. El trabajo futuro puede incluir una validación más estricta de la creación de contextos anidados o el seguimiento del estado de inicialización por hilo si algún título depende de esos casos límite."
+    }
+  ]
+}

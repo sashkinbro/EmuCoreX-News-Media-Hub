@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-initialize-terminate-guards",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K 增加对重复 GXM 初始化和无效终止调用的防护",
+  "summary": "这款 PlayStation Vita 模拟器现在可以追踪 GXM 库的初始化状态，防止游戏在未匹配初始化的情况下调用 sceGxmInitialize 两次或调用 sceGxmTerminate。此前失败的自动测试现已通过。",
+  "heroAlt": "一台在纯色背景下展示 OLED 屏幕和双模拟摇杆的 PlayStation Vita 手持游戏机",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "PlayStation Vita 模拟器",
+    "GXM",
+    "graphics library",
+    "图形库",
+    "initialization",
+    "初始化",
+    "sceGxmInitialize",
+    "sceGxmTerminate"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "compatibility": "兼容性"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4536",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "GXM 实现中缺失的内容"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K 中原始的 GXM 模块并未追踪 sceGxmInitialize 是否已被调用。这意味着游戏可以无错误地二次调用该函数，且即使在没有预先初始化的情况下，sceGxmTerminate 也会执行成功。在真实硬件上，该库维护着一个内部初始化标志，因此此类误用要么会被忽略，要么会返回错误代码。缺失的防护导致了 gxm_initialize_twice 自动测试失败，这表明模拟器的行为与主机存在偏差。"
+    },
+    {
+      "type": "heading",
+      "text": "更改的工作原理"
+    },
+    {
+      "type": "paragraph",
+      "text": "一个名为 initialized 的布尔字段被添加到 vita3k/gxm/include/gxm/state.h 中的 GxmState 结构体中。该标志在 sceGxmInitialize 内部被设置为 true，并在 sceGxmTerminate 内部重置为 false。现在这两个函数都会检查该标志：第二次初始化会返回错误而不是重新初始化内部资源，而没有匹配初始化的终止操作也会返回错误。display_queue_destroy 辅助函数已更新，以传播等待错误而非静默忽略它们，从而确保清理失败对调用者可见。"
+    },
+    {
+      "type": "heading",
+      "text": "对玩家和兼容性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "意外或有意多次调用 sceGxmInitialize 的游戏（例如在关卡重新加载或在图形上下文之间切换时）现在将收到与真实 Vita 上相同的错误代码。这防止了诸如显示队列泄漏或着色器缓存损坏等未定义的行为。此前失败的 gxm_initialize_twice 自动测试现已通过，确认模拟器符合预期的 API 规范。已经遵循正确初始化/终止序列的游戏不受影响。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与未来考量"
+    },
+    {
+      "type": "paragraph",
+      "text": "该更改已包含在现有的自动测试套件中；运行 gxm_initialize_twice 测试确认了防护机制有效。开发者还可以添加手动测试，在任何初始化之前调用 sceGxmTerminate 以验证错误返回。由于检查仅涉及单个布尔值读取，因此预计不会产生性能影响。未来的工作可能包括对嵌套上下文创建进行更严格的验证，或者如果某些游戏依赖于这些边缘情况，则追踪每个线程的初始化状态。"
+    }
+  ]
+}

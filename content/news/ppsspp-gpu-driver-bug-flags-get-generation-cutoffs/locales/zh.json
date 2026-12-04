@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-gpu-driver-bug-flags-get-generation-cutoffs",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP 添加 GPU 代际截止以规避驱动程序 Bug",
+  "summary": "针对 PowerVR、Adreno 和 Mali 驱动程序 Bug 的规避措施现在针对特定的 GPU 代际，而非整个供应商。一个新的无头（headless）标志允许开发者测试设备是否仍需要这些规避措施。",
+  "heroAlt": "一台 PlayStation Portable 游戏机放在桌面上，旁边是一部现代智能手机，代表了跨硬件代际的模拟。",
+  "searchKeywords": [
+    "PPSSPP",
+    "GPU driver bugs",
+    "GPU 驱动程序 Bug",
+    "PowerVR Rogue",
+    "Adreno",
+    "Mali",
+    "Vulkan",
+    "emulation accuracy",
+    "模拟精度"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23271",
+    "implementation": "补丁与审核"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "为什么一刀切的规避措施成为了问题"
+    },
+    {
+      "type": "paragraph",
+      "text": "PPSSPP 长期以来维护着一份 GPU 驱动程序 Bug 标志列表，用于为特定的渲染问题启用规避措施。许多标志被应用于整个供应商——所有的 PowerVR、所有的 Adreno、所有的 Mali——因为这些 Bug 最初是在某一台设备上发现的，且当时没有简便的方法来测试更新的硬件。随着时间的推移，这意味着现代 GPU 正在运行不必要的规避措施，这可能会降低性能或引入细微的视觉差异。该项目需要一种方法将每项规避措施限制在真正需要它的硬件代际上，并需要一种验证特定设备是否仍存在该 Bug 的方法。"
+    },
+    {
+      "type": "heading",
+      "text": "针对 PowerVR、Adreno 和 Mali 的代际截止"
+    },
+    {
+      "type": "paragraph",
+      "text": "该 pull request 为最具影响力的标志引入了粗略的硬件截止。在 PowerVR Vulkan 上，`EQUAL_DEPTH_TEST_BROKEN` 和 `RASTER_DEPTH_COPY_INEXACT` 规避措施现在仅对 Rogue 系列 GPU（6 至 9 系列，如 G6xxx、GE8320、GT7600）启用。BXM-8-256（Moto G54）无需这些措施即可正确渲染测试帧，而 GE8320 仍需两者。更新的系列（B、C、D 系列）被明确排除在 Rogue 检查之外，因为旧驱动程序会将它们错误地报告为 Rogue。对于 Adreno，在 Bug 于 Adreno 840 和 X1-85 上重现后，`NO_DEPTH_CANNOT_DISCARD_STENCIL_ADRENO` 标志现在设置在 Adreno 7xx、8xx 和 Snapdragon X GPU 上；旧的 `ADRENO_DISCARD_DEPTH_REJECTED` 仍仅限于 6xx。Mali 在使用 r54 驱动程序的 G78 上仍保留 `NO_DEPTH_CANNOT_DISCARD_STENCIL_MALI`，因此目前尚未添加截止。Turnip（Freedreno Vulkan 驱动程序）不再接收任何 Qualcomm 规避措施，现在可以通过其 Vulkan 驱动程序 ID 以及名称进行检测。"
+    },
+    {
+      "type": "heading",
+      "text": "用于设备端验证的无头标志"
+    },
+    {
+      "type": "paragraph",
+      "text": "一个新的 `--ignore-gpu-bugs=NAME,...` 命令行选项（仅限无头模式）允许开发者在运行时禁用特定的规避措施。这使得在同一设备上使用和不使用规避措施渲染相同的帧转储并比较结果成为可能。如果图像匹配，则说明该 GPU 不再需要该规避措施。该标志接受 `Draw::Bugs` 中定义的以逗号分隔的 Bug 名称，如果请求的 Bug 当前未针对该 GPU 设置，无头运行器会发出警告。此工具被用于建立上述截止标准，现在可供任何测试新设备或驱动程序更新的人员使用。"
+    },
+    {
+      "type": "heading",
+      "text": "已废弃的标志记录及剩余的已知差距"
+    },
+    {
+      "type": "paragraph",
+      "text": "三个标志——`EQUAL_WZ_CORRUPTS_DEPTH`、`SUBPASS_FEEDBACK_BROKEN` 和 `EMPTY_RENDERPASS_BROKEN_MALI`——虽然仍在 Bug 位掩码中设置，但代码库中已没有任何地方读取它们。它们现在在 `thin3d.h` 中被标注为已废弃，并附带了移除其消费者的提交记录，保留了哪些 GPU 曾触发过这些 Bug 的记录。新的 `docs/gpu-driver-bugs.md` 总结了当前状态：Mali 在 OpenGL 上仍需要 `RASTER_DEPTH_COPY_INEXACT`；Vulkan 上的 Adreno 5xx z-fighting 问题尚无规避措施；Intel Iris Xe 上的双源混合回退不精确；以及 Mali 模板规避措施在驱动程序 r38p0 的 G78 上仍然是必要的（没有它会有 58 个帧转储崩溃）。文中指出了回归风险：未被 Rogue 名称检查覆盖的 PowerVR GPU 将失去深度测试规避措施，Adreno 7xx/8xx/X 现在在仅模板绘制中写入片段深度时会产生少量开销，而 Turnip 失去了 5xx 模板规避措施和 6xx 之前的 MSAA 禁用限制。"
+    }
+  ]
+}

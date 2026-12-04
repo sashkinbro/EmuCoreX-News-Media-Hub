@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-initialize-terminate-guards",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K ajoute des protections contre les appels doubles à GXM Initialize et les appels invalides à Terminate",
+  "summary": "L'émulateur PlayStation Vita suit désormais l'état d'initialisation de la bibliothèque GXM, empêchant les jeux d'appeler sceGxmInitialize deux fois ou sceGxmTerminate sans initialisation préalable correspondante. Un test automatique qui échouait auparavant est désormais réussi.",
+  "heroAlt": "Une console portable PlayStation Vita montrant son écran OLED et ses deux joysticks analogiques sur un fond neutre",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "émulateur PlayStation Vita",
+    "GXM",
+    "graphics library",
+    "bibliothèque graphique",
+    "initialization",
+    "initialisation",
+    "sceGxmInitialize",
+    "sceGxmTerminate"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "compatibility": "Compatibilité"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4536",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Ce qui manquait dans l'implémentation de GXM"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le module GXM original dans Vita3K ne suivait pas si sceGxmInitialize avait déjà été appelé. Cela signifiait qu'un jeu pouvait invoquer la fonction une seconde fois sans erreur, et que sceGxmTerminate réussissait même lorsqu'aucune initialisation préalable n'avait eu lieu. Sur le matériel réel, la bibliothèque maintient un indicateur d'initialisation interne, de sorte qu'une telle utilisation incorrecte serait soit ignorée, soit renverrait un code d'erreur. L'absence de protection provoquait l'échec du test automatique gxm_initialize_twice, signalant que le comportement de l'émulateur divergeait de celui de la console."
+    },
+    {
+      "type": "heading",
+      "text": "Comment fonctionne le changement"
+    },
+    {
+      "type": "paragraph",
+      "text": "Un champ booléen nommé initialized a été ajouté à la structure GxmState dans vita3k/gxm/include/gxm/state.h. L'indicateur est défini sur true dans sceGxmInitialize et réinitialisé sur false dans sceGxmTerminate. Les deux fonctions vérifient désormais l'indicateur : une seconde initialisation renvoie une erreur au lieu de réinitialiser les ressources internes, et une terminaison sans initialisation correspondante renvoie également une erreur. L'assistant display_queue_destroy a été mis à jour pour propager les erreurs d'attente plutôt que de les ignorer silencieusement, garantissant que les échecs de nettoyage sont visibles pour les appelants."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur les joueurs et la compatibilité"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les jeux qui appellent accidentellement ou intentionnellement sceGxmInitialize plusieurs fois — par exemple lors du rechargement de niveaux ou lors du basculement entre des contextes graphiques — recevront désormais les mêmes codes d'erreur que sur une véritable Vita. Cela évite les comportements indéfinis tels que les fuites de files d'attente d'affichage ou la corruption des caches de shaders. Le test automatique gxm_initialize_twice, qui échouait auparavant, est désormais réussi, confirmant que l'émulateur respecte le contrat API attendu. Les titres qui suivaient déjà la séquence correcte initialisation/terminaison ne sont pas affectés."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et considérations futures"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le changement est couvert par la suite de tests automatiques existante ; l'exécution du test gxm_initialize_twice confirme que la protection fonctionne. Les développeurs peuvent également ajouter des tests manuels qui appellent sceGxmTerminate avant toute initialisation pour vérifier le renvoi de l'erreur. Aucun impact sur les performances n'est attendu car la vérification consiste en une simple lecture de booléen. Les travaux futurs pourraient inclure une validation plus stricte de la création de contextes imbriqués ou le suivi de l'état d'initialisation par thread si certains titres reposent sur ces cas limites."
+    }
+  ]
+}

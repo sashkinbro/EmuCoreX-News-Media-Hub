@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-gpu-driver-bug-flags-get-generation-cutoffs",
+  "locale": "ja",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPPがGPU世代別のカットオフを導入、ドライバーのバグ回避策を最適化",
+  "summary": "PowerVR、Adreno、Maliのドライバーバグに対する回避策が、ベンダー全体ではなく特定のGPU世代を対象とするようになりました。新しいヘッドレスフラグにより、開発者はデバイスが依然として各回避策を必要としているかどうかをテストできます。",
+  "heroAlt": "デスクの上に置かれたPlayStation Portableと最新のスマートフォン。ハードウェア世代を超えたエミュレーションを表現している。",
+  "searchKeywords": [
+    "PPSSPP",
+    "GPU driver bugs",
+    "GPUドライバーのバグ",
+    "PowerVR Rogue",
+    "Adreno",
+    "Mali",
+    "Vulkan",
+    "emulation accuracy",
+    "エミュレーション精度"
+  ],
+  "categoryLabels": {
+    "emulation": "エミュレーション",
+    "graphics": "グラフィックス"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23271",
+    "implementation": "パッチおよびレビュー"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "包括的な回避策が問題となった理由"
+    },
+    {
+      "type": "paragraph",
+      "text": "PPSSPPは長年、特定のレンダリングの問題を回避するためのGPUドライバーバグフラグのリストを保持してきました。これらのフラグの多くは、バグが最初に特定のデバイスで確認され、より新しいハードウェアでテストする簡単な方法がなかったため、PowerVR、Adreno、Maliといったベンダー全体に適用されていました。時間が経つにつれ、これは最新のGPUが不要な回避策を実行し、パフォーマンスを低下させたり、微妙な視覚的差異を引き起こしたりする可能性があることを意味していました。プロジェクトには、各回避策を実際に必要とするハードウェア世代に限定する方法と、特定のデバイスが依然としてそのバグを示すかどうかを検証する手法が必要でした。"
+    },
+    {
+      "type": "heading",
+      "text": "PowerVR、Adreno、Maliの世代別カットオフ"
+    },
+    {
+      "type": "paragraph",
+      "text": "このプルリクエストでは、最も影響の大きいフラグに対して大まかなハードウェアカットオフを導入しています。PowerVR Vulkanでは、`EQUAL_DEPTH_TEST_BROKEN`および`RASTER_DEPTH_COPY_INEXACT`の回避策が、RogueシリーズのGPU（G6xxx、GE8320、GT7600などのSeries 6から9）に対してのみ有効化されるようになりました。BXM-8-256（Moto G54）はそれらなしでテストフレームを正しくレンダリングしますが、GE8320は依然として両方を必要とします。新しいファミリー（B、C、Dシリーズ）は、古いドライバーがそれらを誤ってRogueと報告するため、Rogueチェックから明示的に除外されています。Adrenoについては、Adreno 840およびX1-85でバグが再発したため、`NO_DEPTH_CANNOT_DISCARD_STENCIL_ADRENO`フラグがAdreno 7xx、8xx、およびSnapdragon X GPUに設定されるようになりました。古い`ADRENO_DISCARD_DEPTH_REJECTED`は引き続き6xxに限定されます。Maliはドライバーr54を搭載したG57で`NO_DEPTH_CANNOT_DISCARD_STENCIL_MALI`を保持しているため、そこにはまだカットオフは追加されていません。QualcommのオープンソースVulkanドライバーであるTurnipは、Qualcommの回避策を一切受け取らず、名前だけでなくVulkanドライバーIDによっても検出されるようになりました。"
+    },
+    {
+      "type": "heading",
+      "text": "デバイス上での検証用ヘッドレスフラグ"
+    },
+    {
+      "type": "paragraph",
+      "text": "新しい`--ignore-gpu-bugs=NAME,...`コマンドラインオプション（ヘッドレスのみ）により、開発者は実行時に特定の回避策を無効にできるようになりました。これにより、同じデバイス上で回避策の有無にかかわらず同じフレームダンプをレンダリングし、結果を比較することが可能になります。画像が一致すれば、そのGPUはその回避策を必要としません。このフラグは`Draw::Bugs`で定義されているカンマ区切りのバグ名を受け入れ、要求されたバグがそのGPUに対して現在設定されていない場合、ヘッドレスランナーが警告を出します。このツールは上記のカットオフを確立するために使用され、現在は新しいデバイスやドライバーの更新をテストするすべての人が利用可能です。"
+    },
+    {
+      "type": "heading",
+      "text": "廃止されたフラグの記録と残存する既知のギャップ"
+    },
+    {
+      "type": "paragraph",
+      "text": "3つのフラグ（`EQUAL_WZ_CORRUPTS_DEPTH`、`SUBPASS_FEEDBACK_BROKEN`、`EMPTY_RENDERPASS_BROKEN_MALI`）は依然としてバグビットマスクに設定されていますが、コードベース内のどこからも読み取られなくなりました。これらは現在`thin3d.h`内で廃止として注釈が付けられており、それらを使用していたコードを削除したコミットとともに、どのGPUがかつてそれらをトリガーしたかの記録が保持されています。新しい`docs/gpu-driver-bugs.md`は現状を要約しています。MaliはOpenGL上で依然として`RASTER_DEPTH_COPY_INEXACT`を必要とし、Vulkan上のAdreno 5xxのz-fighting問題には回避策がなく、Intel Iris Xeではデュアルソースブレンディングのフォールバックが正確ではなく、Maliのステンシル回避策はドライバーr38p0を搭載したG78で依然として必要です（これがないと58個のフレームダンプが破損します）。回帰のリスクも指摘されています。Rogue名チェックで見逃されたPowerVR GPUは深度テストの回避策を失い、Adreno 7xx/8xx/Xはステンシルのみの描画でフラグメント深度を書き込む際にわずかなコストが発生し、Turnipは5xxのステンシル回避策と6xx以前のMSAA禁止設定を失います。"
+    }
+  ]
+}

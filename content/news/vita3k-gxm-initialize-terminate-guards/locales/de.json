@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-initialize-terminate-guards",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K fügt Schutz gegen doppelte GXM-Initialisierung und ungültige Terminate-Aufrufe hinzu",
+  "summary": "Der PlayStation Vita-Emulator verfolgt nun den Initialisierungsstatus der GXM-Bibliothek und verhindert, dass Spiele sceGxmInitialize zweimal oder sceGxmTerminate ohne eine entsprechende Initialisierung aufrufen. Ein zuvor fehlschlagender Autotest ist nun erfolgreich.",
+  "heroAlt": "Eine PlayStation Vita-Handheld-Konsole mit OLED-Bildschirm und zwei Analogsticks auf neutralem Hintergrund",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "PlayStation Vita-Emulator",
+    "GXM",
+    "graphics library",
+    "Grafikbibliothek",
+    "initialization",
+    "Initialisierung",
+    "sceGxmInitialize",
+    "sceGxmTerminate"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "compatibility": "Kompatibilität"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4536",
+    "implementation": "Patch und Überprüfung"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Was in der GXM-Implementierung fehlte"
+    },
+    {
+      "type": "paragraph",
+      "text": "Das ursprüngliche GXM-Modul in Vita3K verfolgte nicht, ob sceGxmInitialize bereits aufgerufen wurde. Dies bedeutete, dass ein Spiel die Funktion ein zweites Mal ohne Fehler aufrufen konnte und sceGxmTerminate erfolgreich war, selbst wenn keine vorherige Initialisierung stattgefunden hatte. Auf echter Hardware verwaltet die Bibliothek ein internes Initialisierungs-Flag, sodass ein solcher Missbrauch entweder ignoriert wird oder einen Fehlercode zurückgibt. Der fehlende Schutz führte dazu, dass der Autotest gxm_initialize_twice fehlschlug, was signalisierte, dass das Verhalten des Emulators von der Konsole abwich."
+    },
+    {
+      "type": "heading",
+      "text": "Wie die Änderung funktioniert"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ein boolesches Feld namens initialized wurde der Struktur GxmState in vita3k/gxm/include/gxm/state.h hinzugefügt. Das Flag wird innerhalb von sceGxmInitialize auf true gesetzt und innerhalb von sceGxmTerminate auf false zurückgesetzt. Beide Funktionen überprüfen nun das Flag: Eine zweite Initialisierung gibt einen Fehler zurück, anstatt interne Ressourcen erneut zu initialisieren, und ein Terminate ohne eine entsprechende Initialisierung gibt ebenfalls einen Fehler zurück. Die Hilfsfunktion display_queue_destroy wurde aktualisiert, um Wartefehler weiterzuleiten, anstatt sie stillschweigend zu ignorieren, wodurch sichergestellt wird, dass Bereinigungsfehler für Aufrufer sichtbar sind."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Spieler und Kompatibilität"
+    },
+    {
+      "type": "paragraph",
+      "text": "Spiele, die versehentlich oder absichtlich sceGxmInitialize mehrfach aufrufen – zum Beispiel während des Neuladens von Levels oder beim Wechsel zwischen Grafikkontexten – erhalten nun dieselben Fehlercodes wie auf einer echten Vita. Dies verhindert undefiniertes Verhalten wie das Lecken von Display-Queues oder die Beschädigung von Shader-Caches. Der zuvor fehlschlagende Autotest gxm_initialize_twice ist nun erfolgreich und bestätigt, dass der Emulator dem erwarteten API-Vertrag entspricht. Titel, die bereits der korrekten Initialisierungs-/Terminate-Sequenz folgten, sind nicht betroffen."
+    },
+    {
+      "type": "heading",
+      "text": "Überprüfung und zukünftige Überlegungen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Änderung wird durch die bestehende Autotest-Suite abgedeckt; das Ausführen des Tests gxm_initialize_twice bestätigt, dass der Schutz funktioniert. Entwickler können auch manuelle Tests hinzufügen, die sceGxmTerminate vor jeder Initialisierung aufrufen, um die Fehlerrückgabe zu überprüfen. Es werden keine Auswirkungen auf die Leistung erwartet, da die Überprüfung lediglich ein einzelnes boolesches Lesen ist. Zukünftige Arbeiten könnten eine strengere Validierung der verschachtelten Kontexterstellung oder die Verfolgung des Initialisierungsstatus pro Thread umfassen, falls Titel auf diese Grenzfälle angewiesen sind."
+    }
+  ]
+}

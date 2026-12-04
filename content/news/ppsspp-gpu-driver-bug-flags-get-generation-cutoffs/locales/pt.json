@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-gpu-driver-bug-flags-get-generation-cutoffs",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP adiciona limites de geração de GPU para contornar bugs de drivers",
+  "summary": "Contornos para bugs de drivers PowerVR, Adreno e Mali agora visam gerações específicas de GPU em vez de fornecedores inteiros. Uma nova flag headless permite que desenvolvedores testem se um dispositivo ainda precisa de cada contorno.",
+  "heroAlt": "Um console PlayStation Portable descansando em uma mesa ao lado de um smartphone moderno, representando a emulação através de gerações de hardware.",
+  "searchKeywords": [
+    "PPSSPP",
+    "GPU driver bugs",
+    "bugs de driver de GPU",
+    "PowerVR Rogue",
+    "Adreno",
+    "Mali",
+    "Vulkan",
+    "emulation accuracy",
+    "precisão de emulação"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23271",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Por que os contornos genéricos se tornaram um problema"
+    },
+    {
+      "type": "paragraph",
+      "text": "O PPSSPP carrega há muito tempo uma lista de flags de bugs de driver de GPU que ativam contornos para problemas de renderização específicos. Muitas dessas flags eram aplicadas a um fornecedor inteiro — todo PowerVR, todo Adreno, todo Mali — porque o bug foi visto pela primeira vez em um dispositivo e não havia uma maneira fácil de testar hardware mais novo. Com o tempo, isso significou que GPUs modernas executavam contornos desnecessários que poderiam reduzir o desempenho ou introduzir diferenças visuais sutis. O projeto precisava de uma maneira de limitar cada contorno às gerações de hardware que realmente o exigiam, e um método para verificar se um determinado dispositivo ainda apresentava o bug."
+    },
+    {
+      "type": "heading",
+      "text": "Limites de geração para PowerVR, Adreno e Mali"
+    },
+    {
+      "type": "paragraph",
+      "text": "O pull request introduz limites de hardware aproximados para as flags mais impactantes. No PowerVR Vulkan, os contornos `EQUAL_DEPTH_TEST_BROKEN` e `RASTER_DEPTH_COPY_INEXACT` agora estão habilitados apenas para GPUs da série Rogue (Série 6 a 9, como G6xxx, GE8320, GT7600). Uma BXM-8-256 (Moto G54) renderiza os quadros de teste corretamente sem eles, enquanto uma GE8320 ainda precisa de ambos. Famílias mais novas (séries B, C, D) são explicitamente excluídas da verificação Rogue porque drivers mais antigos as reportavam incorretamente como Rogue. Para Adreno, a flag `NO_DEPTH_CANNOT_DISCARD_STENCIL_ADRENO` agora é definida em GPUs Adreno 7xx, 8xx e Snapdragon X após o bug reaparecer em uma Adreno 840 e uma X1-85; a `ADRENO_DISCARD_DEPTH_REJECTED` mais antiga permanece limitada à 6xx. Mali mantém `NO_DEPTH_CANNOT_DISCARD_STENCIL_MALI` em uma G57 com driver r54, então nenhum limite foi adicionado lá ainda. Turnip, o driver Vulkan Freedreno, não recebe nenhum dos contornos da Qualcomm e agora é detectado pelo seu ID de driver Vulkan, bem como pelo nome."
+    },
+    {
+      "type": "heading",
+      "text": "Flag headless para verificação no dispositivo"
+    },
+    {
+      "type": "paragraph",
+      "text": "Uma nova opção de linha de comando `--ignore-gpu-bugs=NOME,...` (apenas headless) permite que desenvolvedores desativem contornos específicos em tempo de execução. Isso torna possível renderizar o mesmo dump de quadro com e sem um contorno no mesmo dispositivo e comparar os resultados. Se as imagens coincidirem, a GPU não precisa mais daquele contorno. A flag aceita nomes de bugs separados por vírgula conforme definido em `Draw::Bugs`, e o executor headless avisa se um bug solicitado não estiver definido atualmente para a GPU. Esta ferramenta foi usada para estabelecer os limites acima e agora está disponível para qualquer pessoa que esteja testando novos dispositivos ou atualizações de driver."
+    },
+    {
+      "type": "heading",
+      "text": "Flags mortas documentadas e lacunas conhecidas restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "Três flags — `EQUAL_WZ_CORRUPTS_DEPTH`, `SUBPASS_FEEDBACK_BROKEN` e `EMPTY_RENDERPASS_BROKEN_MALI` — ainda estão definidas na máscara de bits de bug, mas nada na base de código as lê mais. Elas agora estão anotadas como mortas em `thin3d.h` com o commit que removeu seus consumidores, preservando um registro de quais GPUs as acionavam. O novo `docs/gpu-driver-bugs.md` resume o estado atual: Mali ainda precisa de `RASTER_DEPTH_COPY_INEXACT` no OpenGL; o problema de z-fighting da Adreno 5xx no Vulkan não tem contorno; o fallback de dual-source blending não é exato na Intel Iris Xe; e o contorno de stencil da Mali permanece necessário em uma G78 com driver r38p0 (58 dumps de quadros quebram sem ele). Riscos de regressão são observados: uma GPU PowerVR não detectada pela verificação de nome Rogue perderia os contornos de teste de profundidade, Adreno 7xx/8xx/X agora pagam um pequeno custo ao gravar profundidade de fragmento em desenhos apenas de stencil, e Turnip perde o contorno de stencil da 5xx e o banimento de MSAA pré-6xx."
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-gpu-driver-bug-flags-get-generation-cutoffs",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP fügt GPU-Generationsgrenzen für Workarounds bei Treiberfehlern hinzu",
+  "summary": "Workarounds für Treiberfehler bei PowerVR, Adreno und Mali zielen nun auf spezifische GPU-Generationen statt auf ganze Hersteller ab. Ein neues Headless-Flag ermöglicht es Entwicklern zu testen, ob ein Gerät ein bestimmtes Workaround noch benötigt.",
+  "heroAlt": "Eine PlayStation Portable-Konsole liegt auf einem Schreibtisch neben einem modernen Smartphone und repräsentiert die Emulation über Hardware-Generationen hinweg.",
+  "searchKeywords": [
+    "PPSSPP",
+    "GPU driver bugs",
+    "GPU-Treiberfehler",
+    "PowerVR Rogue",
+    "Adreno",
+    "Mali",
+    "Vulkan",
+    "emulation accuracy",
+    "Emulationsgenauigkeit"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP Pull Request #23271",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Warum pauschale Workarounds zum Problem wurden"
+    },
+    {
+      "type": "paragraph",
+      "text": "PPSSPP führt seit langem eine Liste von GPU-Treiberfehler-Flags, die Workarounds für spezifische Rendering-Probleme aktivieren. Viele dieser Flags wurden auf einen gesamten Hersteller angewendet – jedes PowerVR, jedes Adreno, jedes Mali –, da der Fehler zuerst auf einem Gerät auftrat und es keine einfache Möglichkeit gab, neuere Hardware zu testen. Mit der Zeit bedeutete dies, dass moderne GPUs unnötige Workarounds ausführten, die die Leistung beeinträchtigen oder subtile visuelle Unterschiede einführen konnten. Das Projekt benötigte eine Möglichkeit, jedes Workaround auf die Hardware-Generationen zu beschränken, die es tatsächlich erforderten, sowie eine Methode, um zu überprüfen, ob ein bestimmtes Gerät den Fehler noch aufwies."
+    },
+    {
+      "type": "heading",
+      "text": "Generationsgrenzen für PowerVR, Adreno und Mali"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Pull Request führt grobe Hardware-Grenzwerte für die einflussreichsten Flags ein. Bei PowerVR Vulkan sind die Workarounds `EQUAL_DEPTH_TEST_BROKEN` und `RASTER_DEPTH_COPY_INEXACT` nun nur noch für GPUs der Rogue-Serie (Serie 6 bis 9, wie G6xxx, GE8320, GT7600) aktiviert. Eine BXM-8-256 (Moto G54) rendert die Test-Frames korrekt ohne diese, während eine GE8320 beide weiterhin benötigt. Neuere Familien (B-, C-, D-Serie) sind explizit vom Rogue-Check ausgeschlossen, da ältere Treiber sie fälschlicherweise als Rogue meldeten. Für Adreno ist das Flag `NO_DEPTH_CANNOT_DISCARD_STENCIL_ADRENO` nun auf Adreno 7xx, 8xx und Snapdragon X GPUs gesetzt, nachdem der Fehler auf einer Adreno 840 und einer X1-85 erneut auftrat; das ältere `ADRENO_DISCARD_DEPTH_REJECTED` bleibt auf 6xx beschränkt. Mali behält `NO_DEPTH_CANNOT_DISCARD_STENCIL_MALI` auf einer G57 mit Treiber r54 bei, daher wurde dort noch keine Grenze hinzugefügt. Turnip, der Freedreno Vulkan-Treiber, erhält keines der Qualcomm-Workarounds und wird nun sowohl über seine Vulkan-Treiber-ID als auch über den Namen erkannt."
+    },
+    {
+      "type": "heading",
+      "text": "Headless-Flag für die Überprüfung auf dem Gerät"
+    },
+    {
+      "type": "paragraph",
+      "text": "Eine neue `--ignore-gpu-bugs=NAME,...` Befehlszeilenoption (nur Headless) erlaubt es Entwicklern, spezifische Workarounds zur Laufzeit zu deaktivieren. Dies ermöglicht es, denselben Frame-Dump mit und ohne Workaround auf demselben Gerät zu rendern und die Ergebnisse zu vergleichen. Wenn die Bilder übereinstimmen, benötigt die GPU dieses Workaround nicht mehr. Das Flag akzeptiert durch Kommas getrennte Fehlernamen, wie sie in `Draw::Bugs` definiert sind, und der Headless-Runner warnt, wenn ein angeforderter Fehler aktuell nicht für die GPU gesetzt ist. Dieses Werkzeug wurde verwendet, um die oben genannten Grenzwerte festzulegen, und steht nun jedem zur Verfügung, der neue Geräte oder Treiber-Updates testet."
+    },
+    {
+      "type": "heading",
+      "text": "Dokumentierte tote Flags und verbleibende bekannte Lücken"
+    },
+    {
+      "type": "paragraph",
+      "text": "Drei Flags — `EQUAL_WZ_CORRUPTS_DEPTH`, `SUBPASS_FEEDBACK_BROKEN` und `EMPTY_RENDERPASS_BROKEN_MALI` — sind zwar noch in der Fehler-Bitmaske gesetzt, werden aber nirgendwo im Codebase mehr ausgelesen. Sie sind nun in `thin3d.h` als tot markiert, zusammen mit dem Commit, der ihre Konsumenten entfernte, um festzuhalten, welche GPUs sie einst auslösten. Die neue `docs/gpu-driver-bugs.md` fasst den aktuellen Stand zusammen: Mali benötigt weiterhin `RASTER_DEPTH_COPY_INEXACT` unter OpenGL; das Adreno 5xx Z-Fighting-Problem unter Vulkan hat kein Workaround; der Dual-Source-Blending-Fallback ist auf Intel Iris Xe nicht exakt; und das Mali-Stencil-Workaround bleibt auf einer G78 mit Treiber r38p0 notwendig (58 Frame-Dumps brechen ohne es). Regressionsrisiken werden notiert: Eine PowerVR-GPU, die vom Rogue-Namenscheck übersehen wird, würde die Depth-Test-Workarounds verlieren, Adreno 7xx/8xx/X haben nun einen kleinen Leistungsverlust beim Schreiben der Fragment-Tiefe in Stencil-only-Draws, und Turnip verliert das 5xx-Stencil-Workaround sowie das MSAA-Verbot vor 6xx."
+    }
+  ]
+}

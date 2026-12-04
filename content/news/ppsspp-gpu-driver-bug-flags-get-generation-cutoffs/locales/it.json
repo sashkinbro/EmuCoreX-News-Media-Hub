@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-gpu-driver-bug-flags-get-generation-cutoffs",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP aggiunge limiti di generazione GPU per aggirare i bug dei driver",
+  "summary": "Le soluzioni per i bug dei driver PowerVR, Adreno e Mali ora prendono di mira specifiche generazioni di GPU invece di interi produttori. Un nuovo flag headless consente agli sviluppatori di testare se un dispositivo necessita ancora di ogni singola soluzione.",
+  "heroAlt": "Una console PlayStation Portable appoggiata su una scrivania accanto a uno smartphone moderno, a rappresentare l'emulazione attraverso le generazioni hardware.",
+  "searchKeywords": [
+    "PPSSPP",
+    "bug dei driver GPU",
+    "PowerVR Rogue",
+    "Adreno",
+    "Mali",
+    "Vulkan",
+    "accuratezza dell'emulazione"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "Pull request PPSSPP #23271",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Perché le soluzioni generiche sono diventate un problema"
+    },
+    {
+      "type": "paragraph",
+      "text": "PPSSPP ha mantenuto a lungo un elenco di flag per i bug dei driver GPU che abilitano soluzioni per specifici problemi di rendering. Molti di questi flag venivano applicati a un intero produttore — ogni PowerVR, ogni Adreno, ogni Mali — perché il bug era stato riscontrato inizialmente su un dispositivo e non c'era un modo semplice per testare l'hardware più recente. Con il tempo, ciò ha significato che le GPU moderne eseguivano soluzioni non necessarie che potevano ridurre le prestazioni o introdurre sottili differenze visive. Il progetto necessitava di un modo per limitare ogni soluzione alle generazioni hardware che la richiedevano effettivamente e di un metodo per verificare se un determinato dispositivo presentasse ancora il bug."
+    },
+    {
+      "type": "heading",
+      "text": "Limiti di generazione per PowerVR, Adreno e Mali"
+    },
+    {
+      "type": "paragraph",
+      "text": "La pull request introduce limiti hardware approssimativi per i flag più incisivi. Su PowerVR Vulkan, le soluzioni `EQUAL_DEPTH_TEST_BROKEN` e `RASTER_DEPTH_COPY_INEXACT` sono ora abilitate solo per le GPU della serie Rogue (Serie dalla 6 alla 9, come G6xxx, GE8320, GT7600). Una BXM-8-256 (Moto G54) renderizza correttamente i fotogrammi di test senza di esse, mentre una GE8320 ne ha ancora bisogno entrambe. Le famiglie più recenti (serie B, C, D) sono esplicitamente escluse dal controllo Rogue perché i driver meno recenti le segnalavano erroneamente come Rogue. Per Adreno, il flag `NO_DEPTH_CANNOT_DISCARD_STENCIL_ADRENO` è ora impostato sulle GPU Adreno 7xx, 8xx e Snapdragon X dopo che il bug è riapparso su una Adreno 840 e una X1-85; la vecchia `ADRENO_DISCARD_DEPTH_REJECTED` rimane limitata alla serie 6xx. Mali mantiene `NO_DEPTH_CANNOT_DISCARD_STENCIL_MALI` su una G57 con driver r54, quindi non è stato aggiunto alcun limite in quel caso. Turnip, il driver Vulkan Freedreno, non riceve nessuna delle soluzioni Qualcomm ed è ora rilevato sia dal suo ID driver Vulkan che dal nome."
+    },
+    {
+      "type": "heading",
+      "text": "Flag headless per la verifica sul dispositivo"
+    },
+    {
+      "type": "paragraph",
+      "text": "Una nuova opzione da riga di comando `--ignore-gpu-bugs=NOME,...` (solo headless) consente agli sviluppatori di disabilitare soluzioni specifiche in fase di esecuzione. Ciò rende possibile renderizzare lo stesso dump di fotogrammi con e senza una soluzione sullo stesso dispositivo e confrontare i risultati. Se le immagini corrispondono, la GPU non necessita più di quella soluzione. Il flag accetta nomi di bug separati da virgole come definito in `Draw::Bugs`, e il runner headless avvisa se un bug richiesto non è attualmente impostato per la GPU. Questo strumento è stato utilizzato per stabilire i limiti di cui sopra ed è ora disponibile per chiunque testi nuovi dispositivi o aggiornamenti dei driver."
+    },
+    {
+      "type": "heading",
+      "text": "Flag obsoleti documentati e lacune note rimanenti"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tre flag — `EQUAL_WZ_CORRUPTS_DEPTH`, `SUBPASS_FEEDBACK_BROKEN` e `EMPTY_RENDERPASS_BROKEN_MALI` — sono ancora impostati nella bitmask dei bug, ma nulla nel codice sorgente li legge più. Sono ora annotati come obsoleti (dead) in `thin3d.h` con il commit che ha rimosso i loro consumatori, preservando una traccia di quali GPU li attivassero in passato. Il nuovo `docs/gpu-driver-bugs.md` riassume lo stato attuale: Mali necessita ancora di `RASTER_DEPTH_COPY_INEXACT` su OpenGL; il problema di z-fighting di Adreno 5xx su Vulkan non ha soluzione; il fallback del dual-source blending non è esatto su Intel Iris Xe; e la soluzione per stencil di Mali rimane necessaria su una G78 con driver r38p0 (58 dump di fotogrammi si corrompono senza di essa). Sono stati annotati i rischi di regressione: una GPU PowerVR non rilevata dal controllo del nome Rogue perderebbe le soluzioni per il depth-test, Adreno 7xx/8xx/X ora pagano un piccolo costo nella scrittura della profondità dei frammenti nei disegni solo stencil, e Turnip perde la soluzione stencil 5xx e il divieto MSAA pre-6xx."
+    }
+  ]
+}

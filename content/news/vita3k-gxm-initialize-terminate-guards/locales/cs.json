@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-initialize-terminate-guards",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K přidává ochranu proti dvojité inicializaci GXM a neplatným voláním ukončení",
+  "summary": "Emulátor PlayStation Vita nyní sleduje stav inicializace knihovny GXM, čímž brání hrám volat sceGxmInitialize dvakrát nebo sceGxmTerminate bez odpovídající inicializace. Dříve selhávající automatický test nyní prochází.",
+  "heroAlt": "Ruční konzole PlayStation Vita zobrazující svou OLED obrazovku a duální analogové páčky na neutrálním pozadí",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "emulátor PlayStation Vita",
+    "GXM",
+    "graphics library",
+    "grafická knihovna",
+    "initialization",
+    "inicializace",
+    "sceGxmInitialize",
+    "sceGxmTerminate"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "compatibility": "Kompatibilita"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4536",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co v implementaci GXM chybělo"
+    },
+    {
+      "type": "paragraph",
+      "text": "Původní modul GXM ve Vita3K nesledoval, zda již byla funkce sceGxmInitialize volána. To znamenalo, že hra mohla funkci vyvolat podruhé bez chyby a sceGxmTerminate by uspělo, i když k žádné předchozí inicializaci nedošlo. Na skutečném hardwaru si knihovna udržuje interní příznak inicializace, takže takové zneužití by bylo buď ignorováno, nebo by vrátilo chybový kód. Chybějící ochrana způsobovala selhání automatického testu gxm_initialize_twice, což signalizovalo, že se chování emulátoru liší od konzole."
+    },
+    {
+      "type": "heading",
+      "text": "Jak změna funguje"
+    },
+    {
+      "type": "paragraph",
+      "text": "Do struktury GxmState v souboru vita3k/gxm/include/gxm/state.h bylo přidáno booleovské pole s názvem initialized. Příznak je nastaven na true uvnitř sceGxmInitialize a resetován na false uvnitř sceGxmTerminate. Obě funkce nyní tento příznak kontrolují: druhá inicializace vrátí chybu místo opětovné inicializace interních prostředků a ukončení bez odpovídající inicializace rovněž vrátí chybu. Pomocná funkce display_queue_destroy byla aktualizována tak, aby propagovala chyby čekání namísto jejich tichého ignorování, čímž zajišťuje, že selhání čištění jsou volajícím stranám viditelná."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na hráče a kompatibilitu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hry, které náhodně nebo záměrně volají sceGxmInitialize vícekrát – například během načítání úrovní nebo při přepínání mezi grafickými kontexty – nyní obdrží stejné chybové kódy jako na skutečné konzoli Vita. Tím se předchází nedefinovanému chování, jako je únik zobrazovacích front nebo poškození mezipaměti shaderů. Dříve selhávající automatický test gxm_initialize_twice nyní prochází, což potvrzuje, že emulátor odpovídá očekávané smlouvě API. Tituly, které již správnou sekvenci inicializace/ukončení dodržovaly, zůstávají nedotčeny."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a budoucí úvahy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Změna je pokryta stávající sadou automatických testů; spuštění testu gxm_initialize_twice potvrzuje, že ochrana funguje. Vývojáři mohou také přidat manuální testy, které volají sceGxmTerminate před jakoukoli inicializací, aby ověřili návrat chyby. Žádný dopad na výkon se neočekává, protože kontrola spočívá v jediném přečtení booleovské hodnoty. Budoucí práce mohou zahrnovat přísnější validaci vnořeného vytváření kontextů nebo sledování stavu inicializace pro jednotlivá vlákna, pokud by na těchto okrajových případech některé tituly závisely."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-initialize-terminate-guards",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Menambahkan Perlindungan Terhadap Inisialisasi GXM Ganda dan Panggilan Terminate yang Tidak Valid",
+  "summary": "Emulator PlayStation Vita kini melacak status inisialisasi pustaka GXM, mencegah game memanggil sceGxmInitialize dua kali atau sceGxmTerminate tanpa inisialisasi yang sesuai. Autotest yang sebelumnya gagal kini berhasil.",
+  "heroAlt": "Konsol genggam PlayStation Vita yang menampilkan layar OLED dan stik analog ganda pada latar belakang netral",
+  "searchKeywords": [
+    "Vita3K",
+    "emulator PlayStation Vita",
+    "GXM",
+    "pustaka grafis",
+    "inisialisasi",
+    "sceGxmInitialize",
+    "sceGxmTerminate"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "compatibility": "Kompatibilitas"
+  },
+  "sourceLabels": {
+    "change": "Pull request Vita3K #4536",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Apa yang kurang dalam implementasi GXM"
+    },
+    {
+      "type": "paragraph",
+      "text": "Modul GXM asli di Vita3K tidak melacak apakah sceGxmInitialize sudah dipanggil. Ini berarti sebuah game dapat memanggil fungsi tersebut untuk kedua kalinya tanpa kesalahan, dan sceGxmTerminate akan berhasil meskipun tidak ada inisialisasi sebelumnya. Pada perangkat keras asli, pustaka tersebut mempertahankan flag inisialisasi internal, sehingga penyalahgunaan semacam itu akan diabaikan atau mengembalikan kode kesalahan. Perlindungan yang hilang menyebabkan autotest gxm_initialize_twice gagal, yang menandakan bahwa perilaku emulator berbeda dari konsol aslinya."
+    },
+    {
+      "type": "heading",
+      "text": "Bagaimana perubahan ini bekerja"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sebuah field boolean bernama initialized ditambahkan ke struktur GxmState di vita3k/gxm/include/gxm/state.h. Flag tersebut diatur ke true di dalam sceGxmInitialize dan diatur ulang ke false di dalam sceGxmTerminate. Kedua fungsi sekarang memeriksa flag tersebut: inisialisasi kedua mengembalikan kesalahan alih-alih menginisialisasi ulang sumber daya internal, dan terminate tanpa inisialisasi yang sesuai juga mengembalikan kesalahan. Helper display_queue_destroy diperbarui untuk menyebarkan kesalahan tunggu alih-alih mengabaikannya secara diam-diam, memastikan kegagalan pembersihan terlihat oleh pemanggil."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada pemain dan kompatibilitas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Game yang secara tidak sengaja atau sengaja memanggil sceGxmInitialize beberapa kali — misalnya saat memuat ulang level atau saat beralih antar konteks grafis — sekarang akan menerima kode kesalahan yang sama seperti pada Vita asli. Ini mencegah perilaku yang tidak terdefinisi seperti kebocoran antrean tampilan atau kerusakan cache shader. Autotest gxm_initialize_twice yang sebelumnya gagal kini berhasil, mengonfirmasi bahwa emulator sesuai dengan kontrak API yang diharapkan. Judul game yang sudah mengikuti urutan inisialisasi/terminasi yang benar tidak akan terpengaruh."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan pertimbangan masa depan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perubahan ini dicakup oleh rangkaian autotest yang ada; menjalankan tes gxm_initialize_twice mengonfirmasi bahwa perlindungan tersebut berfungsi. Pengembang juga dapat menambahkan tes manual yang memanggil sceGxmTerminate sebelum inisialisasi apa pun untuk memverifikasi pengembalian kesalahan. Tidak ada dampak kinerja yang diharapkan karena pemeriksaan tersebut hanyalah pembacaan boolean tunggal. Pekerjaan di masa depan mungkin mencakup validasi yang lebih ketat terhadap pembuatan konteks bersarang atau pelacakan status inisialisasi per-thread jika ada judul game yang mengandalkan kasus-kasus khusus tersebut."
+    }
+  ]
+}

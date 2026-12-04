@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-initialize-terminate-guards",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Adds Guards Against Double GXM Initialize and Invalid Terminate Calls",
+  "summary": "The PlayStation Vita emulator now tracks GXM library initialization state, preventing games from calling sceGxmInitialize twice or sceGxmTerminate without a matching initialize. A previously failing autotest now passes.",
+  "heroAlt": "A PlayStation Vita handheld console showing its OLED screen and dual analog sticks on a neutral background",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "GXM",
+    "graphics library",
+    "initialization",
+    "sceGxmInitialize",
+    "sceGxmTerminate"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "compatibility": "Compatibility"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4536",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "What was missing in the GXM implementation"
+    },
+    {
+      "type": "paragraph",
+      "text": "The original GXM module in Vita3K did not track whether sceGxmInitialize had already been called. This meant a game could invoke the function a second time without error, and sceGxmTerminate would succeed even when no prior initialize had occurred. On real hardware the library maintains an internal initialization flag, so such misuse would either be ignored or return an error code. The missing guard caused the autotest gxm_initialize_twice to fail, signalling that the emulator's behaviour diverged from the console."
+    },
+    {
+      "type": "heading",
+      "text": "How the change works"
+    },
+    {
+      "type": "paragraph",
+      "text": "A boolean field named initialized was added to the GxmState structure in vita3k/gxm/include/gxm/state.h. The flag is set to true inside sceGxmInitialize and reset to false inside sceGxmTerminate. Both functions now check the flag: a second initialize returns an error instead of re-initializing internal resources, and a terminate without a matching initialize also returns an error. The display_queue_destroy helper was updated to propagate wait errors rather than silently ignoring them, ensuring cleanup failures are visible to callers."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on players and compatibility"
+    },
+    {
+      "type": "paragraph",
+      "text": "Games that accidentally or intentionally call sceGxmInitialize multiple times — for example during level reloads or when switching between graphics contexts — will now receive the same error codes they would on a real Vita. This prevents undefined behaviour such as leaking display queues or corrupting shader caches. The previously failing autotest gxm_initialize_twice now passes, confirming the emulator matches the expected API contract. Titles that already followed the correct initialize/terminate sequence are unaffected."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and future considerations"
+    },
+    {
+      "type": "paragraph",
+      "text": "The change is covered by the existing autotest suite; running the gxm_initialize_twice test confirms the guard works. Developers can also add manual tests that call sceGxmTerminate before any initialize to verify the error return. No performance impact is expected because the check is a single boolean read. Future work may include stricter validation of nested context creation or tracking of per-thread initialization state if any titles rely on those edge cases."
+    }
+  ]
+}

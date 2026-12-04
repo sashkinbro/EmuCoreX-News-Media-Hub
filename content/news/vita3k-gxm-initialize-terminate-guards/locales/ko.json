@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-initialize-terminate-guards",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K, 이중 GXM 초기화 및 잘못된 종료 호출에 대한 방어 기제 추가",
+  "summary": "PlayStation Vita 에뮬레이터가 이제 GXM 라이브러리 초기화 상태를 추적하여, 게임이 sceGxmInitialize를 두 번 호출하거나 초기화 없이 sceGxmTerminate를 호출하는 것을 방지합니다. 이전에 실패했던 자동 테스트가 이제 통과됩니다.",
+  "heroAlt": "중립적인 배경 위에 OLED 화면과 듀얼 아날로그 스틱이 보이는 PlayStation Vita 휴대용 콘솔",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "PlayStation Vita 에뮬레이터",
+    "GXM",
+    "graphics library",
+    "그래픽 라이브러리",
+    "initialization",
+    "초기화",
+    "sceGxmInitialize",
+    "sceGxmTerminate"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "compatibility": "호환성"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4536",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "GXM 구현에서 부족했던 점"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K의 기존 GXM 모듈은 sceGxmInitialize가 이미 호출되었는지 여부를 추적하지 않았습니다. 이는 게임이 오류 없이 함수를 두 번 호출할 수 있었고, 이전 초기화 과정이 없었음에도 sceGxmTerminate가 성공할 수 있었음을 의미합니다. 실제 하드웨어에서는 라이브러리가 내부 초기화 플래그를 유지하므로, 이러한 오용은 무시되거나 오류 코드를 반환합니다. 이 방어 기제의 부재로 인해 gxm_initialize_twice 자동 테스트가 실패했으며, 이는 에뮬레이터의 동작이 콘솔과 다르다는 것을 나타냈습니다."
+    },
+    {
+      "type": "heading",
+      "text": "변경 사항의 작동 방식"
+    },
+    {
+      "type": "paragraph",
+      "text": "vita3k/gxm/include/gxm/state.h의 GxmState 구조체에 initialized라는 불리언 필드가 추가되었습니다. 이 플래그는 sceGxmInitialize 내부에서 true로 설정되고, sceGxmTerminate 내부에서 false로 재설정됩니다. 이제 두 함수 모두 이 플래그를 확인합니다. 두 번째 초기화 시도는 내부 리소스를 다시 초기화하는 대신 오류를 반환하며, 초기화 없이 종료를 호출하는 경우에도 오류를 반환합니다. display_queue_destroy 헬퍼는 대기 오류를 조용히 무시하는 대신 전파하도록 업데이트되어, 정리 실패가 호출자에게 명확히 보이도록 했습니다."
+    },
+    {
+      "type": "heading",
+      "text": "플레이어 및 호환성에 미치는 영향"
+    },
+    {
+      "type": "paragraph",
+      "text": "레벨을 다시 불러오거나 그래픽 컨텍스트 간을 전환할 때와 같이, 실수로 또는 의도적으로 sceGxmInitialize를 여러 번 호출하는 게임들은 이제 실제 Vita에서와 동일한 오류 코드를 받게 됩니다. 이는 디스플레이 큐 누수나 셰이더 캐시 손상과 같은 정의되지 않은 동작을 방지합니다. 이전에 실패했던 gxm_initialize_twice 자동 테스트가 이제 통과되어, 에뮬레이터가 예상되는 API 계약을 준수함을 확인했습니다. 올바른 초기화/종료 순서를 따르던 타이틀에는 아무런 영향이 없습니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 향후 고려 사항"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 변경 사항은 기존 자동 테스트 제품군에 포함되어 있으며, gxm_initialize_twice 테스트를 실행하여 방어 기제가 작동함을 확인했습니다. 개발자들은 초기화 전에 sceGxmTerminate를 호출하는 수동 테스트를 추가하여 오류 반환을 검증할 수도 있습니다. 검사는 단일 불리언 읽기이므로 성능 저하는 예상되지 않습니다. 향후 작업에는 중첩된 컨텍스트 생성에 대한 더 엄격한 검증이나, 특정 타이틀이 그러한 예외 사례에 의존하는 경우 스레드별 초기화 상태를 추적하는 작업이 포함될 수 있습니다."
+    }
+  ]
+}
