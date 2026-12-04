@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-removes-frame-prediction-display",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Drops Frame Prediction for Simpler Display Pipeline",
+  "summary": "The emulator now shows exactly the frame the game sets via sceDisplaySetFrameBuf, eliminating prediction logic made redundant by a reworked display queue callback.",
+  "heroAlt": "A PlayStation Vita handheld console resting on a flat surface, showing its OLED screen and front touch panel.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "display",
+    "frame prediction",
+    "rendering",
+    "GXM",
+    "accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4531",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Why frame prediction existed and what made it fragile"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K previously tried to guess which buffer the game would present next. The display subsystem kept a rolling list of predicted frames, each paired with a sync object, and the renderer would speculatively pick one based on observed swapchain cycles. This worked well enough when the display callback ran on the host thread, but it introduced a mismatch: the predictor could select a buffer before the GPU finished writing to it, or it could lag behind if the game changed its buffering pattern. The prediction threshold and maximum swapchain size were hard-coded heuristics that could not cover every title, and the extra bookkeeping added complexity to both the display and renderer modules."
+    },
+    {
+      "type": "heading",
+      "text": "How the new callback timing makes prediction unnecessary"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request #4528 moved the display queue callback onto the SceGxmDisplayQueue guest thread. That thread now blocks on the renderer's sync object for the current frame, wakes only when the GPU has finished all work on both the old and new buffers, and then executes the game's callback. Inside that callback the game calls sceDisplaySetFrameBuf, which tells the emulator exactly which buffer to scan out. Because the callback cannot run until rendering is complete, the frame it registers is guaranteed to be fully rendered. The emulator therefore no longer needs to guess; it simply records the frame the game just set and presents it on the next vblank."
+    },
+    {
+      "type": "heading",
+      "text": "What players will notice in games"
+    },
+    {
+      "type": "paragraph",
+      "text": "The removal eliminates a class of visual glitches where the predictor chose the wrong buffer, causing flickering, torn frames, or a one-frame latency spike. Games that dynamically change their swapchain size or that use unusual buffering strategies should now behave consistently with real hardware. The display path is also shorter: the vblank thread checks a single frame pointer instead of iterating a prediction vector, and the renderer no longer processes a NewFrame command that carried a predicted frame pointer. This reduces lock contention on the display mutex and removes a memory allocation per frame, which can help stability in long sessions."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and areas to watch"
+    },
+    {
+      "type": "paragraph",
+      "text": "The change is covered by the existing display and GXM test suites, which exercise sceDisplaySetFrameBuf, sceDisplayGetFrameBuf, and the display queue flip path. Developers can verify correctness by running titles known to stress the display pipeline — such as those using triple buffering or frequent resolution changes — and confirming that vblank timing matches hardware traces. The display state now exposes only next_rendered_frame, so any external tooling that inspected the old sce_frame or predicted_frames fields will need updating. No new configuration options were added; the behavior is now deterministic based on the game's own calls."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-removes-frame-prediction-display",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K rezygnuje z przewidywania klatek na rzecz prostszego potoku wyświetlania",
+  "summary": "Emulator wyświetla teraz dokładnie tę klatkę, którą gra ustawia za pomocą sceDisplaySetFrameBuf, eliminując logikę przewidywania, która stała się zbędna dzięki przebudowaniu wywołania zwrotnego kolejki wyświetlania.",
+  "heroAlt": "Konsola przenośna PlayStation Vita spoczywająca na płaskiej powierzchni, ukazująca ekran OLED oraz przedni panel dotykowy.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "wyświetlanie",
+    "display",
+    "przewidywanie klatek",
+    "frame prediction",
+    "renderowanie",
+    "rendering",
+    "GXM"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Pull request Vita3K #4531",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Dlaczego przewidywanie klatek istniało i co czyniło je niestabilnym"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K próbowało wcześniej odgadnąć, który bufor gra zaprezentuje jako następny. Podsystem wyświetlania utrzymywał bieżącą listę przewidywanych klatek, z których każda była powiązana z obiektem synchronizacji, a renderer spekulatywnie wybierał jedną z nich w oparciu o zaobserwowane cykle swapchain. Działało to wystarczająco dobrze, gdy wywołanie zwrotne wyświetlania było uruchamiane na wątku hosta, ale wprowadzało rozbieżność: predyktor mógł wybrać bufor, zanim GPU zakończyło zapis do niego, lub mógł pozostawać w tyle, jeśli gra zmieniała swój schemat buforowania. Próg przewidywania i maksymalny rozmiar swapchain były zakodowanymi na sztywno heurystykami, które nie mogły obsłużyć każdego tytułu, a dodatkowa księgowość zwiększała złożoność zarówno modułów wyświetlania, jak i renderowania."
+    },
+    {
+      "type": "heading",
+      "text": "Jak nowy czas wywołania zwrotnego czyni przewidywanie zbędnym"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request #4528 przeniósł wywołanie zwrotne kolejki wyświetlania na wątek gościa SceGxmDisplayQueue. Wątek ten blokuje się teraz na obiekcie synchronizacji renderera dla bieżącej klatki, budzi się dopiero wtedy, gdy GPU zakończy wszystkie operacje na starym i nowym buforze, a następnie wykonuje wywołanie zwrotne gry. Wewnątrz tego wywołania gra wywołuje sceDisplaySetFrameBuf, co informuje emulator dokładnie, który bufor ma zostać wyświetlony. Ponieważ wywołanie zwrotne nie może zostać uruchomione, dopóki renderowanie nie zostanie zakończone, klatka, którą rejestruje, jest gwarantowanie w pełni wyrenderowana. Emulator nie musi więc już zgadywać; po prostu rejestruje klatkę, którą gra właśnie ustawiła, i prezentuje ją przy następnym vblank."
+    },
+    {
+      "type": "heading",
+      "text": "Co gracze zauważą w grach"
+    },
+    {
+      "type": "paragraph",
+      "text": "Usunięcie to eliminuje klasę błędów wizualnych, w których predyktor wybierał niewłaściwy bufor, powodując migotanie, rozrywanie klatek lub skoki opóźnień o jedną klatkę. Gry, które dynamicznie zmieniają rozmiar swapchain lub używają nietypowych strategii buforowania, powinny teraz zachowywać się zgodnie z rzeczywistym sprzętem. Ścieżka wyświetlania jest również krótsza: wątek vblank sprawdza pojedynczy wskaźnik klatki zamiast iterować po wektorze przewidywań, a renderer nie przetwarza już polecenia NewFrame, które przenosiło wskaźnik przewidywanej klatki. Zmniejsza to rywalizację o blokadę muteksu wyświetlania i usuwa alokację pamięci na klatkę, co może pomóc w stabilności podczas długich sesji."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i obszary wymagające uwagi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Zmiana jest objęta istniejącymi zestawami testów wyświetlania i GXM, które sprawdzają sceDisplaySetFrameBuf, sceDisplayGetFrameBuf oraz ścieżkę przełączania kolejki wyświetlania. Deweloperzy mogą zweryfikować poprawność, uruchamiając tytuły znane z obciążania potoku wyświetlania — takie jak te wykorzystujące potrójne buforowanie lub częste zmiany rozdzielczości — i potwierdzając, że czas vblank odpowiada śladom sprzętowym. Stan wyświetlania ujawnia teraz tylko next_rendered_frame, więc wszelkie zewnętrzne narzędzia, które sprawdzały stare pola sce_frame lub predicted_frames, będą wymagały aktualizacji. Nie dodano żadnych nowych opcji konfiguracji; zachowanie jest teraz deterministyczne w oparciu o własne wywołania gry."
+    }
+  ]
+}

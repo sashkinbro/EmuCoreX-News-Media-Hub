@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-removes-frame-prediction-display",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K entfernt Frame-Vorhersage für eine einfachere Anzeige-Pipeline",
+  "summary": "Der Emulator zeigt nun exakt den Frame an, den das Spiel über sceDisplaySetFrameBuf festlegt, wodurch Vorhersagelogik überflüssig wird, die durch einen überarbeiteten Display-Queue-Callback ersetzt wurde.",
+  "heroAlt": "Eine PlayStation Vita Handheld-Konsole auf einer flachen Oberfläche, die ihren OLED-Bildschirm und das vordere Touchpanel zeigt.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "Emulator",
+    "Anzeige",
+    "Display",
+    "Frame-Vorhersage",
+    "Bildwiederholrate",
+    "Rendering",
+    "GXM",
+    "Genauigkeit"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Vita3K Pull Request #4531",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Warum Frame-Vorhersage existierte und was sie anfällig machte"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K versuchte früher zu erraten, welchen Puffer das Spiel als Nächstes präsentieren würde. Das Display-Subsystem führte eine fortlaufende Liste vorhergesagter Frames, von denen jeder mit einem Sync-Objekt gekoppelt war, und der Renderer wählte spekulativ einen basierend auf beobachteten Swapchain-Zyklen aus. Dies funktionierte ausreichend gut, solange der Display-Callback auf dem Host-Thread lief, führte jedoch zu einer Diskrepanz: Der Prädiktor konnte einen Puffer auswählen, bevor die GPU das Schreiben darauf abgeschlossen hatte, oder er konnte hinterherhinken, wenn das Spiel sein Pufferungsmuster änderte. Der Vorhersageschwellenwert und die maximale Swapchain-Größe waren fest codierte Heuristiken, die nicht jeden Titel abdecken konnten, und die zusätzliche Buchhaltung erhöhte die Komplexität sowohl für die Display- als auch für die Renderer-Module."
+    },
+    {
+      "type": "heading",
+      "text": "Wie das neue Callback-Timing die Vorhersage unnötig macht"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Pull Request #4528 verschob den Display-Queue-Callback auf den SceGxmDisplayQueue-Gast-Thread. Dieser Thread blockiert nun auf dem Sync-Objekt des Renderers für den aktuellen Frame, wacht erst auf, wenn die GPU alle Arbeiten an den alten und neuen Puffern abgeschlossen hat, und führt dann den Callback des Spiels aus. Innerhalb dieses Callbacks ruft das Spiel sceDisplaySetFrameBuf auf, was dem Emulator genau mitteilt, welcher Puffer ausgegeben werden soll. Da der Callback erst ausgeführt werden kann, wenn das Rendering abgeschlossen ist, ist garantiert, dass der registrierte Frame vollständig gerendert wurde. Der Emulator muss daher nicht mehr raten; er zeichnet einfach den Frame auf, den das Spiel gerade festgelegt hat, und präsentiert ihn beim nächsten vblank."
+    },
+    {
+      "type": "heading",
+      "text": "Was Spieler in Spielen bemerken werden"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Entfernung beseitigt eine Klasse von visuellen Fehlern, bei denen der Prädiktor den falschen Puffer wählte, was zu Flackern, zerrissenen Frames oder einer Latenzspitze von einem Frame führte. Spiele, die ihre Swapchain-Größe dynamisch ändern oder ungewöhnliche Pufferungsstrategien verwenden, sollten sich nun konsistent mit der echten Hardware verhalten. Der Anzeigepfad ist zudem kürzer: Der vblank-Thread prüft einen einzelnen Frame-Pointer, anstatt einen Vorhersagevektor zu durchlaufen, und der Renderer verarbeitet keinen NewFrame-Befehl mehr, der einen vorhergesagten Frame-Pointer enthielt. Dies reduziert die Lock-Konkurrenz auf dem Display-Mutex und entfernt eine Speicherallokation pro Frame, was die Stabilität bei langen Sitzungen verbessern kann."
+    },
+    {
+      "type": "heading",
+      "text": "Überprüfung und zu beobachtende Bereiche"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Änderung wird durch die bestehenden Display- und GXM-Testsuiten abgedeckt, die sceDisplaySetFrameBuf, sceDisplayGetFrameBuf und den Display-Queue-Flip-Pfad testen. Entwickler können die Korrektheit überprüfen, indem sie Titel ausführen, die bekanntermaßen die Anzeige-Pipeline belasten – wie solche, die Triple-Buffering oder häufige Auflösungsänderungen verwenden – und bestätigen, dass das vblank-Timing mit Hardware-Traces übereinstimmt. Der Display-Status legt nun nur noch next_rendered_frame offen, daher müssen alle externen Tools, die die alten Felder sce_frame oder predicted_frames untersuchten, aktualisiert werden. Es wurden keine neuen Konfigurationsoptionen hinzugefügt; das Verhalten ist nun deterministisch basierend auf den eigenen Aufrufen des Spiels."
+    }
+  ]
+}

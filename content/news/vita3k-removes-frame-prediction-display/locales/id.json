@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-removes-frame-prediction-display",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Menghapus Prediksi Frame demi Pipeline Tampilan yang Lebih Sederhana",
+  "summary": "Emulator kini menampilkan frame yang tepat sesuai yang diatur oleh game melalui sceDisplaySetFrameBuf, sehingga menghilangkan logika prediksi yang tidak lagi diperlukan berkat callback antrean tampilan yang dikerjakan ulang.",
+  "heroAlt": "Konsol genggam PlayStation Vita yang diletakkan di atas permukaan datar, memperlihatkan layar OLED dan panel sentuh depannya.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "tampilan",
+    "display",
+    "prediksi frame",
+    "frame prediction",
+    "rendering",
+    "GXM",
+    "akurasi"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4531",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mengapa prediksi frame ada dan apa yang membuatnya rentan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K sebelumnya mencoba menebak buffer mana yang akan ditampilkan oleh game selanjutnya. Subsistem tampilan menyimpan daftar frame yang diprediksi, masing-masing dipasangkan dengan objek sinkronisasi, dan renderer akan memilih satu secara spekulatif berdasarkan siklus swapchain yang teramati. Hal ini bekerja cukup baik ketika callback tampilan berjalan pada thread host, namun menimbulkan ketidaksesuaian: prediktor dapat memilih buffer sebelum GPU selesai menulis ke dalamnya, atau bisa tertinggal jika game mengubah pola buffering-nya. Ambang batas prediksi dan ukuran swapchain maksimum adalah heuristik yang dikodekan secara permanen yang tidak dapat mencakup setiap judul game, dan pencatatan tambahan menambah kompleksitas pada modul tampilan maupun renderer."
+    },
+    {
+      "type": "heading",
+      "text": "Bagaimana pengaturan waktu callback yang baru membuat prediksi tidak diperlukan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request #4528 memindahkan callback antrean tampilan ke thread guest SceGxmDisplayQueue. Thread tersebut kini memblokir objek sinkronisasi renderer untuk frame saat ini, hanya aktif ketika GPU telah menyelesaikan semua pekerjaan pada buffer lama maupun baru, dan kemudian mengeksekusi callback game tersebut. Di dalam callback itu, game memanggil sceDisplaySetFrameBuf, yang memberi tahu emulator buffer mana yang tepat untuk dipindai. Karena callback tidak dapat berjalan sampai rendering selesai, frame yang didaftarkannya dijamin telah dirender sepenuhnya. Oleh karena itu, emulator tidak perlu lagi menebak; emulator hanya mencatat frame yang baru saja diatur oleh game dan menampilkannya pada vblank berikutnya."
+    },
+    {
+      "type": "heading",
+      "text": "Apa yang akan diperhatikan pemain dalam game"
+    },
+    {
+      "type": "paragraph",
+      "text": "Penghapusan ini menghilangkan jenis gangguan visual di mana prediktor memilih buffer yang salah, yang menyebabkan kedipan, frame yang robek (tearing), atau lonjakan latensi satu frame. Game yang mengubah ukuran swapchain secara dinamis atau yang menggunakan strategi buffering yang tidak biasa kini seharusnya berperilaku konsisten dengan perangkat keras aslinya. Jalur tampilan juga menjadi lebih pendek: thread vblank memeriksa satu penunjuk frame alih-alih melakukan iterasi pada vektor prediksi, dan renderer tidak lagi memproses perintah NewFrame yang membawa penunjuk frame yang diprediksi. Hal ini mengurangi perebutan kunci (lock contention) pada mutex tampilan dan menghapus alokasi memori per frame, yang dapat membantu stabilitas dalam sesi permainan yang panjang."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan area yang perlu diperhatikan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perubahan ini dicakup oleh rangkaian pengujian tampilan dan GXM yang ada, yang menjalankan sceDisplaySetFrameBuf, sceDisplayGetFrameBuf, dan jalur flip antrean tampilan. Pengembang dapat memverifikasi kebenaran dengan menjalankan judul game yang diketahui membebani pipeline tampilan — seperti game yang menggunakan triple buffering atau perubahan resolusi yang sering — dan mengonfirmasi bahwa pengaturan waktu vblank sesuai dengan jejak perangkat keras. Status tampilan kini hanya menampilkan next_rendered_frame, sehingga alat eksternal apa pun yang memeriksa bidang sce_frame atau predicted_frames yang lama perlu diperbarui. Tidak ada opsi konfigurasi baru yang ditambahkan; perilakunya kini deterministik berdasarkan panggilan game itu sendiri."
+    }
+  ]
+}

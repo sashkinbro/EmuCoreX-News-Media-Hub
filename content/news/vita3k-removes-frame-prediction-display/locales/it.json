@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-removes-frame-prediction-display",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K rimuove la predizione dei frame per una pipeline di visualizzazione più semplice",
+  "summary": "L'emulatore ora mostra esattamente il frame impostato dal gioco tramite sceDisplaySetFrameBuf, eliminando la logica di predizione resa superflua da una coda di visualizzazione callback rielaborata.",
+  "heroAlt": "Una console portatile PlayStation Vita appoggiata su una superficie piana, che mostra lo schermo OLED e il pannello touch frontale.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulatore",
+    "display",
+    "visualizzazione",
+    "frame prediction",
+    "predizione dei frame",
+    "rendering",
+    "GXM",
+    "accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4531",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Perché la predizione dei frame esisteva e cosa la rendeva fragile"
+    },
+    {
+      "type": "paragraph",
+      "text": "In precedenza Vita3K cercava di indovinare quale buffer il gioco avrebbe presentato successivamente. Il sottosistema di visualizzazione manteneva un elenco dinamico di frame previsti, ciascuno abbinato a un oggetto di sincronizzazione, e il renderer ne sceglieva uno in modo speculativo basandosi sui cicli di swapchain osservati. Questo funzionava abbastanza bene quando la callback di visualizzazione veniva eseguita sul thread host, ma introduceva una discrepanza: il predittore poteva selezionare un buffer prima che la GPU avesse finito di scriverci sopra, oppure poteva rimanere indietro se il gioco cambiava il suo schema di buffering. La soglia di predizione e la dimensione massima della swapchain erano euristiche hard-coded che non potevano coprire ogni titolo, e la gestione aggiuntiva aggiungeva complessità sia ai moduli di visualizzazione che a quelli di rendering."
+    },
+    {
+      "type": "heading",
+      "text": "Come la nuova temporizzazione della callback rende superflua la predizione"
+    },
+    {
+      "type": "paragraph",
+      "text": "La pull request #4528 ha spostato la callback della coda di visualizzazione sul thread guest SceGxmDisplayQueue. Quel thread ora si blocca sull'oggetto di sincronizzazione del renderer per il frame corrente, si riattiva solo quando la GPU ha terminato tutto il lavoro sia sui vecchi che sui nuovi buffer, e quindi esegue la callback del gioco. All'interno di tale callback, il gioco chiama sceDisplaySetFrameBuf, che comunica all'emulatore esattamente quale buffer scansionare. Poiché la callback non può essere eseguita finché il rendering non è completo, il frame che registra è garantito essere completamente renderizzato. L'emulatore quindi non ha più bisogno di indovinare; registra semplicemente il frame che il gioco ha appena impostato e lo presenta al vblank successivo."
+    },
+    {
+      "type": "heading",
+      "text": "Cosa noteranno i giocatori nei giochi"
+    },
+    {
+      "type": "paragraph",
+      "text": "La rimozione elimina una classe di glitch visivi in cui il predittore sceglieva il buffer sbagliato, causando sfarfallio, frame lacerati o un picco di latenza di un frame. I giochi che cambiano dinamicamente la dimensione della swapchain o che utilizzano strategie di buffering insolite dovrebbero ora comportarsi in modo coerente con l'hardware reale. Il percorso di visualizzazione è anche più breve: il thread vblank controlla un singolo puntatore di frame invece di iterare un vettore di predizione, e il renderer non elabora più un comando NewFrame che trasportava un puntatore di frame previsto. Ciò riduce la contesa del lock sul mutex di visualizzazione e rimuove un'allocazione di memoria per frame, il che può aiutare la stabilità nelle sessioni lunghe."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e aree da monitorare"
+    },
+    {
+      "type": "paragraph",
+      "text": "La modifica è coperta dalle suite di test esistenti per display e GXM, che esercitano sceDisplaySetFrameBuf, sceDisplayGetFrameBuf e il percorso di flip della coda di visualizzazione. Gli sviluppatori possono verificare la correttezza eseguendo titoli noti per mettere sotto sforzo la pipeline di visualizzazione — come quelli che utilizzano il triplo buffering o frequenti cambi di risoluzione — e confermando che la temporizzazione del vblank corrisponda alle tracce hardware. Lo stato del display ora espone solo next_rendered_frame, quindi qualsiasi strumento esterno che ispezionava i vecchi campi sce_frame o predicted_frames dovrà essere aggiornato. Non sono state aggiunte nuove opzioni di configurazione; il comportamento è ora deterministico basato sulle chiamate del gioco stesso."
+    }
+  ]
+}

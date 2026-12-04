@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-removes-frame-prediction-display",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K remove a predição de quadros para um pipeline de exibição mais simples",
+  "summary": "O emulador agora exibe exatamente o quadro que o jogo define via sceDisplaySetFrameBuf, eliminando a lógica de predição que se tornou redundante devido a um callback de fila de exibição reformulado.",
+  "heroAlt": "Um console portátil PlayStation Vita repousando sobre uma superfície plana, mostrando sua tela OLED e painel de toque frontal.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulador",
+    "exibição",
+    "predição de quadros",
+    "renderização",
+    "GXM",
+    "precisão"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Pull request #4531 do Vita3K",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Por que a predição de quadros existia e o que a tornava frágil"
+    },
+    {
+      "type": "paragraph",
+      "text": "O Vita3K tentava anteriormente adivinhar qual buffer o jogo apresentaria em seguida. O subsistema de exibição mantinha uma lista contínua de quadros previstos, cada um emparelhado com um objeto de sincronização, e o renderizador escolhia um de forma especulativa com base nos ciclos de swapchain observados. Isso funcionava bem o suficiente quando o callback de exibição rodava na thread do host, mas introduzia uma incompatibilidade: o preditor podia selecionar um buffer antes que a GPU terminasse de gravar nele, ou podia atrasar se o jogo alterasse seu padrão de buffer. O limite de predição e o tamanho máximo da swapchain eram heurísticas codificadas que não podiam cobrir todos os títulos, e o gerenciamento extra adicionava complexidade aos módulos de exibição e renderização."
+    },
+    {
+      "type": "heading",
+      "text": "Como o novo tempo de callback torna a predição desnecessária"
+    },
+    {
+      "type": "paragraph",
+      "text": "O pull request #4528 moveu o callback da fila de exibição para a thread guest SceGxmDisplayQueue. Essa thread agora bloqueia no objeto de sincronização do renderizador para o quadro atual, desperta apenas quando a GPU termina todo o trabalho nos buffers antigo e novo, e então executa o callback do jogo. Dentro desse callback, o jogo chama sceDisplaySetFrameBuf, que informa ao emulador exatamente qual buffer deve ser exibido. Como o callback não pode ser executado até que a renderização seja concluída, o quadro que ele registra tem a garantia de estar totalmente renderizado. O emulador, portanto, não precisa mais adivinhar; ele simplesmente registra o quadro que o jogo acabou de definir e o apresenta no próximo vblank."
+    },
+    {
+      "type": "heading",
+      "text": "O que os jogadores notarão nos jogos"
+    },
+    {
+      "type": "paragraph",
+      "text": "A remoção elimina uma classe de falhas visuais onde o preditor escolhia o buffer errado, causando cintilação, quadros com rasgos ou um pico de latência de um quadro. Jogos que alteram dinamicamente o tamanho de sua swapchain ou que usam estratégias de buffer incomuns agora devem se comportar de forma consistente com o hardware real. O caminho de exibição também é mais curto: a thread de vblank verifica um único ponteiro de quadro em vez de iterar um vetor de predição, e o renderizador não processa mais um comando NewFrame que carregava um ponteiro de quadro previsto. Isso reduz a contenção de bloqueio no mutex de exibição e remove uma alocação de memória por quadro, o que pode ajudar na estabilidade em sessões longas."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e áreas para observar"
+    },
+    {
+      "type": "paragraph",
+      "text": "A mudança é coberta pelos conjuntos de testes de exibição e GXM existentes, que exercitam sceDisplaySetFrameBuf, sceDisplayGetFrameBuf e o caminho de flip da fila de exibição. Os desenvolvedores podem verificar a correção executando títulos conhecidos por estressar o pipeline de exibição — como aqueles que usam buffer triplo ou mudanças frequentes de resolução — e confirmando que o tempo de vblank corresponde aos rastros do hardware. O estado de exibição agora expõe apenas next_rendered_frame, portanto, qualquer ferramenta externa que inspecionasse os campos antigos sce_frame ou predicted_frames precisará de atualização. Nenhuma nova opção de configuração foi adicionada; o comportamento agora é determinístico com base nas próprias chamadas do jogo."
+    }
+  ]
+}

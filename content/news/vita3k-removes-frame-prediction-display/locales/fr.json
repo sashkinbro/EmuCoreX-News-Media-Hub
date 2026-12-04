@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-removes-frame-prediction-display",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K abandonne la prédiction d'images pour un pipeline d'affichage simplifié",
+  "summary": "L'émulateur affiche désormais exactement l'image définie par le jeu via sceDisplaySetFrameBuf, éliminant une logique de prédiction devenue redondante grâce à un rappel de file d'attente d'affichage retravaillé.",
+  "heroAlt": "Une console portable PlayStation Vita posée sur une surface plane, montrant son écran OLED et son panneau tactile avant.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "émulateur",
+    "affichage",
+    "prédiction d'images",
+    "rendu",
+    "GXM",
+    "précision"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4531",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Pourquoi la prédiction d'images existait et ce qui la rendait fragile"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K tentait auparavant de deviner quel tampon le jeu présenterait ensuite. Le sous-système d'affichage conservait une liste dynamique d'images prédites, chacune associée à un objet de synchronisation, et le moteur de rendu en choisissait une de manière spéculative en fonction des cycles de swapchain observés. Cela fonctionnait assez bien lorsque le rappel d'affichage s'exécutait sur le thread hôte, mais cela introduisait un décalage : le prédicteur pouvait sélectionner un tampon avant que le GPU n'ait fini d'écrire dedans, ou il pouvait prendre du retard si le jeu modifiait son modèle de mise en tampon. Le seuil de prédiction et la taille maximale de la swapchain étaient des heuristiques codées en dur qui ne pouvaient pas couvrir tous les titres, et la gestion supplémentaire ajoutait de la complexité aux modules d'affichage et de rendu."
+    },
+    {
+      "type": "heading",
+      "text": "Comment la nouvelle synchronisation des rappels rend la prédiction inutile"
+    },
+    {
+      "type": "paragraph",
+      "text": "La pull request #4528 a déplacé le rappel de la file d'attente d'affichage sur le thread invité SceGxmDisplayQueue. Ce thread se bloque désormais sur l'objet de synchronisation du moteur de rendu pour l'image actuelle, ne se réveille que lorsque le GPU a terminé tout le travail sur les anciens et nouveaux tampons, puis exécute le rappel du jeu. À l'intérieur de ce rappel, le jeu appelle sceDisplaySetFrameBuf, qui indique à l'émulateur exactement quel tampon afficher. Comme le rappel ne peut pas s'exécuter tant que le rendu n'est pas terminé, l'image qu'il enregistre est garantie d'être entièrement rendue. L'émulateur n'a donc plus besoin de deviner ; il enregistre simplement l'image que le jeu vient de définir et la présente au prochain vblank."
+    },
+    {
+      "type": "heading",
+      "text": "Ce que les joueurs remarqueront dans les jeux"
+    },
+    {
+      "type": "paragraph",
+      "text": "Cette suppression élimine une catégorie de problèmes visuels où le prédicteur choisissait le mauvais tampon, provoquant des scintillements, des images déchirées ou un pic de latence d'une image. Les jeux qui modifient dynamiquement la taille de leur swapchain ou qui utilisent des stratégies de mise en tampon inhabituelles devraient désormais se comporter de manière cohérente avec le matériel réel. Le chemin d'affichage est également plus court : le thread vblank vérifie un pointeur d'image unique au lieu d'itérer sur un vecteur de prédiction, et le moteur de rendu ne traite plus de commande NewFrame transportant un pointeur d'image prédit. Cela réduit la contention de verrouillage sur le mutex d'affichage et supprime une allocation mémoire par image, ce qui peut aider à la stabilité lors de longues sessions."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et points à surveiller"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le changement est couvert par les suites de tests existantes pour l'affichage et GXM, qui utilisent sceDisplaySetFrameBuf, sceDisplayGetFrameBuf et le chemin de basculement de la file d'attente d'affichage. Les développeurs peuvent vérifier l'exactitude en exécutant des titres connus pour solliciter le pipeline d'affichage — tels que ceux utilisant le triple buffering ou des changements de résolution fréquents — et en confirmant que la synchronisation vblank correspond aux traces matérielles. L'état d'affichage n'expose désormais que next_rendered_frame, donc tout outil externe ayant inspecté les anciens champs sce_frame ou predicted_frames devra être mis à jour. Aucune nouvelle option de configuration n'a été ajoutée ; le comportement est désormais déterministe en fonction des appels effectués par le jeu lui-même."
+    }
+  ]
+}

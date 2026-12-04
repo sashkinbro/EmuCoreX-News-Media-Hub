@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-removes-frame-prediction-display",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K 放弃帧预测以简化显示管线",
+  "summary": "该模拟器现在直接显示游戏通过 sceDisplaySetFrameBuf 设置的帧，消除了因重构显示队列回调而变得多余的预测逻辑。",
+  "heroAlt": "一台放置在平面上的 PlayStation Vita 手持游戏机，显示着其 OLED 屏幕和前置触摸面板。",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "模拟器",
+    "emulator",
+    "显示",
+    "display",
+    "帧预测",
+    "frame prediction",
+    "渲染",
+    "rendering"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4531",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "为什么存在帧预测以及它为何脆弱"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K 之前尝试猜测游戏接下来会呈现哪个缓冲区。显示子系统维护着一个预测帧的滚动列表，每个帧都与一个同步对象配对，渲染器会根据观察到的交换链周期进行推测性选择。当显示回调在宿主线程上运行时，这种方法效果尚可，但它引入了不匹配：预测器可能在 GPU 完成写入之前就选择了缓冲区，或者如果游戏改变了缓冲模式，它可能会滞后。预测阈值和最大交换链大小是硬编码的启发式算法，无法覆盖所有游戏，额外的记账工作也增加了显示和渲染器模块的复杂性。"
+    },
+    {
+      "type": "heading",
+      "text": "新的回调时序如何使预测变得不再必要"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request #4528 将显示队列回调移动到了 SceGxmDisplayQueue 来宾线程上。该线程现在会在当前帧的渲染器同步对象上阻塞，仅在 GPU 完成旧缓冲区和新缓冲区的所有工作后才会唤醒，然后执行游戏的回调。在该回调内部，游戏会调用 sceDisplaySetFrameBuf，这会准确告知模拟器要扫描输出哪个缓冲区。由于回调在渲染完成前无法运行，因此它注册的帧保证是完全渲染好的。因此，模拟器不再需要猜测；它只需记录游戏刚刚设置的帧，并在下一次 vblank 时呈现它。"
+    },
+    {
+      "type": "heading",
+      "text": "玩家在游戏中会注意到什么"
+    },
+    {
+      "type": "paragraph",
+      "text": "此项移除消除了预测器选择错误缓冲区导致的一类视觉故障，如闪烁、画面撕裂或单帧延迟峰值。动态更改交换链大小或使用非常规缓冲策略的游戏现在应该能与真实硬件表现一致。显示路径也更短了：vblank 线程现在检查单个帧指针，而不是遍历预测向量，渲染器也不再处理携带预测帧指针的 NewFrame 命令。这减少了显示互斥锁的争用，并消除了每帧的内存分配，有助于提升长时间运行会话的稳定性。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与关注领域"
+    },
+    {
+      "type": "paragraph",
+      "text": "此项更改已由现有的显示和 GXM 测试套件覆盖，这些套件会对 sceDisplaySetFrameBuf、sceDisplayGetFrameBuf 和显示队列翻转路径进行测试。开发者可以通过运行已知会给显示管线带来压力的游戏（例如使用三重缓冲或频繁更改分辨率的游戏）来验证正确性，并确认 vblank 时序与硬件追踪记录相符。显示状态现在仅公开 next_rendered_frame，因此任何检查旧 sce_frame 或 predicted_frames 字段的外部工具都需要更新。未添加新的配置选项；现在的行为完全基于游戏自身的调用，具有确定性。"
+    }
+  ]
+}

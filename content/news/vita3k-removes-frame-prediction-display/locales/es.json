@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-removes-frame-prediction-display",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K elimina la predicción de fotogramas para una canalización de visualización más sencilla",
+  "summary": "El emulador ahora muestra exactamente el fotograma que el juego establece mediante sceDisplaySetFrameBuf, eliminando la lógica de predicción que quedó obsoleta gracias a una devolución de llamada de cola de visualización rediseñada.",
+  "heroAlt": "Una consola portátil PlayStation Vita descansando sobre una superficie plana, mostrando su pantalla OLED y panel táctil frontal.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulador",
+    "pantalla",
+    "predicción de fotogramas",
+    "renderizado",
+    "GXM",
+    "precisión"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Pull request #4531 de Vita3K",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Por qué existía la predicción de fotogramas y qué la hacía frágil"
+    },
+    {
+      "type": "paragraph",
+      "text": "Anteriormente, Vita3K intentaba adivinar qué búfer presentaría el juego a continuación. El subsistema de visualización mantenía una lista dinámica de fotogramas predichos, cada uno emparejado con un objeto de sincronización, y el renderizador elegía uno de forma especulativa basándose en los ciclos de swapchain observados. Esto funcionaba lo suficientemente bien cuando la devolución de llamada de visualización se ejecutaba en el hilo del host, pero introducía una discrepancia: el predictor podía seleccionar un búfer antes de que la GPU terminara de escribir en él, o podía retrasarse si el juego cambiaba su patrón de almacenamiento en búfer. El umbral de predicción y el tamaño máximo de swapchain eran heurísticas codificadas que no podían cubrir todos los títulos, y la contabilidad adicional añadía complejidad tanto al módulo de visualización como al de renderizado."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo la nueva sincronización de la devolución de llamada hace innecesaria la predicción"
+    },
+    {
+      "type": "paragraph",
+      "text": "El pull request #4528 movió la devolución de llamada de la cola de visualización al hilo invitado SceGxmDisplayQueue. Ese hilo ahora se bloquea en el objeto de sincronización del renderizador para el fotograma actual, se activa solo cuando la GPU ha terminado todo el trabajo tanto en el búfer antiguo como en el nuevo, y luego ejecuta la devolución de llamada del juego. Dentro de esa devolución de llamada, el juego llama a sceDisplaySetFrameBuf, que le indica al emulador exactamente qué búfer escanear. Debido a que la devolución de llamada no puede ejecutarse hasta que el renderizado se completa, el fotograma que registra tiene garantizado estar completamente renderizado. Por lo tanto, el emulador ya no necesita adivinar; simplemente registra el fotograma que el juego acaba de establecer y lo presenta en el siguiente vblank."
+    },
+    {
+      "type": "heading",
+      "text": "Lo que los jugadores notarán en los juegos"
+    },
+    {
+      "type": "paragraph",
+      "text": "La eliminación suprime una clase de fallos visuales donde el predictor elegía el búfer incorrecto, causando parpadeo, fotogramas rasgados o un pico de latencia de un fotograma. Los juegos que cambian dinámicamente su tamaño de swapchain o que utilizan estrategias de almacenamiento en búfer inusuales ahora deberían comportarse de manera consistente con el hardware real. La ruta de visualización también es más corta: el hilo de vblank verifica un único puntero de fotograma en lugar de iterar un vector de predicción, y el renderizador ya no procesa un comando NewFrame que transportaba un puntero de fotograma predicho. Esto reduce la contención de bloqueo en el mutex de visualización y elimina una asignación de memoria por fotograma, lo que puede ayudar a la estabilidad en sesiones largas."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y áreas a observar"
+    },
+    {
+      "type": "paragraph",
+      "text": "El cambio está cubierto por las suites de prueba existentes de visualización y GXM, que ejercitan sceDisplaySetFrameBuf, sceDisplayGetFrameBuf y la ruta de cambio de cola de visualización. Los desarrolladores pueden verificar la exactitud ejecutando títulos conocidos por estresar la canalización de visualización —como aquellos que usan triple buffering o cambios frecuentes de resolución— y confirmando que la sincronización de vblank coincide con los rastros del hardware. El estado de visualización ahora expone solo next_rendered_frame, por lo que cualquier herramienta externa que inspeccionara los campos antiguos sce_frame o predicted_frames necesitará actualizaciones. No se añadieron nuevas opciones de configuración; el comportamiento ahora es determinista basado en las propias llamadas del juego."
+    }
+  ]
+}

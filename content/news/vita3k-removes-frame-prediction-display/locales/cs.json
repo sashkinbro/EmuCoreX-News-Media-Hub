@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-removes-frame-prediction-display",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K odstraňuje predikci snímků pro jednodušší zobrazovací pipeline",
+  "summary": "Emulátor nyní zobrazuje přesně ten snímek, který hra nastaví pomocí sceDisplaySetFrameBuf, čímž eliminuje predikční logiku, která se stala nadbytečnou díky přepracovanému callbacku zobrazovací fronty.",
+  "heroAlt": "Ruční konzole PlayStation Vita ležící na rovném povrchu, ukazující svou OLED obrazovku a přední dotykový panel.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulátor",
+    "zobrazení",
+    "predikce snímků",
+    "rendering",
+    "GXM",
+    "přesnost"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4531",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Proč predikce snímků existovala a co ji činilo křehkou"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K se dříve pokoušel odhadnout, který buffer hra představí jako další. Zobrazovací subsystém udržoval průběžný seznam predikovaných snímků, z nichž každý byl spárován se synchronizačním objektem, a renderer spekulativně vybíral jeden na základě pozorovaných cyklů swapchainu. To fungovalo dostatečně dobře, když zobrazovací callback běžel na hostitelském vlákně, ale zavádělo to nesoulad: prediktor mohl vybrat buffer dříve, než do něj GPU dokončilo zápis, nebo mohl zaostávat, pokud hra změnila svůj vzor bufferování. Práh predikce a maximální velikost swapchainu byly pevně zakódované heuristiky, které nemohly pokrýt každý titul, a dodatečná správa přidávala komplexitu jak do zobrazovacích, tak do renderovacích modulů."
+    },
+    {
+      "type": "heading",
+      "text": "Jak nové časování callbacku činí predikci zbytečnou"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request #4528 přesunul callback zobrazovací fronty na guest vlákno SceGxmDisplayQueue. Toto vlákno nyní čeká na synchronizační objekt rendereru pro aktuální snímek, probudí se až poté, co GPU dokončí veškerou práci na starém i novém bufferu, a poté provede callback hry. Uvnitř tohoto callbacku hra volá sceDisplaySetFrameBuf, který emulátoru přesně řekne, který buffer má skenovat. Protože callback nemůže běžet, dokud není rendering dokončen, je zaručeno, že snímek, který registruje, je plně vykreslen. Emulátor tedy již nemusí hádat; jednoduše zaznamená snímek, který hra právě nastavila, a zobrazí jej při příštím vblanku."
+    },
+    {
+      "type": "heading",
+      "text": "Co hráči ve hrách zaznamenají"
+    },
+    {
+      "type": "paragraph",
+      "text": "Toto odstranění eliminuje třídu vizuálních chyb, kdy prediktor vybral nesprávný buffer, což způsobovalo blikání, trhání snímků nebo špičky v latenci o jeden snímek. Hry, které dynamicky mění velikost svého swapchainu nebo používají neobvyklé strategie bufferování, by se nyní měly chovat konzistentně jako na skutečném hardwaru. Zobrazovací cesta je také kratší: vlákno vblank kontroluje jediný ukazatel na snímek namísto iterování predikčního vektoru a renderer již nezpracovává příkaz NewFrame, který nesl ukazatel na predikovaný snímek. To snižuje konflikt zámků na mutexu zobrazení a odstraňuje jednu alokaci paměti na snímek, což může pomoci stabilitě při dlouhých herních seancích."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a oblasti ke sledování"
+    },
+    {
+      "type": "paragraph",
+      "text": "Změna je pokryta stávajícími testovacími sadami pro zobrazení a GXM, které prověřují sceDisplaySetFrameBuf, sceDisplayGetFrameBuf a cestu překlápění zobrazovací fronty. Vývojáři mohou ověřit správnost spuštěním titulů, o kterých je známo, že zatěžují zobrazovací pipeline — jako jsou ty, které používají trojité bufferování nebo časté změny rozlišení — a potvrzením, že časování vblanku odpovídá hardwarovým trasám. Stav zobrazení nyní vystavuje pouze next_rendered_frame, takže jakékoli externí nástroje, které kontrolovaly stará pole sce_frame nebo predicted_frames, budou vyžadovat aktualizaci. Nebyly přidány žádné nové konfigurační volby; chování je nyní deterministické na základě vlastních volání hry."
+    }
+  ]
+}
