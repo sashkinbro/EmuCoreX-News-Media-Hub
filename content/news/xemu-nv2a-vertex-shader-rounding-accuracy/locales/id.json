@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-nv2a-vertex-shader-rounding-accuracy",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Meningkatkan Akurasi Geometri melalui Koreksi Pembulatan Vertex Shader",
+  "summary": "Pengembang xemu telah menyempurnakan perilaku instruksi vertex shader agar sesuai dengan pembulatan perangkat keras Xbox asli, sehingga mengatasi kesalahan rendering geometri yang terus-menerus terjadi.",
+  "heroAlt": "Tampilan jarak dekat logo permata hijau dan kisi ventilasi konsol Xbox asli.",
+  "searchKeywords": [
+    "xemu",
+    "emulasi xbox",
+    "nv2a",
+    "vertex shader",
+    "instruksi rcp",
+    "perbaikan geometri",
+    "mode pembulatan",
+    "geometry fixes",
+    "rounding modes"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #3213",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Diskrepansi dalam Perhitungan Resiprokal"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dalam arsitektur GPU NV2A Xbox asli, vertex shader mengandalkan instruksi khusus untuk menangani transformasi matematis. Dua di antaranya, RCP (Reciprocal) dan RCC (Reciprocal Clamped), sangat mendasar untuk menghitung kebalikan dari suatu nilai, yang penting untuk memproyeksikan koordinat 3D ke layar 2D. Sebelumnya, xemu mengimplementasikan hal ini menggunakan pembagian floating-point standar. Namun, analisis perangkat keras mengungkapkan bahwa silikon asli tidak mengikuti pembulatan IEEE 754 standar dalam kasus ini. Sebaliknya, perangkat keras NV2A membulatkan hasil ke arah nol. Tanpa perilaku khusus ini, emulator menghasilkan nilai yang sedikit lebih tinggi daripada perangkat keras aslinya, yang menyebabkan kesalahan kecil namun terakumulasi dalam cara model 3D dibangun dan ditampilkan."
+    },
+    {
+      "type": "heading",
+      "text": "Mengimplementasikan Logika Pembulatan Tingkat Perangkat Keras"
+    },
+    {
+      "type": "paragraph",
+      "text": "Untuk mengatasi hal ini, tim pengembang memperkenalkan fungsi baru dalam kode GLSL vertex shader yang disebut rcpRoundTowardsZero. Implementasi ini menggunakan kualifikator 'precise' untuk memastikan bahwa kompiler GPU modern tidak mengoptimalkan logika yang diperlukan. Fungsi tersebut menghitung resiprokal dan kemudian menggunakan operasi fused multiply-add (FMA) untuk memeriksa margin kesalahan terhadap nilai sumber asli. Jika hasilnya ditemukan lebih tinggi daripada yang diizinkan oleh perangkat keras, kode tersebut secara manual menyesuaikan representasi floating-point. Dengan mengonversi float ke bit integer mentahnya dan menguranginya sebesar satu unit, emulator secara efektif memaksa hasil agar sesuai dengan pola pembulatan terpotong (truncated) perangkat keras."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada Geometri dan Stabilitas Visual"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bagi pemain, penyempurnaan teknis ini secara langsung mengatasi masalah lama di mana geometri 3D tampak terdistorsi atau diposisikan secara tidak benar. Karena vertex shader menentukan penempatan setiap titik dalam adegan 3D, perbedaan mikroskopis dalam perhitungan resiprokal pun dapat menyebabkan poligon bergeser, berkedip, atau bercelah. Artefak ini sangat terlihat dalam adegan kompleks di mana beberapa transformasi ditumpuk. Dengan menyelaraskan instruksi RCP dan RCC dengan logika perangkat keras asli, xemu kini dapat merender adegan tersebut dengan fidelitas yang jauh lebih tinggi. Perubahan ini memastikan bahwa fondasi matematis dari dunia yang diemulasi tetap konsisten dengan output konsol aslinya, memberikan pengalaman visual yang lebih stabil di seluruh pustaka game."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Penyempurnaan di Masa Depan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Akurasi perubahan ini diverifikasi menggunakan pengujian NV2A tingkat rendah khusus yang dirancang untuk menguji batas pembulatan vertex shader. Meskipun pembaruan ini menandai langkah maju yang signifikan dalam mengemulasi nuansa GPU Xbox, para pengembang mencatat bahwa perilaku instruksi ini sangat kompleks. Implementasi saat ini adalah pendekatan fidelitas tinggi dari perilaku pembulatan ke arah nol, namun penelitian lebih lanjut mungkin diperlukan untuk menangkap setiap kasus ekstrem dari logika fixed-function NV2A. Selain itu, pengguna yang menguji perbaikan ini harus memastikan lingkungan mereka menyertakan peningkatan callback DMA terbaru, karena sistem ini sering berinteraksi saat GPU memproses vertex buffer dan aliran perintah selama tugas rendering yang intensif."
+    }
+  ]
+}

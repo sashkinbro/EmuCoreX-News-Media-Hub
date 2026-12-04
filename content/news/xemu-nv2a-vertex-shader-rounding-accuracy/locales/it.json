@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-nv2a-vertex-shader-rounding-accuracy",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Migliorare la precisione della geometria tramite le correzioni di arrotondamento dei vertex shader",
+  "summary": "Gli sviluppatori di xemu hanno perfezionato il comportamento delle istruzioni dei vertex shader per corrispondere all'arrotondamento dell'hardware Xbox originale, risolvendo persistenti errori di rendering della geometria.",
+  "heroAlt": "Una vista ravvicinata del logo a forma di gemma verde della console Xbox originale e della griglia di ventilazione.",
+  "searchKeywords": [
+    "xemu",
+    "xbox emulation",
+    "emulazione xbox",
+    "nv2a",
+    "vertex shader",
+    "rcp instruction",
+    "istruzione rcp",
+    "geometry fixes",
+    "correzioni geometria",
+    "rounding modes"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #3213",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Discrepanze nei calcoli reciproci"
+    },
+    {
+      "type": "paragraph",
+      "text": "Nell'architettura della GPU NV2A dell'Xbox originale, i vertex shader si affidano a istruzioni specifiche per gestire le trasformazioni matematiche. Due di queste, RCP (Reciprocal) e RCC (Reciprocal Clamped), sono fondamentali per calcolare l'inverso di un valore, operazione essenziale per proiettare le coordinate 3D su uno schermo 2D. In precedenza, xemu le implementava utilizzando la divisione standard in virgola mobile. Tuttavia, l'analisi dell'hardware ha rivelato che il silicio originale non segue l'arrotondamento standard IEEE 754 in questi casi. Al contrario, l'hardware NV2A arrotonda i risultati verso lo zero. Senza questo comportamento specifico, l'emulatore produceva valori leggermente superiori a quelli dell'hardware reale, portando a errori sottili ma cumulativi nel modo in cui i modelli 3D venivano costruiti e visualizzati."
+    },
+    {
+      "type": "heading",
+      "text": "Implementazione della logica di arrotondamento a livello hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "Per risolvere il problema, il team di sviluppo ha introdotto una nuova funzione all'interno del codice GLSL del vertex shader chiamata rcpRoundTowardsZero. Questa implementazione utilizza il qualificatore 'precise' per garantire che i moderni compilatori GPU non ottimizzino la logica necessaria. La funzione calcola il reciproco e utilizza quindi un'operazione fused multiply-add (FMA) per verificare il margine di errore rispetto al valore sorgente originale. Se il risultato risulta superiore a quanto consentito dall'hardware, il codice corregge manualmente la rappresentazione in virgola mobile. Convertendo il float nei suoi bit interi grezzi e decrementandolo di un'unità, l'emulatore forza efficacemente il risultato a corrispondere al pattern di arrotondamento troncato dell'hardware."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto sulla geometria e sulla stabilità visiva"
+    },
+    {
+      "type": "paragraph",
+      "text": "Per i giocatori, questo perfezionamento tecnico risolve direttamente problemi di lunga data in cui la geometria 3D appariva distorta o posizionata in modo errato. Poiché i vertex shader determinano il posizionamento di ogni punto in una scena 3D, anche una differenza microscopica in un calcolo reciproco può causare lo spostamento, lo sfarfallio o la creazione di spazi vuoti nei poligoni. Questi artefatti sono particolarmente evidenti in scene complesse in cui vengono sovrapposte molteplici trasformazioni. Allineando le istruzioni RCP e RCC con la logica dell'hardware originale, xemu può ora renderizzare queste scene con una fedeltà significativamente maggiore. Questa modifica garantisce che le basi matematiche del mondo emulato rimangano coerenti con l'output della console originale, offrendo un'esperienza visiva più stabile in tutta la libreria."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e perfezionamenti futuri"
+    },
+    {
+      "type": "paragraph",
+      "text": "La precisione di questa modifica è stata verificata utilizzando test NV2A di basso livello specializzati, progettati per sottoporre a stress l'arrotondamento dei vertex shader. Sebbene questo aggiornamento segni un passo avanti significativo nell'emulazione delle sfumature della GPU Xbox, gli sviluppatori hanno osservato che il comportamento di queste istruzioni è estremamente complesso. L'implementazione attuale è un'approssimazione ad alta fedeltà del comportamento di arrotondamento verso lo zero, ma potrebbero essere necessarie ulteriori ricerche per catturare ogni caso limite della logica a funzione fissa di NV2A. Inoltre, gli utenti che testano queste correzioni dovrebbero assicurarsi che il loro ambiente includa i recenti miglioramenti ai callback DMA, poiché questi sistemi interagiscono spesso quando la GPU elabora vertex buffer e flussi di comandi durante attività di rendering intensive."
+    }
+  ]
+}

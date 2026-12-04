@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-nv2a-vertex-shader-rounding-accuracy",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Mejora de la precisión geométrica mediante correcciones de redondeo en el sombreador de vértices",
+  "summary": "Los desarrolladores de xemu han refinado el comportamiento de las instrucciones del sombreador de vértices para que coincidan con el redondeo del hardware original de Xbox, resolviendo errores persistentes en el renderizado de geometría.",
+  "heroAlt": "Una vista de cerca del logotipo de la joya verde y la rejilla de ventilación de la consola Xbox original.",
+  "searchKeywords": [
+    "xemu",
+    "xbox emulation",
+    "emulación de xbox",
+    "nv2a",
+    "vertex shader",
+    "sombreador de vértices",
+    "rcp instruction",
+    "instrucción rcp",
+    "geometry fixes",
+    "correcciones de geometría"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #3213",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Discrepancias en los cálculos recíprocos"
+    },
+    {
+      "type": "paragraph",
+      "text": "En la arquitectura de la GPU NV2A de la Xbox original, los sombreadores de vértices dependen de instrucciones específicas para manejar las transformaciones matemáticas. Dos de ellas, RCP (Recíproco) y RCC (Recíproco limitado), son fundamentales para calcular la inversa de un valor, lo cual es esencial para proyectar coordenadas 3D en una pantalla 2D. Anteriormente, xemu las implementaba utilizando la división de punto flotante estándar. Sin embargo, el análisis del hardware reveló que el silicio original no sigue el redondeo estándar IEEE 754 en estos casos. En su lugar, el hardware NV2A redondea los resultados hacia cero. Sin este comportamiento específico, el emulador producía valores ligeramente superiores a los del hardware real, lo que provocaba errores sutiles pero acumulativos en la forma en que se construían y mostraban los modelos 3D."
+    },
+    {
+      "type": "heading",
+      "text": "Implementación de lógica de redondeo a nivel de hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para resolver esto, el equipo de desarrollo introdujo una nueva función dentro del código del sombreador de vértices GLSL llamada rcpRoundTowardsZero. Esta implementación utiliza el calificador 'precise' para asegurar que los compiladores de GPU modernos no eliminen la lógica necesaria. La función calcula el recíproco y luego utiliza una operación de multiplicación-suma fusionada (FMA) para comprobar el margen de error con respecto al valor original. Si se determina que el resultado es mayor de lo que el hardware permitiría, el código ajusta manualmente la representación de punto flotante. Al convertir el número de punto flotante a sus bits enteros sin procesar y decrementarlo en una unidad, el emulador fuerza efectivamente el resultado para que coincida con el patrón de redondeo truncado del hardware."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en la geometría y la estabilidad visual"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para los jugadores, este refinamiento técnico aborda directamente problemas de larga duración en los que la geometría 3D aparecía distorsionada o colocada incorrectamente. Dado que los sombreadores de vértices dictan la ubicación de cada punto en una escena 3D, incluso una diferencia microscópica en un cálculo recíproco puede causar que los polígonos se desplacen, parpadeen o presenten huecos. Estos artefactos son particularmente notables en escenas complejas donde se apilan múltiples transformaciones. Al alinear las instrucciones RCP y RCC con la lógica del hardware original, xemu ahora puede renderizar estas escenas con una fidelidad significativamente mayor. Este cambio asegura que la base matemática del mundo emulado permanezca consistente con la salida de la consola original, proporcionando una experiencia visual más estable en toda la biblioteca."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y refinamientos futuros"
+    },
+    {
+      "type": "paragraph",
+      "text": "La precisión de este cambio se verificó utilizando pruebas especializadas de bajo nivel de NV2A diseñadas para someter a estrés el redondeo del sombreador de vértices. Si bien esta actualización marca un paso significativo hacia adelante en la emulación de los matices de la GPU de Xbox, los desarrolladores señalaron que el comportamiento de estas instrucciones es excepcionalmente complejo. La implementación actual es una aproximación de alta fidelidad del comportamiento de redondeo hacia cero, pero es posible que se requiera más investigación para capturar cada caso extremo de la lógica de función fija de NV2A. Además, los usuarios que prueben estas correcciones deben asegurarse de que su entorno incluya las mejoras recientes en las devoluciones de llamada DMA, ya que estos sistemas a menudo interactúan cuando la GPU procesa búferes de vértices y flujos de comandos durante tareas de renderizado intensivas."
+    }
+  ]
+}

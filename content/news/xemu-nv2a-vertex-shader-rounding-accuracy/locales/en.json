@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-nv2a-vertex-shader-rounding-accuracy",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Improving Geometry Accuracy via Vertex Shader Rounding Corrections",
+  "summary": "xemu developers have refined the behavior of vertex shader instructions to match original Xbox hardware rounding, resolving persistent geometry rendering errors.",
+  "heroAlt": "A close-up view of the original Xbox console's green jewel logo and ventilation grill.",
+  "searchKeywords": [
+    "xemu",
+    "xbox emulation",
+    "nv2a",
+    "vertex shader",
+    "rcp instruction",
+    "geometry fixes",
+    "rounding modes"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #3213",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Discrepancies in Reciprocal Calculations"
+    },
+    {
+      "type": "paragraph",
+      "text": "In the architecture of the original Xbox NV2A GPU, vertex shaders rely on specific instructions to handle mathematical transformations. Two of these, RCP (Reciprocal) and RCC (Reciprocal Clamped), are fundamental for calculating the inverse of a value, which is essential for projecting 3D coordinates onto a 2D screen. Previously, xemu implemented these using standard floating-point division. However, hardware analysis revealed that the original silicon does not follow standard IEEE 754 rounding in these instances. Instead, the NV2A hardware rounds results towards zero. Without this specific behavior, the emulator produced values slightly higher than the actual hardware, leading to subtle but compounding errors in how 3D models were constructed and displayed."
+    },
+    {
+      "type": "heading",
+      "text": "Implementing Hardware-Level Rounding Logic"
+    },
+    {
+      "type": "paragraph",
+      "text": "To resolve this, the development team introduced a new function within the GLSL vertex shader code called rcpRoundTowardsZero. This implementation utilizes the 'precise' qualifier to ensure that modern GPU compilers do not optimize away the necessary logic. The function calculates the reciprocal and then uses a fused multiply-add (FMA) operation to check the error margin against the original source value. If the result is found to be higher than what the hardware would permit, the code manually adjusts the floating-point representation. By converting the float to its raw integer bits and decrementing it by one unit, the emulator effectively forces the result to match the hardware's truncated rounding pattern."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on Geometry and Visual Stability"
+    },
+    {
+      "type": "paragraph",
+      "text": "For players, this technical refinement directly addresses long-standing issues where 3D geometry appeared distorted or incorrectly positioned. Because vertex shaders dictate the placement of every point in a 3D scene, even a microscopic difference in a reciprocal calculation can cause polygons to shift, flicker, or gap. These artifacts are particularly noticeable in complex scenes where multiple transformations are stacked. By aligning the RCP and RCC instructions with the original hardware's logic, xemu can now render these scenes with significantly higher fidelity. This change ensures that the mathematical foundation of the emulated world remains consistent with the original console's output, providing a more stable visual experience across the library."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and Future Refinements"
+    },
+    {
+      "type": "paragraph",
+      "text": "The accuracy of this change was verified using specialized low-level NV2A tests designed to stress-test vertex shader rounding. While this update marks a significant step forward in emulating the nuances of the Xbox GPU, the developers noted that the behavior of these instructions is exceptionally complex. The current implementation is a high-fidelity approximation of the round-towards-zero behavior, but further research may be required to capture every edge case of the NV2A's fixed-function logic. Additionally, users testing these fixes should ensure their environment includes recent DMA callback improvements, as these systems often interact when the GPU processes vertex buffers and command streams during intensive rendering tasks."
+    }
+  ]
+}

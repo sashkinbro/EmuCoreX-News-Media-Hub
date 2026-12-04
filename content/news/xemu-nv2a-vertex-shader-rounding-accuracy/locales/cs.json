@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-nv2a-vertex-shader-rounding-accuracy",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Zlepšení přesnosti geometrie pomocí oprav zaokrouhlování vertex shaderů",
+  "summary": "Vývojáři xemu upravili chování instrukcí vertex shaderů tak, aby odpovídalo zaokrouhlování původního hardwaru Xbox, čímž vyřešili přetrvávající chyby vykreslování geometrie.",
+  "heroAlt": "Detailní záběr na logo zeleného drahokamu a ventilační mřížku původní konzole Xbox.",
+  "searchKeywords": [
+    "xemu",
+    "emulace xbox",
+    "nv2a",
+    "vertex shader",
+    "instrukce rcp",
+    "opravy geometrie",
+    "režimy zaokrouhlování"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #3213",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Nesrovnalosti ve výpočtech převrácených hodnot"
+    },
+    {
+      "type": "paragraph",
+      "text": "V architektuře původního GPU NV2A konzole Xbox spoléhají vertex shadery na specifické instrukce pro zpracování matematických transformací. Dvě z nich, RCP (Reciprocal) a RCC (Reciprocal Clamped), jsou zásadní pro výpočet převrácené hodnoty, což je nezbytné pro promítání 3D souřadnic na 2D obrazovku. Dříve xemu tyto instrukce implementovalo pomocí standardního dělení s plovoucí řádovou čárkou. Analýza hardwaru však odhalila, že původní křemík v těchto případech nedodržuje standardní zaokrouhlování IEEE 754. Místo toho hardware NV2A zaokrouhluje výsledky směrem k nule. Bez tohoto specifického chování emulátor produkoval hodnoty mírně vyšší, než jaké by vytvořil skutečný hardware, což vedlo k drobným, ale kumulujícím se chybám ve způsobu, jakým byly 3D modely konstruovány a zobrazovány."
+    },
+    {
+      "type": "heading",
+      "text": "Implementace logiky zaokrouhlování na úrovni hardwaru"
+    },
+    {
+      "type": "paragraph",
+      "text": "K vyřešení tohoto problému vývojový tým zavedl novou funkci v kódu GLSL vertex shaderu s názvem rcpRoundTowardsZero. Tato implementace využívá kvalifikátor 'precise', aby zajistila, že moderní kompilátory GPU neoptimalizují nezbytnou logiku. Funkce vypočítá převrácenou hodnotu a poté použije operaci fused multiply-add (FMA) ke kontrole chybové rezervy oproti původní zdrojové hodnotě. Pokud je výsledek shledán vyšším, než by hardware povolil, kód ručně upraví reprezentaci s plovoucí řádovou čárkou. Převedením floatu na jeho surové celočíselné bity a jejich snížením o jednu jednotku emulátor efektivně vynutí, aby výsledek odpovídal zaokrouhlovacímu vzorci hardwaru směrem k nule."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na geometrii a vizuální stabilitu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pro hráče toto technické vylepšení přímo řeší dlouhodobé problémy, kdy se 3D geometrie zdála zkreslená nebo nesprávně umístěná. Protože vertex shadery určují umístění každého bodu ve 3D scéně, může i mikroskopický rozdíl ve výpočtu převrácené hodnoty způsobit posunutí, blikání nebo mezery v polygonech. Tyto artefakty jsou patrné zejména ve složitých scénách, kde je vrstveno více transformací. Tím, že xemu sjednotilo instrukce RCP a RCC s logikou původního hardwaru, nyní může tyto scény vykreslovat s výrazně vyšší věrností. Tato změna zajišťuje, že matematický základ emulovaného světa zůstává v souladu s výstupem původní konzole, což poskytuje stabilnější vizuální zážitek napříč celou knihovnou her."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a budoucí vylepšení"
+    },
+    {
+      "type": "paragraph",
+      "text": "Přesnost této změny byla ověřena pomocí specializovaných nízkoúrovňových testů NV2A navržených pro zátěžové testování zaokrouhlování vertex shaderů. Ačkoliv tato aktualizace představuje významný krok vpřed v emulaci nuancí GPU Xbox, vývojáři poznamenali, že chování těchto instrukcí je mimořádně složité. Současná implementace je vysoce věrnou aproximací chování zaokrouhlování směrem k nule, ale může být zapotřebí další výzkum k zachycení každého okrajového případu logiky fixních funkcí NV2A. Uživatelé testující tyto opravy by se navíc měli ujistit, že jejich prostředí zahrnuje nedávná vylepšení zpětných volání DMA, protože tyto systémy často interagují, když GPU zpracovává vertex buffery a datové proudy příkazů během náročných úloh vykreslování."
+    }
+  ]
+}

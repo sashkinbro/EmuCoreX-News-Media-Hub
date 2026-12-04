@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-nv2a-vertex-shader-rounding-accuracy",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Verbesserung der Geometrie-Genauigkeit durch Vertex-Shader-Rundungskorrekturen",
+  "summary": "Die xemu-Entwickler haben das Verhalten von Vertex-Shader-Befehlen verfeinert, um der Rundung der originalen Xbox-Hardware zu entsprechen und hartnäckige Fehler bei der Geometriedarstellung zu beheben.",
+  "heroAlt": "Eine Nahaufnahme des grünen Juwelen-Logos und des Lüftungsgitters der originalen Xbox-Konsole.",
+  "searchKeywords": [
+    "xemu",
+    "xbox emulation",
+    "xbox-emulation",
+    "nv2a",
+    "vertex shader",
+    "vertex-shader",
+    "rcp instruction",
+    "rcp-befehl",
+    "geometry fixes",
+    "geometrie-korrekturen"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #3213",
+    "implementation": "Patch und Überprüfung"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Diskrepanzen bei Kehrwertberechnungen"
+    },
+    {
+      "type": "paragraph",
+      "text": "In der Architektur der originalen Xbox NV2A GPU verlassen sich Vertex-Shader auf spezifische Befehle, um mathematische Transformationen zu verarbeiten. Zwei davon, RCP (Reciprocal) und RCC (Reciprocal Clamped), sind grundlegend für die Berechnung des Kehrwerts eines Wertes, was für die Projektion von 3D-Koordinaten auf einen 2D-Bildschirm unerlässlich ist. Zuvor implementierte xemu diese unter Verwendung der standardmäßigen Gleitkommadivision. Hardware-Analysen ergaben jedoch, dass das originale Silizium in diesen Fällen nicht der standardmäßigen IEEE 754-Rundung folgt. Stattdessen rundet die NV2A-Hardware Ergebnisse in Richtung Null. Ohne dieses spezifische Verhalten erzeugte der Emulator Werte, die geringfügig höher waren als bei der tatsächlichen Hardware, was zu subtilen, aber sich summierenden Fehlern bei der Konstruktion und Anzeige von 3D-Modellen führte."
+    },
+    {
+      "type": "heading",
+      "text": "Implementierung der Rundungslogik auf Hardware-Ebene"
+    },
+    {
+      "type": "paragraph",
+      "text": "Um dies zu beheben, führte das Entwicklungsteam eine neue Funktion innerhalb des GLSL-Vertex-Shader-Codes namens rcpRoundTowardsZero ein. Diese Implementierung nutzt den 'precise'-Qualifizierer, um sicherzustellen, dass moderne GPU-Compiler die notwendige Logik nicht wegoptimieren. Die Funktion berechnet den Kehrwert und verwendet dann eine Fused Multiply-Add (FMA)-Operation, um die Fehlertoleranz gegenüber dem ursprünglichen Quellwert zu überprüfen. Wenn das Ergebnis höher ausfällt, als es die Hardware zulassen würde, passt der Code die Gleitkommadarstellung manuell an. Durch die Umwandlung des Floats in seine rohen Integer-Bits und deren Dekrementierung um eine Einheit erzwingt der Emulator effektiv, dass das Ergebnis dem abgeschnittenen Rundungsmuster der Hardware entspricht."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Geometrie und visuelle Stabilität"
+    },
+    {
+      "type": "paragraph",
+      "text": "Für Spieler behebt diese technische Verfeinerung direkt langjährige Probleme, bei denen 3D-Geometrie verzerrt oder falsch positioniert erschien. Da Vertex-Shader die Platzierung jedes Punktes in einer 3D-Szene bestimmen, kann bereits ein mikroskopischer Unterschied bei einer Kehrwertberechnung dazu führen, dass sich Polygone verschieben, flackern oder Lücken aufweisen. Diese Artefakte sind besonders in komplexen Szenen bemerkbar, in denen mehrere Transformationen übereinander gelagert sind. Durch die Angleichung der RCP- und RCC-Befehle an die Logik der originalen Hardware kann xemu diese Szenen nun mit deutlich höherer Wiedergabetreue rendern. Diese Änderung stellt sicher, dass die mathematische Grundlage der emulierten Welt mit der Ausgabe der originalen Konsole konsistent bleibt, was für ein stabileres visuelles Erlebnis über die gesamte Bibliothek hinweg sorgt."
+    },
+    {
+      "type": "heading",
+      "text": "Verifizierung und zukünftige Verfeinerungen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Genauigkeit dieser Änderung wurde mithilfe spezialisierter Low-Level-NV2A-Tests verifiziert, die darauf ausgelegt sind, die Rundung von Vertex-Shadern einem Stresstest zu unterziehen. Während dieses Update einen bedeutenden Fortschritt bei der Emulation der Nuancen der Xbox GPU darstellt, stellten die Entwickler fest, dass das Verhalten dieser Befehle außerordentlich komplex ist. Die aktuelle Implementierung ist eine hochpräzise Annäherung an das Verhalten der Rundung in Richtung Null, aber weitere Forschung könnte erforderlich sein, um jeden Grenzfall der Fixed-Function-Logik der NV2A zu erfassen. Zusätzlich sollten Benutzer, die diese Korrekturen testen, sicherstellen, dass ihre Umgebung aktuelle DMA-Callback-Verbesserungen enthält, da diese Systeme oft interagieren, wenn die GPU Vertex-Buffer und Befehlsströme während intensiver Rendering-Aufgaben verarbeitet."
+    }
+  ]
+}
