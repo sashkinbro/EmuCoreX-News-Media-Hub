@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-display-queue-thread-event-flags",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K retravaille la file d'attente d'affichage GXM avec un thread dédié et des indicateurs d'événement",
+  "summary": "Le module graphique GXM exécute désormais sa file d'attente d'affichage sur un thread noyau dédié utilisant un tampon circulaire de taille fixe et une synchronisation par indicateurs d'événement, se rapprochant ainsi du comportement matériel de la PlayStation Vita et corrigeant plusieurs échecs de tests.",
+  "heroAlt": "Une console portable PlayStation Vita montrant son écran OLED avec une application homebrew en cours d'exécution, photographiée sous un angle pour montrer les bords incurvés et les sticks analogiques de l'appareil.",
+  "searchKeywords": [
+    "Vita3K",
+    "GXM",
+    "file d'attente d'affichage",
+    "display queue",
+    "indicateurs d'événement",
+    "event flags",
+    "synchronisation de thread",
+    "thread synchronization",
+    "émulation PlayStation Vita",
+    "PlayStation Vita emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "Pull request Vita3K #4528",
+    "implementation": "Correctif et revue"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La conception précédente de la file d'attente d'affichage causait des écarts de synchronisation"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'implémentation originale traitait les rappels de la file d'attente d'affichage directement sur le thread appelant sans worker dédié. Cela signifiait que les opérations de basculement (flip) et la gestion des objets de synchronisation s'exécutaient en ligne, ne laissant aucune place aux attentes d'indicateurs d'événement que le matériel Vita réel effectue dans sceGxmDisplayQueueFinish. La suite de tests reflétait cette lacune : gxm_display_queue_finish_wait échouait car l'émulateur manquait totalement de l'attente d'indicateur d'événement, et gxm_initialize_twice plantait lorsqu'une seconde initialisation démarrait un thread hôte en double sur le premier. Ces symptômes montraient que la conception ne reflétait pas le propre thread de file d'attente d'affichage de la Vita, qui possède un anneau d'entrées fixe et signale l'achèvement via des indicateurs d'événement du noyau."
+    },
+    {
+      "type": "heading",
+      "text": "Le nouveau tampon circulaire et le thread dédié correspondent à la structure matérielle"
+    },
+    {
+      "type": "paragraph",
+      "text": "La pull request remplace la file d'attente de rappels ad hoc par une structure DisplayQueue contenant un anneau de puissance de deux allant jusqu'à 16 entrées. Chaque entrée stocke d'anciens et de nouveaux objets de synchronisation, leurs horodatages, un indicateur de prédiction d'image et le pointeur de rappel utilisateur. Des index de lecture et d'écriture atomiques permettent au producteur et au consommateur de fonctionner simultanément sans verrous. Un nouveau thread SceGxmDisplayQueue, créé via une API de thread noyau étendue qui accepte soit une adresse invité, soit une fonction hôte, vide cet anneau dans l'ordre. Lorsqu'un basculement est terminé, le thread appelle sceKernelSetEventFlag sur l'indicateur d'événement associé, reproduisant le modèle d'attente exact attendu par le matériel."
+    },
+    {
+      "type": "heading",
+      "text": "Les joueurs bénéficient d'un timing vsync correct et de moins de problèmes graphiques"
+    },
+    {
+      "type": "paragraph",
+      "text": "Comme la file d'attente d'affichage s'exécute désormais sur son propre thread et signale les indicateurs d'événement exactement comme le fait la Vita, les jeux qui reposent sur sceGxmDisplayQueueFinish pour rythmer les images se bloqueront pendant la durée appropriée. Cela élimine une classe d'artefacts liés au timing tels que les déchirures d'image, les saccades lorsque le GPU est à la traîne, ou les plantages lorsqu'un titre suppose que le thread de file d'attente existe. Le nombre fixe d'entrées empêche également une croissance incontrôlée de la mémoire lors de changements de scène lourds. Les titres qui se bloquaient ou corrompaient la sortie vidéo lors d'échanges rapides de tampons devraient désormais se comporter de manière identique au matériel réel."
+    },
+    {
+      "type": "heading",
+      "text": "Le travail restant se concentre sur les protections d'initialisation et de terminaison"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le test gxm_initialize_twice est passé de l'état de plantage à l'échec, révélant que sceGxmInitialize et sceGxmTerminate manquent toujours de vérifications d'état d'initialisation. Un second appel d'initialisation réussit et une terminaison sans initialisation préalable réussit également, ce qui diverge du comportement de la Vita. Les développeurs peuvent vérifier la correction de la file d'attente d'affichage en exécutant le test automatique gxm_display_queue_finish_wait, qui réussit désormais, et en vérifiant que les jeux utilisant intensivement la vsync ne présentent plus de problèmes de rythme d'image. L'ajout de protections d'initialisation appropriées sera la suite logique pour renforcer le cycle de vie de GXM."
+    }
+  ]
+}

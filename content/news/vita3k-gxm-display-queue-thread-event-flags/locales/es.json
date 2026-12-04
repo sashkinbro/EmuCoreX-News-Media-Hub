@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-display-queue-thread-event-flags",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K rediseña la cola de visualización GXM con un hilo dedicado y flags de evento",
+  "summary": "El módulo gráfico GXM ahora ejecuta su cola de visualización en un hilo del kernel dedicado utilizando un búfer circular de tamaño fijo y sincronización mediante flags de evento, igualando el comportamiento del hardware de PlayStation Vita más fielmente y corrigiendo varios fallos en las pruebas.",
+  "heroAlt": "Una consola portátil PlayStation Vita mostrando su pantalla OLED con una aplicación homebrew en ejecución, fotografiada en ángulo para mostrar los bordes curvos y los joysticks analógicos del dispositivo.",
+  "searchKeywords": [
+    "Vita3K",
+    "GXM",
+    "cola de visualización",
+    "display queue",
+    "flags de evento",
+    "event flags",
+    "sincronización de hilos",
+    "thread synchronization",
+    "emulación de PlayStation Vita",
+    "PlayStation Vita emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4528",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "El diseño anterior de la cola de visualización causaba brechas de sincronización"
+    },
+    {
+      "type": "paragraph",
+      "text": "La implementación original procesaba las devoluciones de llamada (callbacks) de la cola de visualización directamente en el hilo que realizaba la llamada sin un trabajador dedicado. Esto significaba que las operaciones de intercambio (flip) y el manejo de objetos de sincronización se ejecutaban en línea, sin dejar espacio para las esperas de flags de evento que el hardware real de Vita realiza en sceGxmDisplayQueueFinish. El conjunto de pruebas reflejó esta brecha: gxm_display_queue_finish_wait fallaba porque al emulador le faltaba por completo la espera de flag de evento, y gxm_initialize_twice se bloqueaba cuando una segunda inicialización iniciaba un hilo host duplicado sobre el primero. Estos síntomas demostraron que el diseño no reflejaba el propio hilo de cola de visualización de Vita, que posee un anillo de entrada fijo y señala la finalización a través de flags de evento del kernel."
+    },
+    {
+      "type": "heading",
+      "text": "El nuevo búfer circular y el hilo dedicado coinciden con la estructura del hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "El pull request reemplaza la cola de devoluciones de llamada ad-hoc con una estructura DisplayQueue que contiene un anillo de potencia de dos con hasta 16 entradas. Cada entrada almacena objetos de sincronización antiguos y nuevos, sus marcas de tiempo, un flag de predicción de fotogramas y el puntero de devolución de llamada del usuario. Los índices de lectura y escritura atómicos permiten que el productor y el consumidor se ejecuten simultáneamente sin bloqueos. Un nuevo hilo SceGxmDisplayQueue, creado a través de una API de hilo de kernel extendida que acepta una dirección de invitado o una función de host, vacía este anillo en orden. Cuando se completa un intercambio, el hilo llama a sceKernelSetEventFlag en el flag de evento asociado, reproduciendo el patrón de espera exacto que el hardware espera."
+    },
+    {
+      "type": "heading",
+      "text": "Los jugadores obtienen una sincronización vsync correcta y menos fallos gráficos"
+    },
+    {
+      "type": "paragraph",
+      "text": "Debido a que la cola de visualización ahora se ejecuta en su propio hilo y señala los flags de evento exactamente como lo hace Vita, los juegos que dependen de sceGxmDisplayQueueFinish para marcar el ritmo de los fotogramas se bloquearán durante la duración correcta. Esto elimina una clase de artefactos relacionados con la sincronización, como fotogramas cortados (tearing), tartamudeo cuando la GPU se retrasa o bloqueos cuando un título asume que el hilo de la cola existe. El conteo fijo de entradas también evita el crecimiento ilimitado de memoria durante cambios de escena pesados. Los títulos que anteriormente se colgaban o corrompían la salida de video durante cambios rápidos de búfer ahora deberían comportarse de manera idéntica al hardware real."
+    },
+    {
+      "type": "heading",
+      "text": "El trabajo restante se centra en los protectores de inicialización y terminación"
+    },
+    {
+      "type": "paragraph",
+      "text": "La prueba gxm_initialize_twice pasó de bloquearse a fallar, revelando que sceGxmInitialize y sceGxmTerminate aún carecen de comprobaciones de estado de inicialización. Una segunda llamada de inicialización tiene éxito y una terminación sin una inicialización previa también tiene éxito, lo cual difiere del comportamiento de Vita. Los desarrolladores pueden verificar la corrección de la cola de visualización ejecutando la prueba automática gxm_display_queue_finish_wait, que ahora pasa, y comprobando que los juegos con uso intensivo de vsync ya no presentan problemas de ritmo de fotogramas. Agregar protectores de inicialización adecuados será el seguimiento natural para fortalecer el ciclo de vida de GXM."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-display-queue-thread-event-flags",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K, GXM Görüntü Kuyruğunu Özel İş Parçacığı ve Olay Bayrakları ile Yeniden Yapılandırıyor",
+  "summary": "GXM grafik modülü artık görüntü kuyruğunu, sabit boyutlu bir dairesel arabellek ve olay bayrağı senkronizasyonu kullanarak özel bir çekirdek iş parçacığında çalıştırıyor; bu sayede PlayStation Vita donanım davranışına daha yakın bir performans sergileniyor ve çeşitli test hataları gideriliyor.",
+  "heroAlt": "OLED ekranında bir homebrew uygulaması çalışan, kavisli kenarlarını ve analog çubuklarını göstermek için açılı bir şekilde fotoğraflanmış bir PlayStation Vita el konsolu.",
+  "searchKeywords": [
+    "Vita3K",
+    "GXM",
+    "display queue",
+    "görüntü kuyruğu",
+    "event flags",
+    "olay bayrakları",
+    "thread synchronization",
+    "iş parçacığı senkronizasyonu",
+    "PlayStation Vita emulation",
+    "PlayStation Vita emülasyonu"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4528",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Önceki görüntü kuyruğu tasarımı senkronizasyon boşluklarına neden oluyordu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Orijinal uygulama, görüntü kuyruğu geri çağırmalarını (callback) özel bir çalışan olmadan doğrudan çağıran iş parçacığı üzerinde işliyordu. Bu durum, flip işlemlerinin ve senkronizasyon nesnesi yönetiminin satır içi (inline) olarak yürütülmesine, gerçek Vita donanımının sceGxmDisplayQueueFinish içinde gerçekleştirdiği olay bayrağı beklemelerine yer kalmamasına neden oluyordu. Test paketi bu boşluğu yansıtıyordu: gxm_display_queue_finish_wait, emülatörün olay bayrağı bekleme özelliğinden tamamen yoksun olması nedeniyle başarısız oluyor ve gxm_initialize_twice, ikinci bir başlatma işlemi ilkinin üzerinde yinelenen bir ana bilgisayar iş parçacığı başlattığında çöküyordu. Bu belirtiler, tasarımın sabit bir giriş halkasına sahip olan ve tamamlanma sinyalini çekirdek olay bayrakları aracılığıyla veren Vita'nın kendi görüntü kuyruğu iş parçacığını yansıtmadığını gösteriyordu."
+    },
+    {
+      "type": "heading",
+      "text": "Yeni dairesel arabellek ve özel iş parçacığı donanım yapısıyla eşleşiyor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bu pull request, geçici geri çağırma kuyruğunu, 16 girişe kadar iki kuvveti (power-of-two) halkası tutan bir DisplayQueue yapısıyla değiştiriyor. Her giriş; eski ve yeni senkronizasyon nesnelerini, zaman damgalarını, bir kare tahmin bayrağını ve kullanıcı geri çağırma işaretçisini saklıyor. Atomik okuma ve yazma indeksleri, üretici ve tüketicinin kilitler olmadan eşzamanlı çalışmasına olanak tanıyor. Bir konuk adresi veya ana bilgisayar işlevi kabul eden genişletilmiş bir çekirdek iş parçacığı API'si aracılığıyla oluşturulan yeni bir SceGxmDisplayQueue iş parçacığı, bu halkayı sırayla boşaltıyor. Bir flip işlemi tamamlandığında, iş parçacığı ilişkili olay bayrağında sceKernelSetEventFlag'i çağırarak donanımın beklediği tam bekleme modelini yeniden üretiyor."
+    },
+    {
+      "type": "heading",
+      "text": "Oyuncular doğru vsync zamanlamasına ve daha az grafiksel hataya kavuşuyor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Görüntü kuyruğu artık kendi iş parçacığında çalıştığı ve olay bayraklarını tıpkı Vita'da olduğu gibi sinyalize ettiği için, kareleri hızlandırmak amacıyla sceGxmDisplayQueueFinish'e güvenen oyunlar doğru süre boyunca bloklanacaktır. Bu, yırtılan kareler, GPU geride kaldığında oluşan takılmalar veya bir oyunun kuyruk iş parçacığının var olduğunu varsaydığı durumlardaki çökmeler gibi zamanlama ile ilgili bir dizi sorunu ortadan kaldırır. Sabit giriş sayısı ayrıca yoğun sahne geçişleri sırasında sınırsız bellek büyümesini de önler. Daha önce hızlı arabellek takasları sırasında donan veya video çıktısı bozulan oyunlar artık gerçek donanımla aynı şekilde davranmalıdır."
+    },
+    {
+      "type": "heading",
+      "text": "Kalan çalışmalar başlatma ve sonlandırma korumalarına odaklanıyor"
+    },
+    {
+      "type": "paragraph",
+      "text": "gxm_initialize_twice testi çökme durumundan başarısızlık durumuna geçti; bu da sceGxmInitialize ve sceGxmTerminate'in hala başlatma durumu kontrollerinden yoksun olduğunu ortaya koydu. İkinci bir başlatma çağrısı başarılı oluyor ve önceki bir başlatma olmadan yapılan bir sonlandırma da başarılı oluyor, bu da Vita'nın davranışından farklılık gösteriyor. Geliştiriciler, artık başarılı olan gxm_display_queue_finish_wait otomatik testini çalıştırarak ve yoğun vsync kullanımı olan oyunların artık kare hızlandırma sorunları göstermediğini kontrol ederek görüntü kuyruğu düzeltmesini doğrulayabilirler. Uygun başlatma korumaları eklemek, GXM yaşam döngüsünü sağlamlaştırmak için doğal bir sonraki adım olacaktır."
+    }
+  ]
+}

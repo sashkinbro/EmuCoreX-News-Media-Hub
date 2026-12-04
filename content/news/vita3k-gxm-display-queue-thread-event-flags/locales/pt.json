@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-display-queue-thread-event-flags",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K reformula a fila de exibição GXM com thread dedicada e sinalizadores de evento",
+  "summary": "O módulo gráfico GXM agora executa sua fila de exibição em uma thread de kernel dedicada, usando um buffer circular de tamanho fixo e sincronização por sinalizadores de evento, aproximando-se do comportamento do hardware do PlayStation Vita e corrigindo várias falhas de teste.",
+  "heroAlt": "Um console portátil PlayStation Vita exibindo sua tela OLED com um aplicativo homebrew em execução, fotografado em um ângulo para mostrar as bordas curvas e os analógicos do dispositivo.",
+  "searchKeywords": [
+    "Vita3K",
+    "GXM",
+    "fila de exibição",
+    "display queue",
+    "sinalizadores de evento",
+    "event flags",
+    "sincronização de thread",
+    "thread synchronization",
+    "emulação de PlayStation Vita",
+    "PlayStation Vita emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Pull request #4528 do Vita3K",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "O design anterior da fila de exibição causava lacunas de sincronização"
+    },
+    {
+      "type": "paragraph",
+      "text": "A implementação original processava os callbacks da fila de exibição diretamente na thread de chamada, sem um worker dedicado. Isso significava que as operações de flip e o manuseio de objetos de sincronização eram executados em linha, não deixando espaço para as esperas de sinalizadores de evento que o hardware real do Vita realiza em sceGxmDisplayQueueFinish. O conjunto de testes refletiu essa lacuna: gxm_display_queue_finish_wait falhou porque o emulador carecia completamente da espera por sinalizador de evento, e gxm_initialize_twice travava quando uma segunda inicialização iniciava uma thread host duplicada sobre a primeira. Esses sintomas mostraram que o design não espelhava a própria thread da fila de exibição do Vita, que possui um anel de entrada fixo e sinaliza a conclusão por meio de sinalizadores de evento do kernel."
+    },
+    {
+      "type": "heading",
+      "text": "Novo buffer circular e thread dedicada correspondem à estrutura do hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "O pull request substitui a fila de callback ad-hoc por uma struct DisplayQueue que mantém um anel de potência de dois com até 16 entradas. Cada entrada armazena objetos de sincronização antigos e novos, seus timestamps, um sinalizador de previsão de quadro e o ponteiro de callback do usuário. Índices de leitura e escrita atômicos permitem que o produtor e o consumidor funcionem simultaneamente sem travas. Uma nova thread SceGxmDisplayQueue, criada por meio de uma API de thread de kernel estendida que aceita um endereço guest ou uma função host, esvazia esse anel em ordem. Quando um flip é concluído, a thread chama sceKernelSetEventFlag no sinalizador de evento associado, reproduzindo o padrão de espera exato que o hardware espera."
+    },
+    {
+      "type": "heading",
+      "text": "Jogadores ganham temporização vsync correta e menos falhas gráficas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Como a fila de exibição agora é executada em sua própria thread e sinaliza os sinalizadores de evento exatamente como o Vita faz, os jogos que dependem de sceGxmDisplayQueueFinish para cadenciar quadros bloquearão pela duração correta. Isso elimina uma classe de artefatos relacionados à temporização, como quadros cortados, travamentos quando a GPU fica para trás ou erros quando um título assume que a thread da fila existe. A contagem fixa de entradas também evita o crescimento ilimitado de memória durante mudanças intensas de cena. Títulos que anteriormente travavam ou corrompiam a saída de vídeo durante trocas rápidas de buffer agora devem se comportar de forma idêntica ao hardware real."
+    },
+    {
+      "type": "heading",
+      "text": "O trabalho restante concentra-se em proteções de inicialização e encerramento"
+    },
+    {
+      "type": "paragraph",
+      "text": "O teste gxm_initialize_twice passou de travamento para falha, revelando que sceGxmInitialize e sceGxmTerminate ainda carecem de verificações de estado de inicialização. Uma segunda chamada de inicialização é bem-sucedida e um encerramento sem uma inicialização prévia também é bem-sucedido, o que diverge do comportamento do Vita. Os desenvolvedores podem verificar a correção da fila de exibição executando o autoteste gxm_display_queue_finish_wait, que agora passa, e verificando se os jogos com uso intenso de vsync não apresentam mais problemas de cadência de quadros. Adicionar proteções de inicialização adequadas será o acompanhamento natural para fortalecer o ciclo de vida do GXM."
+    }
+  ]
+}

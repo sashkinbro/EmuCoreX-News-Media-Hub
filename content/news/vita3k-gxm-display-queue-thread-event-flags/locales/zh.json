@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-display-queue-thread-event-flags",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K 重构 GXM 显示队列，引入专用线程与事件标志",
+  "summary": "GXM 图形模块现在使用固定大小的环形缓冲区和事件标志同步，在专用内核线程上运行其显示队列，从而更贴近 PlayStation Vita 硬件行为并修复了多个测试失败问题。",
+  "heroAlt": "一台 PlayStation Vita 手持游戏机，屏幕显示着正在运行的自制应用程序，以一定角度拍摄以展示设备弯曲的边缘和模拟摇杆。",
+  "searchKeywords": [
+    "Vita3K",
+    "GXM",
+    "display queue",
+    "显示队列",
+    "event flags",
+    "事件标志",
+    "thread synchronization",
+    "线程同步",
+    "PlayStation Vita emulation",
+    "PlayStation Vita 模拟"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4528",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "之前的显示队列设计导致了同步间隙"
+    },
+    {
+      "type": "paragraph",
+      "text": "最初的实现直接在调用线程上处理显示队列回调，而没有专用工作线程。这意味着翻转操作和同步对象处理是内联执行的，没有留出真实 Vita 硬件在 sceGxmDisplayQueueFinish 中执行的事件标志等待空间。测试套件反映了这一差距：gxm_display_queue_finish_wait 测试失败，因为模拟器完全缺少事件标志等待；而 gxm_initialize_twice 在第二次初始化启动重复的主机线程覆盖第一个线程时发生崩溃。这些症状表明该设计并未模拟 Vita 自身的显示队列线程，该线程拥有一个固定条目环，并通过内核事件标志发出完成信号。"
+    },
+    {
+      "type": "heading",
+      "text": "新的环形缓冲区和专用线程匹配硬件结构"
+    },
+    {
+      "type": "paragraph",
+      "text": "该 pull request 用一个包含最多 16 个条目的 2 的幂次环形结构的 DisplayQueue 结构体取代了临时回调队列。每个条目存储旧的和新的同步对象、它们的时间戳、帧预测标志以及用户回调指针。原子读写索引允许生产者和消费者在无需锁的情况下并发运行。一个新的 SceGxmDisplayQueue 线程通过扩展的内核线程 API 创建（该 API 接受客户机地址或主机函数），按顺序清空此环。当翻转完成时，线程会在关联的事件标志上调用 sceKernelSetEventFlag，从而重现硬件所预期的精确等待模式。"
+    },
+    {
+      "type": "heading",
+      "text": "玩家将获得正确的 vsync 时序并减少图形故障"
+    },
+    {
+      "type": "paragraph",
+      "text": "由于显示队列现在运行在自己的线程上，并像 Vita 一样精确地发出事件标志信号，依赖 sceGxmDisplayQueueFinish 来控制帧率的游戏将阻塞正确的持续时间。这消除了一类与时序相关的伪影，例如画面撕裂、GPU 负载过重时的卡顿，或当游戏标题假设队列线程存在时导致的崩溃。固定的条目计数也防止了在剧烈场景切换期间内存的无限制增长。之前在快速缓冲区交换期间挂起或视频输出损坏的游戏标题，现在应该表现得与真实硬件完全一致。"
+    },
+    {
+      "type": "heading",
+      "text": "后续工作集中在初始化和终止保护上"
+    },
+    {
+      "type": "paragraph",
+      "text": "gxm_initialize_twice 测试从崩溃转为失败，这揭示了 sceGxmInitialize 和 sceGxmTerminate 仍然缺乏初始化状态检查。第二次初始化调用成功，且在没有先进行初始化的情况下终止也成功，这与 Vita 的行为不符。开发者可以通过运行 gxm_display_queue_finish_wait 自动测试来验证显示队列修复（现在已通过），并检查大量使用 vsync 的游戏是否不再出现帧率不稳的问题。添加适当的初始化保护将是加强 GXM 生命周期管理的自然后续步骤。"
+    }
+  ]
+}

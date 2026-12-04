@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-display-queue-thread-event-flags",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K rielabora la coda di visualizzazione GXM con thread dedicato e flag di evento",
+  "summary": "Il modulo grafico GXM ora esegue la sua coda di visualizzazione su un thread del kernel dedicato, utilizzando un ring buffer a dimensione fissa e la sincronizzazione tramite flag di evento, rispecchiando più fedelmente il comportamento dell'hardware PlayStation Vita e risolvendo diversi fallimenti nei test.",
+  "heroAlt": "Una console portatile PlayStation Vita che mostra il suo schermo OLED con un'applicazione homebrew in esecuzione, fotografata ad angolo per mostrare i bordi curvi e le levette analogiche del dispositivo.",
+  "searchKeywords": [
+    "Vita3K",
+    "GXM",
+    "coda di visualizzazione",
+    "display queue",
+    "flag di evento",
+    "event flags",
+    "sincronizzazione thread",
+    "thread synchronization",
+    "emulazione PlayStation Vita",
+    "PlayStation Vita emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4528",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Il design precedente della coda di visualizzazione causava lacune di sincronizzazione"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'implementazione originale elaborava i callback della coda di visualizzazione direttamente sul thread chiamante, senza un worker dedicato. Ciò significava che le operazioni di flip e la gestione degli oggetti di sincronizzazione venivano eseguite in linea, senza lasciare spazio alle attese dei flag di evento che l'hardware reale della Vita esegue in sceGxmDisplayQueueFinish. La suite di test rifletteva questa lacuna: gxm_display_queue_finish_wait falliva perché l'emulatore mancava completamente dell'attesa del flag di evento, e gxm_initialize_twice andava in crash quando una seconda inizializzazione avviava un thread host duplicato sopra il primo. Questi sintomi mostravano che il design non rispecchiava il thread della coda di visualizzazione della Vita, che possiede un ring di voci fisso e segnala il completamento tramite flag di evento del kernel."
+    },
+    {
+      "type": "heading",
+      "text": "Il nuovo ring buffer e il thread dedicato rispecchiano la struttura dell'hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "La pull request sostituisce la coda di callback ad-hoc con una struct DisplayQueue che contiene un ring di potenze di due fino a 16 voci. Ogni voce memorizza vecchi e nuovi oggetti di sincronizzazione, i loro timestamp, un flag di previsione dei frame e il puntatore al callback dell'utente. Gli indici di lettura e scrittura atomici consentono al produttore e al consumatore di essere eseguiti simultaneamente senza blocchi. Un nuovo thread SceGxmDisplayQueue, creato tramite un'API estesa del thread del kernel che accetta sia un indirizzo guest che una funzione host, svuota questo ring in ordine. Quando un flip viene completato, il thread chiama sceKernelSetEventFlag sul flag di evento associato, riproducendo l'esatto pattern di attesa previsto dall'hardware."
+    },
+    {
+      "type": "heading",
+      "text": "I giocatori ottengono una sincronizzazione vsync corretta e meno glitch grafici"
+    },
+    {
+      "type": "paragraph",
+      "text": "Poiché la coda di visualizzazione ora viene eseguita sul proprio thread e segnala i flag di evento esattamente come fa la Vita, i giochi che si affidano a sceGxmDisplayQueueFinish per regolare il ritmo dei frame si bloccheranno per la durata corretta. Ciò elimina una classe di artefatti legati al timing come frame lacerati, stuttering quando la GPU rallenta o crash quando un titolo presuppone che il thread della coda esista. Il conteggio fisso delle voci impedisce inoltre una crescita incontrollata della memoria durante i cambi di scena pesanti. I titoli che in precedenza si bloccavano o corrompevano l'output video durante rapidi scambi di buffer dovrebbero ora comportarsi in modo identico all'hardware reale."
+    },
+    {
+      "type": "heading",
+      "text": "Il lavoro rimanente si concentra sulle protezioni di inizializzazione e terminazione"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il test gxm_initialize_twice è passato da crash a fallimento, rivelando che sceGxmInitialize e sceGxmTerminate mancano ancora di controlli sullo stato di inizializzazione. Una seconda chiamata di inizializzazione ha successo e anche una terminazione senza una precedente inizializzazione ha successo, il che diverge dal comportamento della Vita. Gli sviluppatori possono verificare la correzione della coda di visualizzazione eseguendo l'autotest gxm_display_queue_finish_wait, che ora viene superato, e controllando che i giochi con un uso intensivo di vsync non presentino più problemi di ritmo dei frame. L'aggiunta di adeguati controlli di inizializzazione sarà il naturale seguito per rafforzare il ciclo di vita di GXM."
+    }
+  ]
+}

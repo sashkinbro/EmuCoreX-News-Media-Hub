@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-display-queue-thread-event-flags",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K überarbeitet GXM Display Queue mit dediziertem Thread und Event Flags",
+  "summary": "Das GXM-Grafikmodul führt seine Display Queue nun in einem dedizierten Kernel-Thread aus, der einen Ringpuffer fester Größe und Event-Flag-Synchronisation verwendet. Dies entspricht dem Verhalten der PlayStation Vita-Hardware genauer und behebt mehrere Testfehler.",
+  "heroAlt": "Eine PlayStation Vita Handheld-Konsole zeigt ihren OLED-Bildschirm mit einer laufenden Homebrew-Anwendung, fotografiert aus einem Winkel, um die geschwungenen Kanten und Analogsticks des Geräts zu zeigen.",
+  "searchKeywords": [
+    "Vita3K",
+    "GXM",
+    "Display Queue",
+    "Anzeigewarteschlange",
+    "Event Flags",
+    "Ereignis-Flags",
+    "Thread-Synchronisation",
+    "PlayStation Vita Emulation",
+    "Grafik-Pipeline"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Vita3K Pull Request #4528",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Das vorherige Design der Display Queue verursachte Synchronisationslücken"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die ursprüngliche Implementierung verarbeitete Display Queue-Callbacks direkt auf dem aufrufenden Thread ohne einen dedizierten Worker. Dies bedeutete, dass Flip-Operationen und die Handhabung von Sync-Objekten inline ausgeführt wurden, was keinen Raum für die Event-Flag-Warteschleifen ließ, die auf echter Vita-Hardware in sceGxmDisplayQueueFinish durchgeführt werden. Die Test-Suite spiegelte diese Lücke wider: gxm_display_queue_finish_wait schlug fehl, da dem Emulator das Event-Flag-Warten vollständig fehlte, und gxm_initialize_twice stürzte ab, wenn eine zweite Initialisierung einen doppelten Host-Thread über dem ersten startete. Diese Symptome zeigten, dass das Design nicht den eigenen Display Queue-Thread der Vita widerspiegelte, der einen Ring mit festen Einträgen besitzt und den Abschluss durch Kernel-Event-Flags signalisiert."
+    },
+    {
+      "type": "heading",
+      "text": "Neuer Ringpuffer und dedizierter Thread entsprechen der Hardware-Struktur"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Pull Request ersetzt die Ad-hoc-Callback-Queue durch eine DisplayQueue-Struktur, die einen Ring mit einer Zweierpotenz von bis zu 16 Einträgen enthält. Jeder Eintrag speichert alte und neue Sync-Objekte, deren Zeitstempel, ein Frame-Vorhersage-Flag und den Zeiger auf den User-Callback. Atomare Lese- und Schreibindizes ermöglichen es dem Producer und Consumer, gleichzeitig ohne Locks zu arbeiten. Ein neuer SceGxmDisplayQueue-Thread, der über eine erweiterte Kernel-Thread-API erstellt wird, die entweder eine Gast-Adresse oder eine Host-Funktion akzeptiert, leert diesen Ring der Reihe nach. Wenn ein Flip abgeschlossen ist, ruft der Thread sceKernelSetEventFlag auf dem zugehörigen Event-Flag auf und reproduziert so das exakte Warte-Muster, das die Hardware erwartet."
+    },
+    {
+      "type": "heading",
+      "text": "Spieler profitieren von korrektem Vsync-Timing und weniger Grafikfehlern"
+    },
+    {
+      "type": "paragraph",
+      "text": "Da die Display Queue nun auf einem eigenen Thread läuft und Event-Flags exakt wie bei der Vita signalisiert, blockieren Spiele, die sich auf sceGxmDisplayQueueFinish verlassen, um Frames zu takten, für die richtige Dauer. Dies eliminiert eine Klasse von Timing-bezogenen Artefakten wie zerrissene Frames, Ruckeln, wenn die GPU zurückfällt, oder Abstürze, wenn ein Titel das Vorhandensein des Queue-Threads voraussetzt. Die feste Anzahl an Einträgen verhindert zudem ein unbegrenztes Speicherwachstum bei starken Szenenwechseln. Titel, die zuvor bei schnellen Puffer-Swaps hingen oder die Videoausgabe beschädigten, sollten sich nun identisch zur echten Hardware verhalten."
+    },
+    {
+      "type": "heading",
+      "text": "Die verbleibende Arbeit konzentriert sich auf Initialisierungs- und Terminierungs-Guards"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Test gxm_initialize_twice änderte sich von Absturz zu Fehler, was enthüllte, dass sceGxmInitialize und sceGxmTerminate immer noch keine Überprüfungen des Initialisierungsstatus haben. Ein zweiter Initialisierungsaufruf ist erfolgreich und eine Terminierung ohne vorherige Initialisierung ist ebenfalls erfolgreich, was vom Verhalten der Vita abweicht. Entwickler können den Display Queue-Fix überprüfen, indem sie den Autotest gxm_display_queue_finish_wait ausführen, der nun besteht, und sicherstellen, dass Spiele mit intensiver Vsync-Nutzung keine Frame-Taktungsprobleme mehr aufweisen. Das Hinzufügen geeigneter Init-Guards wird der natürliche nächste Schritt sein, um den GXM-Lebenszyklus zu härten."
+    }
+  ]
+}

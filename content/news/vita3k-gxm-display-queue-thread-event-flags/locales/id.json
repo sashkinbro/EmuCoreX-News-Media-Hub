@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-display-queue-thread-event-flags",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Merombak Antrean Tampilan GXM dengan Thread Khusus dan Event Flag",
+  "summary": "Modul grafis GXM kini menjalankan antrean tampilannya pada thread kernel khusus menggunakan ring buffer berukuran tetap dan sinkronisasi event flag, yang lebih mendekati perilaku perangkat keras PlayStation Vita dan memperbaiki beberapa kegagalan pengujian.",
+  "heroAlt": "Konsol genggam PlayStation Vita yang menampilkan layar OLED-nya dengan aplikasi homebrew yang sedang berjalan, difoto dari sudut untuk memperlihatkan tepi melengkung dan stik analog perangkat tersebut.",
+  "searchKeywords": [
+    "Vita3K",
+    "GXM",
+    "antrean tampilan",
+    "display queue",
+    "event flags",
+    "sinkronisasi thread",
+    "thread synchronization",
+    "emulasi PlayStation Vita",
+    "PlayStation Vita emulation",
+    "pipeline grafis"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Pull request Vita3K #4528",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Desain antrean tampilan sebelumnya menyebabkan celah sinkronisasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Implementasi asli memproses callback antrean tampilan secara langsung pada thread pemanggil tanpa worker khusus. Ini berarti operasi flip dan penanganan objek sinkronisasi dieksekusi secara inline, sehingga tidak menyisakan ruang untuk penantian event flag yang dilakukan oleh perangkat keras Vita asli di sceGxmDisplayQueueFinish. Rangkaian pengujian mencerminkan celah ini: gxm_display_queue_finish_wait gagal karena emulator tidak memiliki penantian event flag sama sekali, dan gxm_initialize_twice mengalami crash ketika inisialisasi kedua memulai thread host duplikat di atas yang pertama. Gejala-gejala ini menunjukkan bahwa desain tersebut tidak mencerminkan thread antrean tampilan milik Vita sendiri, yang memiliki ring entri tetap dan menandakan penyelesaian melalui event flag kernel."
+    },
+    {
+      "type": "heading",
+      "text": "Ring buffer baru dan thread khusus mencocokkan struktur perangkat keras"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request ini menggantikan antrean callback ad-hoc dengan struktur DisplayQueue yang menampung ring pangkat dua hingga 16 entri. Setiap entri menyimpan objek sinkronisasi lama dan baru, stempel waktunya, flag prediksi frame, dan pointer callback pengguna. Indeks baca dan tulis atomik memungkinkan produser dan konsumen berjalan secara bersamaan tanpa kunci. Thread SceGxmDisplayQueue baru, yang dibuat melalui API thread kernel yang diperluas yang menerima alamat guest atau fungsi host, mengosongkan ring ini secara berurutan. Ketika sebuah flip selesai, thread memanggil sceKernelSetEventFlag pada event flag terkait, mereproduksi pola penantian yang tepat seperti yang diharapkan oleh perangkat keras."
+    },
+    {
+      "type": "heading",
+      "text": "Pemain mendapatkan timing vsync yang benar dan lebih sedikit gangguan grafis"
+    },
+    {
+      "type": "paragraph",
+      "text": "Karena antrean tampilan kini berjalan pada thread-nya sendiri dan memberikan sinyal event flag persis seperti yang dilakukan Vita, game yang mengandalkan sceGxmDisplayQueueFinish untuk mengatur kecepatan frame akan memblokir selama durasi yang tepat. Ini menghilangkan kelas artefak terkait timing seperti frame yang robek, stutter saat GPU tertinggal, atau crash saat sebuah judul mengasumsikan thread antrean tersebut ada. Jumlah entri yang tetap juga mencegah pertumbuhan memori yang tidak terbatas selama perubahan scene yang berat. Judul yang sebelumnya mengalami hang atau kerusakan output video selama pertukaran buffer yang cepat kini seharusnya berperilaku identik dengan perangkat keras asli."
+    },
+    {
+      "type": "heading",
+      "text": "Pekerjaan yang tersisa berfokus pada penjaga inisialisasi dan terminasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pengujian gxm_initialize_twice berpindah dari crash menjadi gagal, mengungkapkan bahwa sceGxmInitialize dan sceGxmTerminate masih kekurangan pemeriksaan status inisialisasi. Panggilan inisialisasi kedua berhasil dan terminasi tanpa inisialisasi sebelumnya juga berhasil, yang menyimpang dari perilaku Vita. Pengembang dapat memverifikasi perbaikan antrean tampilan dengan menjalankan autotest gxm_display_queue_finish_wait, yang kini lulus, dan dengan memeriksa bahwa game dengan penggunaan vsync yang berat tidak lagi menunjukkan masalah kecepatan frame. Menambahkan penjaga inisialisasi yang tepat akan menjadi langkah lanjutan yang wajar untuk memperkuat siklus hidup GXM."
+    }
+  ]
+}

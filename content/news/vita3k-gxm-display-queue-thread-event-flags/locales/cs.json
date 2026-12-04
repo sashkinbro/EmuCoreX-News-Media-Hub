@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-display-queue-thread-event-flags",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K přepracovává GXM zobrazovací frontu pomocí dedikovaného vlákna a příznaků událostí",
+  "summary": "Grafický modul GXM nyní spouští svou zobrazovací frontu na dedikovaném vlákně jádra s využitím kruhového bufferu o pevné velikosti a synchronizace pomocí příznaků událostí, čímž přesněji odpovídá chování hardwaru PlayStation Vita a opravuje několik selhání v testech.",
+  "heroAlt": "Ruční konzole PlayStation Vita zobrazující OLED obrazovku s běžící homebrew aplikací, vyfocená pod úhlem pro zobrazení zakřivených hran a analogových páček zařízení.",
+  "searchKeywords": [
+    "Vita3K",
+    "GXM",
+    "zobrazovací fronta",
+    "display queue",
+    "příznaky událostí",
+    "event flags",
+    "synchronizace vláken",
+    "thread synchronization",
+    "emulace PlayStation Vita",
+    "PlayStation Vita emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4528",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Předchozí návrh zobrazovací fronty způsoboval synchronizační mezery"
+    },
+    {
+      "type": "paragraph",
+      "text": "Původní implementace zpracovávala zpětná volání zobrazovací fronty přímo ve volajícím vlákně bez dedikovaného workeru. To znamenalo, že operace překlopení (flip) a manipulace se synchronizačními objekty probíhaly inline, což neumožňovalo čekání na příznaky událostí, které skutečný hardware Vita provádí v sceGxmDisplayQueueFinish. Testovací sada tuto mezeru odrážela: gxm_display_queue_finish_wait selhal, protože emulátoru zcela chybělo čekání na příznak události, a gxm_initialize_twice havaroval, když druhá inicializace spustila duplicitní hostitelské vlákno nad tím prvním. Tyto symptomy ukazovaly, že návrh neodpovídal vlastnímu vláknu zobrazovací fronty systému Vita, které vlastní kruhovou frontu o pevné velikosti a signalizuje dokončení prostřednictvím příznaků událostí jádra."
+    },
+    {
+      "type": "heading",
+      "text": "Nový kruhový buffer a dedikované vlákno odpovídají hardwarové struktuře"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tento pull request nahrazuje ad-hoc frontu zpětných volání strukturou DisplayQueue, která obsahuje kruhovou frontu o velikosti mocniny dvou s až 16 položkami. Každá položka ukládá staré a nové synchronizační objekty, jejich časová razítka, příznak predikce snímků a ukazatel na zpětné volání uživatele. Atomické indexy čtení a zápisu umožňují producentovi a konzumentovi běžet souběžně bez zámků. Nové vlákno SceGxmDisplayQueue, vytvořené prostřednictvím rozšířeného API vláken jádra, které přijímá buď adresu hosta nebo funkci hostitele, vyprazdňuje tuto frontu v pořadí. Když je překlopení dokončeno, vlákno zavolá sceKernelSetEventFlag na přidruženém příznaku události, čímž reprodukuje přesný vzorec čekání, který hardware očekává."
+    },
+    {
+      "type": "heading",
+      "text": "Hráči získají správné časování vsync a méně grafických chyb"
+    },
+    {
+      "type": "paragraph",
+      "text": "Protože zobrazovací fronta nyní běží na vlastním vlákně a signalizuje příznaky událostí přesně tak, jak to dělá Vita, hry spoléhající na sceGxmDisplayQueueFinish pro tempo snímků budou blokovány po správnou dobu. To eliminuje třídu artefaktů souvisejících s časováním, jako je trhání obrazu, zadrhávání při vytížení GPU nebo pády, když titul předpokládá existenci vlákna fronty. Pevný počet položek také zabraňuje nekontrolovanému růstu paměti během náročných změn scén. Tituly, které dříve zamrzaly nebo měly poškozený video výstup během rychlých výměn bufferů, by se nyní měly chovat identicky jako na skutečném hardwaru."
+    },
+    {
+      "type": "heading",
+      "text": "Zbývající práce se soustředí na ochranné mechanismy inicializace a ukončení"
+    },
+    {
+      "type": "paragraph",
+      "text": "Test gxm_initialize_twice se posunul od pádu k selhání, což odhalilo, že sceGxmInitialize a sceGxmTerminate stále postrádají kontroly stavu inicializace. Druhé volání inicializace proběhne úspěšně a ukončení bez předchozí inicializace také, což se odchyluje od chování systému Vita. Vývojáři mohou ověřit opravu zobrazovací fronty spuštěním autotestu gxm_display_queue_finish_wait, který nyní prochází, a kontrolou, zda hry s intenzivním využitím vsync již nevykazují problémy s tempem snímků. Přidání správných inicializačních kontrol bude přirozeným následným krokem pro posílení životního cyklu GXM."
+    }
+  ]
+}

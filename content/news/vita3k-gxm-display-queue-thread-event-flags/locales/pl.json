@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-display-queue-thread-event-flags",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K przebudowuje kolejkę wyświetlania GXM za pomocą dedykowanego wątku i flag zdarzeń",
+  "summary": "Moduł graficzny GXM uruchamia teraz swoją kolejkę wyświetlania w dedykowanym wątku jądra, wykorzystując bufor pierścieniowy o stałym rozmiarze oraz synchronizację za pomocą flag zdarzeń, co ściślej odwzorowuje zachowanie sprzętu PlayStation Vita i naprawia kilka błędów w testach.",
+  "heroAlt": "Przenośna konsola PlayStation Vita z widocznym ekranem OLED, na którym uruchomiona jest aplikacja homebrew; zdjęcie wykonane pod kątem, aby ukazać zakrzywione krawędzie urządzenia i analogowe gałki.",
+  "searchKeywords": [
+    "Vita3K",
+    "GXM",
+    "kolejka wyświetlania",
+    "display queue",
+    "flagi zdarzeń",
+    "event flags",
+    "synchronizacja wątków",
+    "thread synchronization",
+    "emulacja PlayStation Vita",
+    "PlayStation Vita emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Pull request Vita3K #4528",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Poprzednia konstrukcja kolejki wyświetlania powodowała luki w synchronizacji"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oryginalna implementacja przetwarzała wywołania zwrotne kolejki wyświetlania bezpośrednio w wątku wywołującym, bez dedykowanego wątku roboczego. Oznaczało to, że operacje przerzucania (flip) i obsługa obiektów synchronizacji wykonywały się wewnątrz wątku, nie pozostawiając miejsca na oczekiwanie na flagi zdarzeń, które rzeczywisty sprzęt Vita wykonuje w sceGxmDisplayQueueFinish. Zestaw testów odzwierciedlał tę lukę: gxm_display_queue_finish_wait kończył się niepowodzeniem, ponieważ emulatorowi całkowicie brakowało oczekiwania na flagę zdarzenia, a gxm_initialize_twice ulegał awarii, gdy druga inicjalizacja uruchamiała zduplikowany wątek hosta nad pierwszym. Objawy te pokazały, że projekt nie odzwierciedlał własnego wątku kolejki wyświetlania konsoli Vita, który posiada stały pierścień wpisów i sygnalizuje zakończenie poprzez flagi zdarzeń jądra."
+    },
+    {
+      "type": "heading",
+      "text": "Nowy bufor pierścieniowy i dedykowany wątek odpowiadają strukturze sprzętowej"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request zastępuje doraźną kolejkę wywołań zwrotnych strukturą DisplayQueue, mieszczącą pierścień o rozmiarze potęgi dwójki, zawierający do 16 wpisów. Każdy wpis przechowuje stare i nowe obiekty synchronizacji, ich znaczniki czasu, flagę przewidywania klatek oraz wskaźnik wywołania zwrotnego użytkownika. Atomowe indeksy odczytu i zapisu pozwalają producentowi i konsumentowi działać współbieżnie bez blokad. Nowy wątek SceGxmDisplayQueue, utworzony poprzez rozszerzone API wątków jądra, które akceptuje adres gościa lub funkcję hosta, opróżnia ten pierścień w odpowiedniej kolejności. Gdy operacja przerzucania (flip) zostanie zakończona, wątek wywołuje sceKernelSetEventFlag na powiązanej fladze zdarzenia, odtwarzając dokładny wzorzec oczekiwania, którego oczekuje sprzęt."
+    },
+    {
+      "type": "heading",
+      "text": "Gracze zyskują poprawny timing vsync i mniej błędów graficznych"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ponieważ kolejka wyświetlania działa teraz we własnym wątku i sygnalizuje flagi zdarzeń dokładnie tak, jak robi to Vita, gry polegające na sceGxmDisplayQueueFinish w celu ustalenia tempa klatek będą blokowane na właściwy czas. Eliminuje to klasę artefaktów związanych z timingiem, takich jak rozrywanie klatek, zacinanie się, gdy GPU nie nadąża, lub awarie, gdy tytuł zakłada istnienie wątku kolejki. Stała liczba wpisów zapobiega również niekontrolowanemu wzrostowi zużycia pamięci podczas intensywnych zmian scen. Tytuły, które wcześniej zawieszały się lub powodowały uszkodzenia obrazu podczas szybkich zamian buforów, powinny teraz zachowywać się identycznie jak na prawdziwym sprzęcie."
+    },
+    {
+      "type": "heading",
+      "text": "Pozostałe prace koncentrują się na zabezpieczeniach inicjalizacji i terminacji"
+    },
+    {
+      "type": "paragraph",
+      "text": "Test gxm_initialize_twice zmienił status z awarii na błąd, ujawniając, że sceGxmInitialize i sceGxmTerminate nadal nie posiadają kontroli stanu inicjalizacji. Drugie wywołanie inicjalizacji kończy się sukcesem, a terminacja bez wcześniejszej inicjalizacji również kończy się sukcesem, co odbiega od zachowania konsoli Vita. Deweloperzy mogą zweryfikować poprawkę kolejki wyświetlania, uruchamiając autotest gxm_display_queue_finish_wait, który teraz przechodzi pomyślnie, oraz sprawdzając, czy gry z intensywnym użyciem vsync nie wykazują już problemów z tempem klatek. Dodanie odpowiednich zabezpieczeń inicjalizacji będzie naturalnym kolejnym krokiem w celu wzmocnienia cyklu życia GXM."
+    }
+  ]
+}
