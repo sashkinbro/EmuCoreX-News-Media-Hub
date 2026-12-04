@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-null-sampler-fix-save-state-crash",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar, 세이브 스테이트 후 게임 충돌을 유발한 Vulkan 샘플러 불일치 수정",
+  "summary": "서피스 ID와 샘플러 ID 간의 타입 혼동으로 인해 세이브 스테이트 로드 시 잘못된 Vulkan 핸들이 발생했습니다. 이 수정은 비활성화된 텍스처 유닛을 단일 널 샘플러에 맞춰 정렬하여 Fire Emblem Fates와 같은 타이틀에서의 충돌을 제거합니다.",
+  "heroAlt": "듀얼 스크린을 보여주는 Nintendo 3DS 휴대용 콘솔로, 상단 화면에는 게임 장면이, 하단 화면에는 메뉴 인터페이스가 표시되어 있습니다.",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS emulator / Nintendo 3DS 에뮬레이터",
+    "Vulkan renderer / Vulkan 렌더러",
+    "save state crash / 세이브 스테이트 충돌",
+    "null sampler / 널 샘플러",
+    "Fire Emblem Fates",
+    "graphics bug fix / 그래픽 버그 수정"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "graphics": "그래픽스"
+  },
+  "sourceLabels": {
+    "change": "Azahar 풀 리퀘스트 #2933",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "근본 원인: 샘플러 ID가 예상되는 곳에 서피스 ID가 사용됨"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vulkan 래스터라이저에서 각 드로우 콜의 텍스처 유닛을 동기화하는 함수는 비활성화된 텍스처 유닛을 구성된 타입에 따라 다르게 처리했습니다. 큐브 및 섀도우 큐브 텍스처의 경우 `NULL_SURFACE_CUBE_ID`를 사용하여 널 샘플러를 요청했는데, 이는 슬롯 1에 매핑되는 반면, 다른 모든 타입은 슬롯 0에 매핑되는 `NULL_SURFACE_ID`를 사용했습니다. `SurfaceId`와 `SamplerId` 모두 동일한 기본 `SlotId` 타입에 대한 단순한 별칭이었기 때문에 컴파일러는 아무런 경고 없이 코드를 받아들였습니다. 그러나 리소스 캐시는 슬롯 0에 단일 널 샘플러만 생성합니다. 큐브 타입 유닛이 비활성화되면 코드는 샘플러 배열의 끝을 넘어 읽게 되어, 드라이버가 나중에 거부하는 임의의 `VkSampler` 핸들을 생성했습니다."
+    },
+    {
+      "type": "heading",
+      "text": "수정이 단일 표준 널 샘플러에 맞춰 조회를 정렬하는 방식"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 패치는 두 조회 지점을 모두 변경하여 서피스별 상수 대신 `VideoCore::NULL_SAMPLER_ID`를 요청하도록 했습니다. `NULL_SAMPLER_ID`가 0으로 정의되어 있으므로 기본 분기는 이미 기능적으로 올바랐으며, 그곳의 변경은 오해의 소지가 있는 상수를 제거하는 단순한 정리 작업일 뿐입니다. 큐브 및 섀도우 큐브 타입의 경우 변경이 실질적입니다: 이제 캐시가 존재를 보장하는 동일한 슬롯 0 널 샘플러를 가져옵니다. 새로운 샘플러 객체는 생성되지 않으며 디스크립터 업데이트 로직은 그대로 유지됩니다 — `GetSampler`에 전달되는 인덱스만 수정되었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "플레이어에게 보이는 영향: 영향을 받는 하드웨어에서 세이브 스테이트 로드 시 더 이상 충돌하지 않음"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 버그는 세이브 스테이트 로드 후 가장 확실하게 나타났는데, 재구성된 리소스 캐시에 슬롯 0 널 샘플러만 포함되어 있었기 때문입니다. Turnip Vulkan 드라이버를 실행하는 Adreno 740 GPU가 탑재된 AYN Thor 기기에서 Fire Emblem Fates: Special Edition은 이전 코드에서 42번의 세이브 스테이트 로드 중 10번 충돌했습니다. 수정 후에는 24번 연속 로드가 `vkUpdateDescriptorSets` 내부에서 세그멘테이션 폴트 없이 완료되었습니다. 큐브 또는 섀도우 큐브 텍스처 유닛을 비활성화하는 모든 게임(다양한 타이틀에서 나타날 수 있는 패턴)은 Vulkan 백엔드에서 동일한 안정성 향상의 혜택을 받게 됩니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 남은 고려 사항"
+    },
+    {
+      "type": "paragraph",
+      "text": "회귀는 자동화된 에이전트로 재현된 후 원래 하드웨어에서 수십 번의 세이브 스테이트 주기에 걸쳐 수동으로 검증되었습니다. 이 수정은 Vulkan 래스터라이저에만 국한되며, 다른 백엔드는 이 샘플러 조회 경로를 공유하지 않으므로 영향을 받지 않습니다. 개발자는 향후 유사한 불일치를 재도입할 수 있는 텍스처 타입 추가를 주의 깊게 살펴봐야 하지만, 현재 변경은 유일한 알려진 인스턴스를 제거합니다. 널 샘플러는 사소한 캐시 객체이고 디스크립터 업데이트 횟수는 변경되지 않으므로 성능 회귀는 예상되지 않습니다."
+    }
+  ]
+}

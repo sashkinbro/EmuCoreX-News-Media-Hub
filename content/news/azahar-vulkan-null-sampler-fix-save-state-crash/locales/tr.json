@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-null-sampler-fix-save-state-crash",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar, kaydetme durumları sonrası oyunların çökmesine neden olan Vulkan sampler uyuşmazlığını düzeltiyor",
+  "summary": "Surface ve sampler ID'leri arasındaki bir tip karışıklığı, kaydetme durumları yüklendiğinde geçersiz Vulkan handle'larına neden oldu. Düzeltme, devre dışı bırakılmış texture birimlerini tek bir null sampler ile hizalayarak, Fire Emblem Fates gibi oyunlardaki çökmeleri ortadan kaldırıyor.",
+  "heroAlt": "Çift ekranlarını gösteren bir Nintendo 3DS el konsolu, üst ekran bir oyun sahnesini, alt ekran ise bir menü arayüzünü gösteriyor.",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS emülatörü",
+    "Vulkan renderayıcı",
+    "kaydetme durumu çökmesi",
+    "null sampler",
+    "Fire Emblem Fates",
+    "grafik hatası düzeltmesi"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2933",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Kök neden: sampler ID'lerinin beklenildiği yerlerde surface ID'lerinin kullanılması"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vulkan rasterizer'da, her draw call için texture birimlerini senkronize eden fonksiyon, devre dışı bırakılmış texture birimlerini yapılandırılmış türlerine göre farklı şekilde ele alıyordu. Cube ve shadow-cube texture'lar için `NULL_SURFACE_CUBE_ID` kullanarak null sampler'ı istiyordu, bu da slot 1'e eşleniyordu; diğer tüm türler ise `NULL_SURFACE_ID` kullanıyordu, bu da slot 0'a eşleniyordu. Hem `SurfaceId` hem de `SamplerId`, aynı temel `SlotId` türü için basit takma adlar olduğu için, derleyici kodu şikayet etmeden kabul etti. Ancak kaynak önbelleği (resource cache) yalnızca slot 0'da tek bir null sampler oluşturuyordu. Cube türlü bir birim devre dışı bırakıldığında, kod sampler dizisinin sonunun ötesini okuyordu ve sürücü daha sonra reddettiği rastgele bir `VkSampler` handle'ı üretiyordu."
+    },
+    {
+      "type": "heading",
+      "text": "Düzeltme aramayı tek kanonik null sampler ile nasıl hizalıyor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Yama, her iki arama sitesini de surface'a özgü sabitler yerine `VideoCore::NULL_SAMPLER_ID`'yi istemeye değiştiriyor. `NULL_SAMPLER_ID` 0 olarak tanımlandığı için, varsayılan dal zaten işlevsel olarak doğruydü; oradaki değişiklik yalnızca yanıltıcı sabiti kaldıran bir temizlik. Cube ve shadow-cube türleri için değişiklik özlü: artık önbelleğin varlığını garanti ettiği aynı slot-0 null sampler'ı alıyorlar. Yeni sampler nesneleri oluşturulmuyor ve descriptor güncelleme mantığı dokunulmamış — yalnızca `GetSampler`'a geçirilen indeks düzeltiliyor."
+    },
+    {
+      "type": "heading",
+      "text": "Oyuncuya görünen etki: kaydetme durumu yüklemeleri artık etkilenen donanımlarda çökmüyor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hata, yeniden oluşturulan kaynak önbelleği yalnızca slot-0 null sampler'ı içerdiği için, bir kaydetme durumu yüklendikten sonra en güvenilir şekilde ortaya çıkıyordu. Turnip Vulkan sürücüsü çalışan bir Adreno 740 GPU'lu AYN Thor cihazında, Fire Emblem Fates: Special Edition önceki kodda 42 kaydetme durumu yüklemesinden 10'unda çöküyordu. Düzeltmeden sonra, `vkUpdateDescriptorSets` içinde segmentation fault olmadan 24 ardışık yükleme tamamlandı. Cube veya shadow-cube texture birimlerini devre dışı bırakan herhangi bir oyun — çeşitli başlıklarda görünebilen bir desen — Vulkan backend'lerinde aynı kararlılık iyileştirmesinden faydalanacak."
+    },
+    {
+      "type": "heading",
+      "text": "Doğrulama ve kalan hususlar"
+    },
+    {
+      "type": "paragraph",
+      "text": "Regresyon bir otomatik ajanla yeniden üretildikten sonra, orijinal donanımda onlarca kaydetme durumu döngüsü üzerinden manuel olarak doğrulandı. Düzeltme Vulkan rasterizer ile sınırlıdır; diğer backend'ler bu sampler-arama yolunu paylaşmadıkları için etkilenmez. Geliştiriciler, benzer bir uyuşmazlığı yeniden getirebilecek gelecekteki texture türü eklemeleri için dikkatli olmalıdır, ancak mevcut değişiklik bilinen tek örneği kaldırır. Null sampler basit bir önbelleklenmiş nesne olduğu ve descriptor güncelleme sayısı değişmediği için performans regresyonu beklenmemektedir."
+    }
+  ]
+}

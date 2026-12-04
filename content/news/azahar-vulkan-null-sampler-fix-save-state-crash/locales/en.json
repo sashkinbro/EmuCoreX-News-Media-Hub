@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-null-sampler-fix-save-state-crash",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar fixes Vulkan sampler mismatch that crashed games after save states",
+  "summary": "A type confusion between surface and sampler IDs caused invalid Vulkan handles when loading save states. The fix aligns disabled texture units to the single null sampler, eliminating crashes in titles like Fire Emblem Fates.",
+  "heroAlt": "A Nintendo 3DS handheld console showing its dual screens, with the top screen displaying a game scene and the bottom screen showing a menu interface.",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS emulator",
+    "Vulkan renderer",
+    "save state crash",
+    "null sampler",
+    "Fire Emblem Fates",
+    "graphics bug fix"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2933",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "The root cause: surface IDs used where sampler IDs were expected"
+    },
+    {
+      "type": "paragraph",
+      "text": "In the Vulkan rasterizer, the function that synchronizes texture units for each draw call treated disabled texture units differently depending on their configured type. For cube and shadow-cube textures it requested the null sampler using `NULL_SURFACE_CUBE_ID`, which maps to slot 1, while all other types used `NULL_SURFACE_ID`, mapping to slot 0. Because both `SurfaceId` and `SamplerId` are simple aliases for the same underlying `SlotId` type, the compiler accepted the code without complaint. However, the resource cache only ever creates a single null sampler at slot 0. When a cube-type unit was disabled, the code read past the end of the sampler array, producing an arbitrary `VkSampler` handle that the driver later rejected."
+    },
+    {
+      "type": "heading",
+      "text": "How the fix aligns the lookup to the single canonical null sampler"
+    },
+    {
+      "type": "paragraph",
+      "text": "The patch changes both lookup sites to request `VideoCore::NULL_SAMPLER_ID` instead of the surface-specific constants. Since `NULL_SAMPLER_ID` is defined as 0, the default branch was already functionally correct; the change there is merely a cleanup that removes the misleading constant. For cube and shadow-cube types the change is substantive: they now fetch the same slot-0 null sampler that the cache guarantees exists. No new sampler objects are created, and the descriptor update logic remains untouched — only the index passed to `GetSampler` is corrected."
+    },
+    {
+      "type": "heading",
+      "text": "Player-visible impact: save-state loads no longer crash on affected hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "The bug manifested most reliably after loading a save state, because the rebuilt resource cache contained only the slot-0 null sampler. On an AYN Thor device with an Adreno 740 GPU running the Turnip Vulkan driver, Fire Emblem Fates: Special Edition crashed in 10 out of 42 save-state loads on the previous code. After the fix, 24 consecutive loads completed without a segmentation fault inside `vkUpdateDescriptorSets`. Any game that disables cube or shadow-cube texture units — a pattern that can appear in various titles — will benefit from the same stability improvement on Vulkan backends."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and remaining considerations"
+    },
+    {
+      "type": "paragraph",
+      "text": "The regression was reproduced with an automated agent and then validated manually across dozens of save-state cycles on the original hardware. The fix is limited to the Vulkan rasterizer; other backends are unaffected because they do not share this sampler-lookup path. Developers should watch for any future texture-type additions that might reintroduce a similar mismatch, but the current change removes the only known instance. No performance regression is expected, as the null sampler is a trivial cached object and the descriptor update count is unchanged."
+    }
+  ]
+}

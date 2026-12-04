@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-null-sampler-fix-save-state-crash",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar memperbaiki ketidaksesuaian sampler Vulkan yang menyebabkan game crash setelah memuat save state",
+  "summary": "Kebingungan tipe antara ID surface dan sampler menyebabkan handle Vulkan tidak valid saat memuat save state. Perbaikan menyelaraskan unit tekstur yang dinonaktifkan ke null sampler tunggal, menghilangkan crash pada judul seperti Fire Emblem Fates.",
+  "heroAlt": "Konsol genggam Nintendo 3DS yang menampilkan layar ganda, dengan layar atas menampilkan adegan game dan layar bawah menampilkan antarmuka menu.",
+  "searchKeywords": [
+    "Azahar",
+    "emulator Nintendo 3DS",
+    "renderer Vulkan",
+    "crash save state",
+    "null sampler",
+    "Fire Emblem Fates",
+    "perbaikan bug grafis"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2933",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Penyebab utama: ID surface digunakan di tempat yang mengharapkan ID sampler"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dalam rasterizer Vulkan, fungsi yang menyinkronkan unit tekstur untuk setiap panggilan menggambar memperlakukan unit tekstur yang dinonaktifkan secara berbeda tergantung pada tipe yang dikonfigurasi. Untuk tekstur cube dan shadow-cube, ia meminta null sampler menggunakan `NULL_SURFACE_CUBE_ID`, yang memetakan ke slot 1, sedangkan semua tipe lain menggunakan `NULL_SURFACE_ID`, yang memetakan ke slot 0. Karena `SurfaceId` dan `SamplerId` keduanya hanyalah alias sederhana untuk tipe `SlotId` yang sama di bawahnya, kompiler menerima kode tanpa keluhan. Namun, cache resource hanya pernah membuat satu null sampler di slot 0. Ketika unit tipe cube dinonaktifkan, kode membaca melebihi akhir array sampler, menghasilkan handle `VkSampler` sembarangan yang kemudian ditolak oleh driver."
+    },
+    {
+      "type": "heading",
+      "text": "Cara perbaikan menyelaraskan pencarian ke null sampler kanonik tunggal"
+    },
+    {
+      "type": "paragraph",
+      "text": "Patch mengubah kedua situs pencarian untuk meminta `VideoCore::NULL_SAMPLER_ID` alih-alih konstanta khusus surface. Karena `NULL_SAMPLER_ID` didefinisikan sebagai 0, cabang default sudah benar secara fungsional; perubahan di sana hanyalah pembersihan yang menghapus konstanta yang menyesatkan. Untuk tipe cube dan shadow-cube, perubahan bersifat substantif: mereka sekarang mengambil null sampler slot-0 yang sama yang dijamin ada oleh cache. Tidak ada objek sampler baru yang dibuat, dan logika update descriptor tetap tidak tersentuh — hanya indeks yang diteruskan ke `GetSampler` yang diperbaiki."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak yang terlihat pemain: memuat save-state tidak lagi crash pada hardware yang terpengaruh"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bug ini paling andal muncul setelah memuat save state, karena cache resource yang dibangun ulang hanya berisi null sampler slot-0. Pada perangkat AYN Thor dengan GPU Adreno 740 yang menjalankan driver Vulkan Turnip, Fire Emblem Fates: Special Edition crash pada 10 dari 42 pemuatan save-state pada kode sebelumnya. Setelah perbaikan, 24 pemuatan berturut-turut selesai tanpa segmentation fault di dalam `vkUpdateDescriptorSets`. Setiap game yang menonaktifkan unit tekstur cube atau shadow-cube — pola yang dapat muncul di berbagai judul — akan mendapat peningkatan stabilitas yang sama pada backend Vulkan."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan pertimbangan yang tersisa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Regresi direproduksi dengan agen otomatis lalu divalidasi manual di puluhan siklus save-state pada hardware asli. Perbaikan terbatas pada rasterizer Vulkan; backend lain tidak terpengaruh karena tidak berbagi jalur pencarian sampler ini. Pengembang harus memperhatikan penambahan tipe tekstur di masa depan yang mungkin menimbulkan ketidaksesuaian serupa, namun perubahan saat ini menghapus satu-satunya instance yang diketahui. Tidak ada regresi performa yang diharapkan, karena null sampler adalah objek cached sepele dan jumlah update descriptor tidak berubah."
+    }
+  ]
+}

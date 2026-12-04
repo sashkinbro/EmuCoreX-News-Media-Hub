@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-null-sampler-fix-save-state-crash",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar behebt Vulkan-Sampler-Diskrepanz, die nach dem Laden von Save States zu Abstürzen führte",
+  "summary": "Eine Typenverwechslung zwischen Surface- und Sampler-IDs führte beim Laden von Save States zu ungültigen Vulkan-Handles. Der Fix gleicht deaktivierte Textureinheiten an den einzelnen Null-Sampler an und eliminiert so Abstürze in Titeln wie Fire Emblem Fates.",
+  "heroAlt": "Eine Nintendo 3DS Handheld-Konsole mit zwei Bildschirmen; der obere Bildschirm zeigt eine Spielszene, der untere eine Menüoberfläche.",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS emulator",
+    "Nintendo 3DS Emulator",
+    "Vulkan renderer",
+    "Vulkan-Renderer",
+    "save state crash",
+    "Save State Absturz",
+    "null sampler",
+    "Null-Sampler",
+    "Fire Emblem Fates"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Azahar Pull Request #2933",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Die Ursache: Surface-IDs wurden dort verwendet, wo Sampler-IDs erwartet wurden"
+    },
+    {
+      "type": "paragraph",
+      "text": "Im Vulkan-Rasterizer behandelte die Funktion, die Textureinheiten für jeden Draw-Call synchronisiert, deaktivierte Textureinheiten je nach konfiguriertem Typ unterschiedlich. Für Cube- und Shadow-Cube-Texturen wurde der Null-Sampler unter Verwendung von `NULL_SURFACE_CUBE_ID` angefordert, was auf Slot 1 verweist, während alle anderen Typen `NULL_SURFACE_ID` verwendeten, was auf Slot 0 verweist. Da sowohl `SurfaceId` als auch `SamplerId` einfache Aliase für denselben zugrunde liegenden `SlotId`-Typ sind, akzeptierte der Compiler den Code ohne Beanstandung. Der Ressourcen-Cache erstellt jedoch immer nur einen einzigen Null-Sampler an Slot 0. Wenn eine Cube-Einheit deaktiviert wurde, las der Code über das Ende des Sampler-Arrays hinaus, was einen willkürlichen `VkSampler`-Handle erzeugte, den der Treiber später ablehnte."
+    },
+    {
+      "type": "heading",
+      "text": "Wie der Fix die Suche auf den einzelnen kanonischen Null-Sampler ausrichtet"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Patch ändert beide Suchstellen so, dass `VideoCore::NULL_SAMPLER_ID` anstelle der Surface-spezifischen Konstanten angefordert wird. Da `NULL_SAMPLER_ID` als 0 definiert ist, war der Standard-Zweig bereits funktional korrekt; die Änderung dort ist lediglich eine Bereinigung, die die irreführende Konstante entfernt. Bei Cube- und Shadow-Cube-Typen ist die Änderung substanziell: Sie rufen nun denselben Slot-0-Null-Sampler ab, dessen Existenz der Cache garantiert. Es werden keine neuen Sampler-Objekte erstellt und die Logik zur Aktualisierung der Deskriptoren bleibt unberührt – lediglich der an `GetSampler` übergebene Index wird korrigiert."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf den Spieler: Save States stürzen auf betroffener Hardware nicht mehr ab"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Fehler trat am zuverlässigsten nach dem Laden eines Save States auf, da der neu erstellte Ressourcen-Cache nur den Slot-0-Null-Sampler enthielt. Auf einem AYN Thor-Gerät mit einer Adreno 740 GPU unter Verwendung des Turnip Vulkan-Treibers stürzte Fire Emblem Fates: Special Edition mit dem vorherigen Code bei 10 von 42 Save-State-Ladevorgängen ab. Nach dem Fix wurden 24 aufeinanderfolgende Ladevorgänge ohne einen Segmentation Fault innerhalb von `vkUpdateDescriptorSets` abgeschlossen. Jedes Spiel, das Cube- oder Shadow-Cube-Textureinheiten deaktiviert – ein Muster, das in verschiedenen Titeln vorkommen kann –, wird von derselben Stabilitätsverbesserung auf Vulkan-Backends profitieren."
+    },
+    {
+      "type": "heading",
+      "text": "Verifizierung und verbleibende Überlegungen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Regression wurde mit einem automatisierten Agenten reproduziert und anschließend manuell über Dutzende von Save-State-Zyklen auf der Original-Hardware validiert. Der Fix ist auf den Vulkan-Rasterizer beschränkt; andere Backends sind nicht betroffen, da sie diesen Sampler-Suchpfad nicht teilen. Entwickler sollten auf zukünftige Ergänzungen von Texturtypen achten, die eine ähnliche Diskrepanz erneut einführen könnten, aber die aktuelle Änderung entfernt den einzigen bekannten Fall. Es wird keine Performance-Regression erwartet, da der Null-Sampler ein triviales gecachtes Objekt ist und die Anzahl der Deskriptor-Aktualisierungen unverändert bleibt."
+    }
+  ]
+}

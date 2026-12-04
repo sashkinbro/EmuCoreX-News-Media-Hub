@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-null-sampler-fix-save-state-crash",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar corrige el desajuste del muestreador Vulkan que provocaba bloqueos en los juegos tras cargar estados de guardado",
+  "summary": "Una confusión de tipos entre los identificadores de superficie y de muestreador causaba identificadores Vulkan inválidos al cargar estados de guardado. La corrección alinea las unidades de textura deshabilitadas al único muestreador nulo, eliminando los bloqueos en títulos como Fire Emblem Fates.",
+  "heroAlt": "Una consola portátil Nintendo 3DS que muestra sus dos pantallas, con la pantalla superior mostrando una escena del juego y la pantalla inferior mostrando una interfaz de menú.",
+  "searchKeywords": [
+    "Azahar",
+    "emulador Nintendo 3DS",
+    "renderizador Vulkan",
+    "bloqueo al cargar estado de guardado",
+    "muestreador nulo",
+    "Fire Emblem Fates",
+    "corrección de error gráfico"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2933",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La causa raíz: identificadores de superficie usados donde se esperaban identificadores de muestreador"
+    },
+    {
+      "type": "paragraph",
+      "text": "En el rasterizador Vulkan, la función que sincroniza las unidades de textura para cada llamada de dibujo trataba las unidades de textura deshabilitadas de manera diferente según su tipo configurado. Para texturas de cubo y cubo de sombras, solicitaba el muestreador nulo usando `NULL_SURFACE_CUBE_ID`, que se asigna al slot 1, mientras que todos los demás tipos usaban `NULL_SURFACE_ID`, asignado al slot 0. Dado que tanto `SurfaceId` como `SamplerId` son simples alias del mismo tipo subyacente `SlotId`, el compilador aceptó el código sin quejas. Sin embargo, la caché de recursos solo crea un único muestreador nulo en el slot 0. Cuando se deshabilitaba una unidad de tipo cubo, el código leía más allá del final del array de muestreadores, produciendo un identificador `VkSampler` arbitrario que el controlador rechazaba posteriormente."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo la corrección alinea la búsqueda al único muestreador nulo canónico"
+    },
+    {
+      "type": "paragraph",
+      "text": "El parche cambia ambos sitios de búsqueda para solicitar `VideoCore::NULL_SAMPLER_ID` en lugar de las constantes específicas de superficie. Dado que `NULL_SAMPLER_ID` está definido como 0, la rama por defecto ya era funcionalmente correcta; el cambio allí es simplemente una limpieza que elimina la constante engañosa. Para los tipos cubo y cubo de sombras, el cambio es sustantivo: ahora obtienen el mismo muestreador nulo del slot 0 que la caché garantiza que existe. No se crean nuevos objetos de muestreador, y la lógica de actualización de descriptores permanece intacta; solo se corrige el índice pasado a `GetSampler`."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto visible para el jugador: las cargas de estado de guardado ya no se bloquean en el hardware afectado"
+    },
+    {
+      "type": "paragraph",
+      "text": "El error se manifestaba de manera más fiable tras cargar un estado de guardado, porque la caché de recursos reconstruida solo contenía el muestreador nulo del slot 0. En un dispositivo AYN Thor con una GPU Adreno 740 ejecutando el controlador Vulkan Turnip, Fire Emblem Fates: Special Edition se bloqueaba en 10 de 42 cargas de estado de guardado con el código anterior. Tras la corrección, 24 cargas consecutivas se completaron sin un fallo de segmentación dentro de `vkUpdateDescriptorSets`. Cualquier juego que deshabilite unidades de textura de cubo o cubo de sombras —un patrón que puede aparecer en varios títulos— se beneficiará de la misma mejora de estabilidad en los backends Vulkan."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y consideraciones restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "La regresión se reprodujo con un agente automatizado y luego se validó manualmente en docenas de ciclos de estado de guardado en el hardware original. La corrección se limita al rasterizador Vulkan; otros backends no se ven afectados porque no comparten esta ruta de búsqueda de muestreador. Los desarrolladores deben estar atentos a futuras adiciones de tipos de textura que puedan reintroducir un desajuste similar, pero el cambio actual elimina la única instancia conocida. No se espera ninguna regresión de rendimiento, ya que el muestreador nulo es un objeto en caché trivial y el recuento de actualizaciones de descriptores no cambia."
+    }
+  ]
+}

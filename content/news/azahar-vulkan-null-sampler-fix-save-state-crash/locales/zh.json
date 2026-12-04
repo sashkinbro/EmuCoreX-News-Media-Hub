@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-null-sampler-fix-save-state-crash",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar 修复导致游戏在加载存档状态后崩溃的 Vulkan 采样器不匹配问题",
+  "summary": "Surface ID 和 Sampler ID 之间的类型混淆导致在加载存档状态时出现无效的 Vulkan 句柄。该修复将禁用的纹理单元与单一的空采样器对齐，消除了《Fire Emblem Fates》等标题中的崩溃。",
+  "heroAlt": "一台 Nintendo 3DS 手持游戏机显示其双屏幕，上屏显示游戏场景，下屏显示菜单界面。",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS emulator (Nintendo 3DS 模拟器)",
+    "Vulkan renderer (Vulkan 渲染器)",
+    "save state crash (存档状态崩溃)",
+    "null sampler (空采样器)",
+    "Fire Emblem Fates (Fire Emblem Fates)",
+    "graphics bug fix (图形错误修复)"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "Azahar 拉取请求 #2933",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "根本原因：在期望使用采样器 ID 的地方使用了 Surface ID"
+    },
+    {
+      "type": "paragraph",
+      "text": "在 Vulkan 光栅化器中，为每次绘制调用同步纹理单元的函数根据其配置的类型以不同方式处理禁用的纹理单元。对于立方体和阴影立方体纹理，它使用 `NULL_SURFACE_CUBE_ID` 请求空采样器，该 ID 映射到槽位 1，而所有其他类型使用 `NULL_SURFACE_ID`，映射到槽位 0。由于 `SurfaceId` 和 `SamplerId` 都是同一底层 `SlotId` 类型的简单别名，编译器在没有抱怨的情况下接受了该代码。然而，资源缓存仅在槽位 0 创建单一的空采样器。当立方体类型的单元被禁用时，代码读取了采样器数组的末尾之外，产生了一个任意的 `VkSampler` 句柄，随后被驱动程序拒绝。"
+    },
+    {
+      "type": "heading",
+      "text": "修复如何将查找与单一规范空采样器对齐"
+    },
+    {
+      "type": "paragraph",
+      "text": "该补丁将两个查找点都改为请求 `VideoCore::NULL_SAMPLER_ID`，而不是特定于 Surface 的常量。由于 `NULL_SAMPLER_ID` 定义为 0，默认分支在功能上已经正确；那里的更改仅仅是清理，移除了误导性的常量。对于立方体和阴影立方体类型，该更改是实质性的：它们现在获取缓存保证存在的同一槽位 0 空采样器。不会创建新的采样器对象，描述符更新逻辑保持不变 —— 仅修正了传递给 `GetSampler` 的索引。"
+    },
+    {
+      "type": "heading",
+      "text": "玩家可见的影响：受影响硬件上加载存档状态不再崩溃"
+    },
+    {
+      "type": "paragraph",
+      "text": "该错误在加载存档状态后最可靠地表现出来，因为重建的资源缓存仅包含槽位 0 的空采样器。在运行 Turnip Vulkan 驱动程序的 Adreno 740 GPU 的 AYN Thor 设备上，Fire Emblem Fates: Special Edition 在之前的代码中 42 次存档状态加载中有 10 次崩溃。修复后，24 次连续加载在 `vkUpdateDescriptorSets` 内部没有发生段错误。任何禁用立方体或阴影立方体纹理单元的游戏 —— 这种模式可能出现在各种标题中 —— 都将在 Vulkan 后端获得相同的稳定性改进。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与剩余考量"
+    },
+    {
+      "type": "paragraph",
+      "text": "该回归通过自动化代理复现，随后在原始硬件上通过数十次存档状态周期进行手动验证。该修复仅限于 Vulkan 光栅化器；其他后端不受影响，因为它们不共享此采样器查找路径。开发者应留意未来可能重新引入类似不匹配的纹理类型添加，但当前更改移除了唯一已知实例。预计无性能回归，因为空采样器是一个微不足道的缓存对象，且描述符更新计数保持不变。"
+    }
+  ]
+}

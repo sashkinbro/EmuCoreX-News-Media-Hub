@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-null-sampler-fix-save-state-crash",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar naprawia niezgodność próbki Vulkan, która powodowała awarie gier po stanach zapisu",
+  "summary": "Pomyłka typów między identyfikatorami powierzchni a próbkami spowodowała nieprawidłowe uchwyty Vulkan podczas ładowania stanów zapisu. Naprawa wyrównuje wyłączone jednostki tekstur do pojedynczego próbnika null, eliminując awaryjne zamknięcia w tytułach takich jak Fire Emblem Fates.",
+  "heroAlt": "Konsola przenośna Nintendo 3DS pokazująca dwa ekrany, z górnym ekranem wyświetlającym scenę z gry a dolnym ekranem pokazującym interfejs menu.",
+  "searchKeywords": [
+    "Azahar",
+    "emulator Nintendo 3DS",
+    "renderer Vulkan",
+    "awaria stanu zapisu",
+    "próbnik null",
+    "Fire Emblem Fates",
+    "naprawa błędu graficznego"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2933",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Przyczyna główna: identyfikatory powierzchni użyte tam, gdzie oczekiwano identyfikatorów próbników"
+    },
+    {
+      "type": "paragraph",
+      "text": "W rasteryzerze Vulkan, funkcja synchronizująca jednostki tekstur dla każdego wywołania rysowania traktowała wyłączone jednostki tekstur inaczej w zależności od ich skonfigurowanego typu. Dla tekstur sześciennych i cieni sześciennych żądała próbnika null używając `NULL_SURFACE_CUBE_ID`, który mapuje na slot 1, podczas gdy wszystkie inne typy używały `NULL_SURFACE_ID`, mapując na slot 0. Ponieważ zarówno `SurfaceId` jak i `SamplerId` są prostymi aliasami dla tego samego bazowego typu `SlotId`, kompilator przyjął kod bez zastrzeżeń. Jednak pamięć podręczna zasobów tworzy tylko jeden próbnik null w slocie 0. Gdy jednostka typu sześciennego była wyłączona, kod czytał poza końcem tablicy próbników, produkując dowolny uchwyt `VkSampler`, który sterownik później odrzucał."
+    },
+    {
+      "type": "heading",
+      "text": "Jak naprawa wyrównuje wyszukiwanie do pojedynczego kanonicznego próbnika null"
+    },
+    {
+      "type": "paragraph",
+      "text": "Poprawka zmienia oba miejsca wyszukiwania, aby żądały `VideoCore::NULL_SAMPLER_ID` zamiast stałych specyficznych dla powierzchni. Ponieważ `NULL_SAMPLER_ID` jest zdefiniowane jako 0, domyślna gałąź była już funkcjonalnie poprawna; zmiana tam jest jedynie porządkowaniem, które usuwa mylącą stałą. Dla typów sześciennych i cieni sześciennych zmiana istotna: teraz pobierają one ten sam próbnik null slotu 0, którego istnienie gwarantuje pamięć podręczna. Nie tworzone są żadne nowe obiekty próbników, a logika aktualizacji deskryptorów pozostaje nienaruszona — skorygowany jest tylko indeks przekazywany do `GetSampler`."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ widoczny dla gracza: ładowanie stanów zapisu nie powoduje już awarii na dotkniętym sprzęcie"
+    },
+    {
+      "type": "paragraph",
+      "text": "Błąd objawił się najbardziej niezawodnie po załadowaniu stanu zapisu, ponieważ odbudowana pamięć podręczna zasobów zawierała tylko próbnik null slotu 0. Na urządzeniu AYN Thor z GPU Adreno 740 uruchomionym ze sterownikiem Vulkan Turnip, Fire Emblem Fates: Special Edition ulegało awarii w 10 z 42 ładowań stanu zapisu na poprzednim kodzie. Po naprawie 24 kolejne ładowania zakończyły się bez błędu segmentacji wewnątrz `vkUpdateDescriptorSets`. Każda gra, która wyłącza jednostki tekstur sześciennych lub cieni sześciennych — wzorzec, który może pojawiać się w różnych tytułach — skorzysta z tej samej poprawy stabilności na backendach Vulkan."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i pozostałe zagadnienia"
+    },
+    {
+      "type": "paragraph",
+      "text": "Regresja została odtworzona za pomocą zautomatyzowanego agenta, a następnie zweryfikowana ręcznie w ciągu dziesiątek cykli stanów zapisu na oryginalnym sprzęcie. Naprawa dotyczy tylko rasteryzera Vulkan; inne backendy nie są dotknięte, ponieważ nie dzielą tej ścieżki wyszukiwania próbników. Programiści powinni uważać na przyszłe dodatki typów tekstur, które mogłyby ponownie wprowadzić podobną niezgodność, ale obecna zmiana usuwa jedyną znaną instancję. Nie spodziewa się regresji wydajności, ponieważ próbnik null to trywialny obiekt w pamięci podręcznej, a liczba aktualizacji deskryptorów pozostaje niezmieniona."
+    }
+  ]
+}

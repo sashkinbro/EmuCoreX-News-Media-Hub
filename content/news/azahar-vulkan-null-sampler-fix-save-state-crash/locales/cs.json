@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-null-sampler-fix-save-state-crash",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar opravuje neshodu vzorkovače Vulkan, která způsobovala pády her po načtení stavu",
+  "summary": "Záměna typů mezi ID povrchu a ID vzorkovače způsobovala neplatné handly Vulkan při načítání stavů. Oprava sjednocuje deaktivované texturové jednotky na jediný nulový vzorkovač, čímž eliminuje pády v titulech jako Fire Emblem Fates.",
+  "heroAlt": "Ruční konzole Nintendo 3DS se dvěma obrazovkami, kde horní obrazovka zobrazuje herní scénu a spodní obrazovka ukazuje rozhraní nabídky.",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS emulátor",
+    "Vulkan renderer",
+    "pád při načtení stavu",
+    "null sampler",
+    "Fire Emblem Fates",
+    "oprava grafické chyby"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2933",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Hlavní příčina: ID povrchu použitá tam, kde se očekávala ID vzorkovače"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ve Vulkan rasterizéru funkce, která synchronizuje texturové jednotky pro každé vykreslovací volání (draw call), přistupovala k deaktivovaným texturovým jednotkám odlišně podle jejich nakonfigurovaného typu. Pro textury typu cube a shadow-cube vyžadovala nulový vzorkovač pomocí `NULL_SURFACE_CUBE_ID`, který mapuje na slot 1, zatímco všechny ostatní typy používaly `NULL_SURFACE_ID`, mapující na slot 0. Protože `SurfaceId` i `SamplerId` jsou jednoduché aliasy pro stejný základní typ `SlotId`, kompilátor kód přijal bez námitek. Nicméně mezipaměť zdrojů (resource cache) vytváří vždy pouze jeden nulový vzorkovač ve slotu 0. Když byla jednotka typu cube deaktivována, kód četl za koncem pole vzorkovačů, čímž vytvořil libovolný `VkSampler` handle, který ovladač následně odmítl."
+    },
+    {
+      "type": "heading",
+      "text": "Jak oprava sjednocuje vyhledávání na jediný kanonický nulový vzorkovač"
+    },
+    {
+      "type": "paragraph",
+      "text": "Patch mění obě místa vyhledávání tak, aby vyžadovala `VideoCore::NULL_SAMPLER_ID` namísto konstant specifických pro povrch. Protože `NULL_SAMPLER_ID` je definováno jako 0, výchozí větev byla již funkčně správná; změna je zde pouze vyčištěním, které odstraňuje zavádějící konstantu. Pro typy cube a shadow-cube je změna podstatná: nyní načítají stejný nulový vzorkovač ve slotu 0, o kterém mezipaměť zaručuje, že existuje. Nevytvářejí se žádné nové objekty vzorkovačů a logika aktualizace deskriptorů zůstává nedotčena — opravuje se pouze index předávaný do `GetSampler`."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad viditelný pro hráče: načítání stavů již nezpůsobuje pády na dotčeném hardwaru"
+    },
+    {
+      "type": "paragraph",
+      "text": "Chyba se projevovala nejspolehlivěji po načtení stavu, protože znovu sestavená mezipaměť zdrojů obsahovala pouze nulový vzorkovač ve slotu 0. Na zařízení AYN Thor s GPU Adreno 740 běžícím na ovladači Turnip Vulkan hra Fire Emblem Fates: Special Edition spadla v 10 ze 42 načtení stavu při použití předchozího kódu. Po opravě proběhlo 24 po sobě jdoucích načtení bez chyby segmentace (segmentation fault) uvnitř `vkUpdateDescriptorSets`. Každá hra, která deaktivuje texturové jednotky typu cube nebo shadow-cube — což je vzorec, který se může objevit v různých titulech — bude těžit ze stejného zlepšení stability na Vulkan backendech."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a zbývající úvahy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Regrese byla reprodukována pomocí automatizovaného agenta a následně validována manuálně během desítek cyklů načítání stavů na původním hardwaru. Oprava je omezena na Vulkan rasterizér; ostatní backendy nejsou ovlivněny, protože nesdílejí tuto cestu vyhledávání vzorkovačů. Vývojáři by měli sledovat jakékoli budoucí přidání typů textur, které by mohlo znovu zavést podobnou neshodu, ale současná změna odstraňuje jediný známý výskyt. Neočekává se žádná regrese výkonu, protože nulový vzorkovač je triviální objekt v mezipaměti a počet aktualizací deskriptorů zůstává nezměněn."
+    }
+  ]
+}

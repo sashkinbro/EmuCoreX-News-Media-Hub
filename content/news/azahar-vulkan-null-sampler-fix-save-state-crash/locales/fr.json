@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-null-sampler-fix-save-state-crash",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar corrige un désaccord d'échantillonneur Vulkan qui faisait planter les jeux après les états de sauvegarde",
+  "summary": "Une confusion de type entre les identifiants de surface et d'échantillonneur a provoqué des handles Vulkan invalides lors du chargement des états de sauvegarde. La correction aligne les unités de texture désactivées sur le seul échantillonneur nul, éliminant les plantages dans des titres comme Fire Emblem Fates.",
+  "heroAlt": "Une console portable Nintendo 3DS affichant ses deux écrans, l'écran supérieur montrant une scène de jeu et l'écran inférieur une interface de menu.",
+  "searchKeywords": [
+    "Azahar",
+    "émulateur Nintendo 3DS",
+    "rendu Vulkan",
+    "plantage d'état de sauvegarde",
+    "échantillonneur nul",
+    "Fire Emblem Fates",
+    "correction de bug graphique"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2933",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La cause racine : des identifiants de surface utilisés là où des identifiants d'échantillonneur étaient attendus"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dans le rasteriseur Vulkan, la fonction qui synchronise les unités de texture pour chaque appel de dessin traitait les unités de texture désactivées différemment selon leur type configuré. Pour les textures cube et shadow-cube, elle demandait l'échantillonneur nul en utilisant `NULL_SURFACE_CUBE_ID`, qui correspond à l'emplacement 1, tandis que tous les autres types utilisaient `NULL_SURFACE_ID`, correspondant à l'emplacement 0. Comme `SurfaceId` et `SamplerId` sont de simples alias pour le même type sous-jacent `SlotId`, le compilateur a accepté le code sans se plaindre. Cependant, le cache de ressources ne crée qu'un unique échantillonneur nul à l'emplacement 0. Lorsqu'une unité de type cube était désactivée, le code lisait au-delà de la fin du tableau d'échantillonneurs, produisant un handle `VkSampler` arbitraire que le pilote rejetait ultérieurement."
+    },
+    {
+      "type": "heading",
+      "text": "Comment la correction aligne la recherche sur l'unique échantillonneur nul canonique"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le correctif modifie les deux sites de recherche pour demander `VideoCore::NULL_SAMPLER_ID` au lieu des constantes spécifiques aux surfaces. Puisque `NULL_SAMPLER_ID` est défini comme 0, la branche par défaut était déjà fonctionnellement correcte ; le changement là n'est qu'un nettoyage qui supprime la constante trompeuse. Pour les types cube et shadow-cube, le changement est substantiel : ils récupèrent désormais le même échantillonneur nul de l'emplacement 0 que le cache garantit exister. Aucun nouvel objet d'échantillonneur n'est créé, et la logique de mise à jour des descripteurs reste inchangée — seul l'indice passé à `GetSampler` est corrigé."
+    },
+    {
+      "type": "heading",
+      "text": "Impact visible pour le joueur : les chargements d'état de sauvegarde ne plantent plus sur le matériel affecté"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le bug se manifestait le plus fiablement après le chargement d'un état de sauvegarde, car le cache de ressources reconstruit ne contenait que l'échantillonneur nul de l'emplacement 0. Sur un appareil AYN Thor avec un GPU Adreno 740 exécutant le pilote Vulkan Turnip, Fire Emblem Fates: Special Edition plantait dans 10 cas sur 42 chargements d'état de sauvegarde avec le code précédent. Après la correction, 24 chargements consécutifs se sont terminés sans erreur de segmentation dans `vkUpdateDescriptorSets`. Tout jeu qui désactive des unités de texture cube ou shadow-cube — un motif qui peut apparaître dans divers titres — bénéficiera de la même amélioration de stabilité sur les backends Vulkan."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et considérations restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "La régression a été reproduite avec un agent automatisé, puis validée manuellement sur des dizaines de cycles d'état de sauvegarde sur le matériel d'origine. La correction est limitée au rasteriseur Vulkan ; les autres backends ne sont pas affectés car ils ne partagent pas ce chemin de recherche d'échantillonneur. Les développeurs devraient surveiller toute future addition de type de texture qui pourrait réintroduire un désaccord similaire, mais le changement actuel supprime la seule instance connue. Aucune régression de performance n'est attendue, car l'échantillonneur nul est un objet mis en cache trivial et le nombre de mises à jour de descripteurs reste inchangé."
+    }
+  ]
+}

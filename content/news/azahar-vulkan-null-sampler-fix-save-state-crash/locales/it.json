@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-null-sampler-fix-save-state-crash",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar corregge il mismatch del sampler Vulkan che causava crash dei giochi dopo il caricamento degli save state",
+  "summary": "Una confusione di tipo tra gli ID di surface e sampler ha causato handle Vulkan non validi durante il caricamento degli save state. La correzione allinea le unità di texture disabilitate al singolo null sampler, eliminando i crash in titoli come Fire Emblem Fates.",
+  "heroAlt": "Una console portatile Nintendo 3DS che mostra i suoi due schermi, con lo schermo superiore che visualizza una scena di gioco e quello inferiore che mostra un'interfaccia di menu.",
+  "searchKeywords": [
+    "Azahar",
+    "emulatore Nintendo 3DS",
+    "renderer Vulkan",
+    "crash save state",
+    "null sampler",
+    "Fire Emblem Fates",
+    "correzione bug grafico"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "Pull request #2933 di Azahar",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La causa principale: ID di surface usati dove erano attesi ID di sampler"
+    },
+    {
+      "type": "paragraph",
+      "text": "Nel rasterizzatore Vulkan, la funzione che sincronizza le unità di texture per ogni draw call trattava le unità di texture disabilitate in modo diverso a seconda del loro tipo configurato. Per le texture cube e shadow-cube richiedeva il null sampler usando `NULL_SURFACE_CUBE_ID`, che mappa allo slot 1, mentre tutti gli altri tipi usavano `NULL_SURFACE_ID`, che mappa allo slot 0. Poiché sia `SurfaceId` che `SamplerId` sono semplici alias per lo stesso tipo sottostante `SlotId`, il compilatore accettava il codice senza lamentarsi. Tuttavia, la cache delle risorse crea un unico null sampler allo slot 0. Quando un'unità di tipo cube veniva disabilitata, il codice leggeva oltre la fine dell'array dei sampler, producendo un handle `VkSampler` arbitrario che il driver successivamente rifiutava."
+    },
+    {
+      "type": "heading",
+      "text": "Come la correzione allinea la ricerca al singolo null sampler canonico"
+    },
+    {
+      "type": "paragraph",
+      "text": "La patch modifica entrambi i punti di ricerca per richiedere `VideoCore::NULL_SAMPLER_ID` invece delle costanti specifiche per surface. Poiché `NULL_SAMPLER_ID` è definito come 0, il branch predefinito era già funzionalmente corretto; la modifica lì è solo una pulizia che rimuove la costante fuorviante. Per i tipi cube e shadow-cube la modifica è sostanziale: ora recuperano lo stesso null sampler dello slot 0 che la cache garantisce esistere. Non vengono creati nuovi oggetti sampler e la logica di aggiornamento dei descrittori rimane invariata — viene corretto solo l'indice passato a `GetSampler`."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto visibile al giocatore: i caricamenti degli save state non crashano più sull'hardware interessato"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il bug si manifestava in modo più affidabile dopo il caricamento di uno save state, perché la cache delle risorse ricostruita conteneva solo il null sampler dello slot 0. Su un dispositivo AYN Thor con GPU Adreno 740 che esegue il driver Vulkan Turnip, Fire Emblem Fates: Special Edition crashava in 10 su 42 caricamenti di save state con il codice precedente. Dopo la correzione, 24 caricamenti consecutivi sono stati completati senza segmentation fault all'interno di `vkUpdateDescriptorSets`. Qualsiasi gioco che disabilita unità di texture cube o shadow-cube — un pattern che può apparire in vari titoli — beneficerà dello stesso miglioramento di stabilità sui backend Vulkan."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e considerazioni rimanenti"
+    },
+    {
+      "type": "paragraph",
+      "text": "La regressione è stata riprodotta con un agente automatizzato e poi validata manualmente attraverso decine di cicli di save state sull'hardware originale. La correzione è limitata al rasterizzatore Vulkan; gli altri backend non sono interessati perché non condividono questo percorso di ricerca del sampler. Gli sviluppatori dovrebbero prestare attenzione a future aggiunte di tipi di texture che potrebbero reintrodurre un mismatch simile, ma la modifica attuale rimuove l'unica istanza nota. Non si prevede alcuna regressione delle prestazioni, poiché il null sampler è un oggetto cached banale e il conteggio degli aggiornamenti dei descrittori rimane invariato."
+    }
+  ]
+}
