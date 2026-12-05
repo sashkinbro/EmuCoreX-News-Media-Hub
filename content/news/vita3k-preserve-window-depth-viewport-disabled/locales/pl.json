@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-preserve-window-depth-viewport-disabled",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K naprawia obsługę głębi dla geometrii z wyłączonym rzutnią (viewport)",
+  "summary": "Zmiana w rekompilatorze shaderów zachowuje dostarczaną przez grę głębię w przestrzeni okna, gdy transformacja rzutni jest wyłączona, przywracając brakujący tekst i interfejs użytkownika w tytułach takich jak PCSG00350. Poprawka ogranicza głębię do zakresu [0,1] i koduje ją poprawnie zarówno dla backendów OpenGL, jak i Vulkan.",
+  "heroAlt": "Konsola przenośna PlayStation Vita spoczywająca na płaskiej powierzchni, ukazująca ekran OLED i dwie gałki analogowe.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "shader",
+    "bufor głębi",
+    "depth buffer",
+    "rzutnia",
+    "viewport",
+    "OpenGL",
+    "Vulkan"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4515",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co było nie tak"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gdy gra wyłącza transformację rzutni, GPU konsoli Vita oczekuje, że shadery wierzchołków będą bezpośrednio wyprowadzać współrzędne w przestrzeni okna, w tym wartość głębi już w zakresie [0,1]. Rekompilator SPIR-V w Vita3K nadpisywał wcześniej dostarczony przez grę komponent Z współrzędną jednorodną W, wymuszając ustawienie każdego wierzchołka na płaszczyźnie dalekiej przy głębi 1.0. W rezultacie geometria w przestrzeni ekranu, taka jak tekst, elementy HUD i nakładki interfejsu, nie przechodziła testu głębi względem wcześniej wyrenderowanych scen 3D, co czyniło je niewidocznymi lub niepoprawnie przesłoniętymi. Problem dotyczył zarówno backendów OpenGL, jak i Vulkan, ponieważ błędna logika znajdowała się we współdzielonej procedurze finalizacji wierzchołków."
+    },
+    {
+      "type": "heading",
+      "text": "Jak działa ta zmiana"
+    },
+    {
+      "type": "paragraph",
+      "text": "Rekompilator wyodrębnia teraz przychodzącą wartość Z w przestrzeni okna z wyjścia wierzchołka, ogranicza ją do zakresu [0,1], a następnie konwertuje zgodnie z konwencją przestrzeni przycinania (clip-space) danego API hosta. Dla Vulkan wzór to z_clip = z_window * W, podczas gdy dla OpenGL jest to z_clip = (2 * z_window - 1) * W, co odpowiada odpowiednim mapowaniom głębi NDC. Ścieżka kodu z włączoną rzutnią pozostaje nienaruszona, więc istniejące renderowanie 3D działa tak jak wcześniej. Zwiększenie wersji pamięci podręcznej shaderów z 18 na 19 wymusza regenerację zbuforowanych potoków, dzięki czemu nowa logika zaczyna działać natychmiast."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na graczy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gry, które renderują interfejs lub tekst z wyłączoną rzutnią — takie jak PCSG00350, który teraz poprawnie wyświetla menu główne — będą wyświetlać te elementy prawidłowo, zamiast ukrywać je za sceną 3D. Poprawka podąża za stanem rzutni gościa, zamiast polegać na obejściach specyficznych dla danego tytułu, więc każdy obecny lub przyszły tytuł wykorzystujący ten wzorzec renderowania zyskuje automatycznie. Testy porównania głębi (ALWAYS, LESS, GREATER) na detalicznej konsoli Vita Fat z oprogramowaniem układowym 3.74 potwierdziły, że zwykłe wartości głębi w przestrzeni okna zachowują się teraz spójnie między sprzętem a oboma backendami emulatora."
+    },
+    {
+      "type": "heading",
+      "text": "Znane ograniczenia i kolejne kroki"
+    },
+    {
+      "type": "paragraph",
+      "text": "Implementacja nadal ogranicza Z do [0,1], więc wartości powyżej 1.0 — które prawdziwy sprzęt akceptuje i może przejść test GREATER względem głębi referencyjnej 1 — nie są jeszcze odwzorowane. Poprawna obsługa głębi spoza zakresu wymaga dodatkowego przycinania i obsługi bufora głębi, co jest planowane jako osobny pull request. Testy sprzętowe ujawniły również istniejące różnice w pokryciu X/Y przy niejednostkowym W oraz przesunięcie rzutni o jeden wiersz w OpenGL; te problemy pozostają nierozwiązane. Backend Vulkan wykazał czarną pierwszą klatkę podczas walidacji, co wskazuje, że przed ogłoszeniem pełnej zgodności wymagane jest dalsze dochodzenie."
+    }
+  ]
+}

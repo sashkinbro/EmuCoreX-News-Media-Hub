@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-adreno-msaa-sample-shading-fix",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP deshabilita el sombreado por muestra (per-sample shading) en Adreno 7xx, 8xx y X para corregir la corrupción de MSAA",
+  "summary": "Un error en el controlador Vulkan de las GPU Adreno más recientes provoca una corrupción de imagen en bloques cuando el sombreado por muestra está habilitado junto con MSAA. PPSSPP ahora detecta los dispositivos afectados y desactiva esta función, sacrificando una pequeña cantidad de suavizado de bordes a cambio de un renderizado correcto.",
+  "heroAlt": "Una consola PlayStation Portable sobre una mesa junto a un smartphone moderno ejecutando un emulador, mostrando un juego de carreras en pantalla.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Adreno",
+    "MSAA",
+    "sombreado por muestra",
+    "sample shading",
+    "error de controlador",
+    "driver bug",
+    "emulación",
+    "emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Pull request #23280 de PPSSPP",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La corrupción aparece en pequeños bloques a lo largo del fotograma"
+    },
+    {
+      "type": "paragraph",
+      "text": "En hardware Adreno 840 con el controlador 512.842.19, habilitar el suavizado de muestras múltiples (MSAA) junto con el sombreado por muestra —una técnica que PPSSPP utiliza para cualquier dibujo que pueda descartar fragmentos, como vegetación con prueba alfa o elementos de la interfaz— produce una corrupción visible. El artefacto se manifiesta como pequeños bloques dañados en coches, escenarios y elementos del HUD en OutRun 2006 tanto a 2× como a 4× MSAA. La misma ruta de código funciona correctamente en la Adreno 630 más antigua (controlador 415), por lo que la regresión está aislada en las familias de GPU 7xx, 8xx y X. Una validación exhaustiva de la sincronización y la inserción manual de barreras no cambiaron el resultado, descartando un problema de temporización o de orden de memoria."
+    },
+    {
+      "type": "heading",
+      "text": "Un nuevo indicador de error limita la función por dispositivo"
+    },
+    {
+      "type": "paragraph",
+      "text": "La corrección introduce un nuevo indicador `ADRENO_SAMPLE_SHADING_BROKEN` en la base de datos de errores de thin3d. Durante la creación del contexto Vulkan, el emulador comprueba si el dispositivo es un componente Adreno 7xx, 8xx o X (excluyendo el controlador de código abierto Turnip) y establece el indicador. Cuando el indicador está activo, `VulkanRenderManager::CreateGraphicsPipeline` borra el indicador de pipeline `WANTS_SAMPLE_SHADING` antes de que se construya el pipeline, lo que evita que el estado `sampleShadingEnable = true, minSampleShading = 1.0` se escriba en el estado de muestras múltiples. El indicador reutiliza la misma lógica de detección de dispositivos que ya se utiliza para la solución alternativa existente `NO_DEPTH_CANNOT_DISCARD_STENCIL_ADRENO`."
+    },
+    {
+      "type": "heading",
+      "text": "Los jugadores en teléfonos afectados vuelven a ver un MSAA limpio"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para los usuarios con Snapdragon 8 Gen 1, 8 Gen 2, 8 Gen 3 y dispositivos Adreno 7xx/8xx/X equivalentes, MSAA ya no producirá la corrupción en bloques en juegos que dependen de la prueba alfa (alpha testing), una técnica común para follaje, vallas y elementos del HUD. La contrapartida es que los bordes dentro de las texturas con prueba alfa pierden la calidad de suavizado adicional que proporciona el sombreado por muestra; vuelven al estándar de cobertura MSAA por píxel. En la práctica, se trata de una degradación visual menor en comparación con la corrupción grave, y la mayoría de la geometría sigue beneficiándose del suavizado de bordes MSAA normal."
+    },
+    {
+      "type": "heading",
+      "text": "Alcance limitado a los controladores propietarios de Adreno; Turnip no se ve afectado"
+    },
+    {
+      "type": "paragraph",
+      "text": "La solución alternativa excluye deliberadamente al controlador de código abierto Turnip, que no ha mostrado este error. Las variantes Adreno 7xx y X1-85 no se han probado directamente, pero reciben la misma mitigación porque comparten la misma pila de controladores. Los desarrolladores pueden verificar el cambio habilitando MSAA en los ajustes gráficos de PPSSPP en un dispositivo compatible y comprobando que OutRun 2006 o títulos similares con uso intensivo de pruebas alfa se rendericen sin artefactos de bloques. El indicador de error también está documentado en `docs/gpu-driver-bugs.md` para futuras referencias y posibles correcciones en los controladores oficiales."
+    }
+  ]
+}

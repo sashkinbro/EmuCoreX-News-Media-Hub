@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-adreno-msaa-sample-shading-fix",
+  "locale": "ja",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP、Adreno 7xx、8xx、XシリーズでMSAAの破損を修正するためPer-Sample Shadingを無効化",
+  "summary": "新しいAdreno GPUのVulkanドライバーのバグにより、MSAA有効時にPer-Sample Shadingを使用するとブロック状の画像破損が発生します。PPSSPPは影響を受けるデバイスを検出し、この機能をオフにすることで、エッジアンチエイリアスの品質をわずかに犠牲にしつつ、正しいレンダリングを実現します。",
+  "heroAlt": "テーブルの上に置かれたPlayStation Portableと、エミュレーターを起動した最新のスマートフォン。画面にはレースゲームが表示されている。",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Adreno",
+    "MSAA",
+    "sample shading",
+    "サンプルシェーディング",
+    "driver bug",
+    "ドライバーバグ",
+    "emulation",
+    "エミュレーション"
+  ],
+  "categoryLabels": {
+    "emulation": "エミュレーション",
+    "graphics": "グラフィックス"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23280",
+    "implementation": "パッチおよびレビュー"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "フレーム全体に小さなブロック状の破損が発生"
+    },
+    {
+      "type": "paragraph",
+      "text": "ドライバー512.842.19を搭載したAdreno 840ハードウェアにおいて、マルチサンプルアンチエイリアス（MSAA）とPer-Sample Shading（アルファテストされた植生やUIなど、フラグメントを破棄する可能性のある描画にPPSSPPが使用する技術）を併用すると、目に見える破損が発生します。『OutRun 2006』では、2×および4× MSAAの両方で、車や風景、HUD要素に小さな破損ブロックが表示されます。同じコードパスは旧型のAdreno 630（ドライバー415）では正しく動作するため、このリグレッションは7xx、8xx、およびX GPUファミリーに限定されています。詳細な同期検証や手動でのバリア挿入を行っても結果は変わらず、タイミングやメモリ順序の問題ではないことが判明しました。"
+    },
+    {
+      "type": "heading",
+      "text": "新しいバグフラグによるデバイスごとの機能制御"
+    },
+    {
+      "type": "paragraph",
+      "text": "この修正では、thin3dバグデータベースに新しい`ADRENO_SAMPLE_SHADING_BROKEN`フラグが導入されました。Vulkanコンテキストの作成中、エミュレーターはデバイスがAdreno 7xx、8xx、またはXシリーズ（オープンソースのTurnipドライバーを除く）であるかをチェックし、フラグを設定します。フラグがアクティブな場合、`VulkanRenderManager::CreateGraphicsPipeline`はパイプライン構築前に`WANTS_SAMPLE_SHADING`パイプラインフラグをクリアし、`sampleShadingEnable = true, minSampleShading = 1.0`の状態がマルチサンプルステートに書き込まれるのを防ぎます。このフラグは、既存の`NO_DEPTH_CANNOT_DISCARD_STENCIL_ADRENO`回避策ですでに使用されているデバイス検出ロジックを再利用しています。"
+    },
+    {
+      "type": "heading",
+      "text": "影響を受ける端末のユーザーは再びクリーンなMSAAを利用可能に"
+    },
+    {
+      "type": "paragraph",
+      "text": "Snapdragon 8 Gen 1、8 Gen 2、8 Gen 3、および同等のAdreno 7xx/8xx/Xデバイスを使用しているユーザーにとって、アルファテストに依存するゲーム（草木、フェンス、HUD要素などで一般的）において、MSAAによるブロック状の破損が発生しなくなります。トレードオフとして、アルファテストされたテクスチャ内部のエッジは、Per-Sample Shadingが提供する追加のアンチエイリアス品質を失い、標準的なピクセル単位のMSAAカバレッジにフォールバックします。実際には、これは深刻な破損と比較すればわずかな視覚的劣化であり、大部分のジオメトリは依然として通常のMSAAエッジスムージングの恩恵を受けられます。"
+    },
+    {
+      "type": "heading",
+      "text": "範囲はプロプライエタリなAdrenoドライバーに限定、Turnipは影響なし"
+    },
+    {
+      "type": "paragraph",
+      "text": "この回避策は、バグが発生していないオープンソースのTurnipドライバーを意図的に除外しています。Adreno 7xxおよびX1-85バリアントは直接テストされていませんが、同じドライバースタックを共有しているため、同様の緩和策が適用されます。開発者は、サポートされているデバイスでPPSSPPのグラフィックス設定からMSAAを有効にし、『OutRun 2006』やその他のアルファテストを多用するタイトルを起動して、ブロック状のアーティファクトなしでレンダリングされることを確認できます。このバグフラグは、将来の参照およびアップストリームでのドライバー修正の可能性に備え、`docs/gpu-driver-bugs.md`にも記録されています。"
+    }
+  ]
+}

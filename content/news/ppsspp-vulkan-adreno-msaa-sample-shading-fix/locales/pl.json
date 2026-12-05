@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-adreno-msaa-sample-shading-fix",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP wyłącza Per-Sample Shading na układach Adreno 7xx, 8xx, X w celu naprawy błędów MSAA",
+  "summary": "Błąd sterownika Vulkan w nowszych procesorach graficznych Adreno powoduje blokowe uszkodzenia obrazu, gdy włączone jest per-sample shading wraz z MSAA. PPSSPP wykrywa teraz dotknięte urządzenia i wyłącza tę funkcję, poświęcając niewielką część wygładzania krawędzi na rzecz poprawnego renderowania.",
+  "heroAlt": "Konsola PlayStation Portable leżąca na stole obok nowoczesnego smartfona z uruchomionym emulatorem, wyświetlającym grę wyścigową na ekranie.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Adreno",
+    "MSAA",
+    "sample shading",
+    "błąd sterownika",
+    "emulacja",
+    "cieniowanie próbek"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23280",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Uszkodzenia pojawiają się w postaci małych bloków na całej klatce"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na sprzęcie Adreno 840 z zainstalowanym sterownikiem 512.842.19, włączenie multisample anti-aliasing (MSAA) wraz z per-sample shading — techniką, której PPSSPP używa dla każdego rysowania mogącego odrzucać fragmenty, takiego jak roślinność testowana alfa lub interfejs użytkownika — powoduje widoczne uszkodzenia. Artefakt objawia się jako małe uszkodzone bloki na samochodach, scenerii i elementach HUD w grze OutRun 2006 przy ustawieniach MSAA 2× oraz 4×. Ta sama ścieżka kodu działa poprawnie na starszym układzie Adreno 630 (sterownik 415), więc regresja jest ograniczona do rodzin GPU 7xx, 8xx oraz X. Rozbudowana walidacja synchronizacji i ręczne wstawianie barier nie zmieniły rezultatu, co wyklucza problem z synchronizacją czasową lub kolejnością operacji w pamięci."
+    },
+    {
+      "type": "heading",
+      "text": "Nowa flaga błędu ogranicza funkcję w zależności od urządzenia"
+    },
+    {
+      "type": "paragraph",
+      "text": "Poprawka wprowadza nową flagę `ADRENO_SAMPLE_SHADING_BROKEN` w bazie danych błędów thin3d. Podczas tworzenia kontekstu Vulkan, emulator sprawdza, czy urządzenie jest układem Adreno 7xx, 8xx lub X (z wyłączeniem sterownika open-source Turnip) i ustawia tę flagę. Gdy flaga jest aktywna, `VulkanRenderManager::CreateGraphicsPipeline` czyści flagę potoku `WANTS_SAMPLE_SHADING` przed jego zbudowaniem, co zapobiega zapisaniu stanu `sampleShadingEnable = true, minSampleShading = 1.0` w stanie multisample. Flaga ponownie wykorzystuje tę samą logikę wykrywania urządzenia, która jest już używana w istniejącym obejściu `NO_DEPTH_CANNOT_DISCARD_STENCIL_ADRENO`."
+    },
+    {
+      "type": "heading",
+      "text": "Gracze na dotkniętych telefonach znów widzą czyste MSAA"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dla użytkowników urządzeń Snapdragon 8 Gen 1, 8 Gen 2, 8 Gen 3 oraz równoważnych układów Adreno 7xx/8xx/X, MSAA nie będzie już powodować blokowych uszkodzeń w grach polegających na testowaniu alfa — popularnej technice stosowanej w przypadku listowia, płotów i elementów HUD. Kompromisem jest to, że krawędzie wewnątrz tekstur testowanych alfa tracą dodatkową jakość wygładzania, którą zapewnia per-sample shading; wracają one do standardowego pokrycia MSAA na poziomie pikseli. W praktyce jest to niewielkie pogorszenie wizualne w porównaniu do poważnych uszkodzeń, a większość geometrii nadal korzysta z normalnego wygładzania krawędzi MSAA."
+    },
+    {
+      "type": "heading",
+      "text": "Zakres ograniczony do własnościowych sterowników Adreno; Turnip pozostaje bez zmian"
+    },
+    {
+      "type": "paragraph",
+      "text": "Obejście celowo wyklucza sterownik open-source Turnip, który nie wykazywał tego błędu. Układy Adreno 7xx oraz wariant X1-85 nie były testowane bezpośrednio, ale otrzymują tę samą poprawkę, ponieważ współdzielą ten sam stos sterowników. Deweloperzy mogą zweryfikować zmianę, włączając MSAA w ustawieniach graficznych PPSSPP na obsługiwanym urządzeniu i sprawdzając, czy OutRun 2006 lub podobne tytuły intensywnie korzystające z testowania alfa renderują się bez blokowych artefaktów. Flaga błędu została również udokumentowana w pliku `docs/gpu-driver-bugs.md` do wykorzystania w przyszłości oraz w celu potencjalnych poprawek w sterownikach upstream."
+    }
+  ]
+}

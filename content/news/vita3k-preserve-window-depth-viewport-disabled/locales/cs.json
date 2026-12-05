@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-preserve-window-depth-viewport-disabled",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K opravuje zpracování hloubky pro geometrii se zakázaným výřezem (viewport)",
+  "summary": "Změna v rekompilátoru shaderů zachovává hloubku v okně poskytnutou hrou, když je transformace výřezu zakázána, čímž obnovuje chybějící text a uživatelské rozhraní v titulech, jako je PCSG00350. Oprava omezuje hloubku na rozsah [0,1] a správně ji kóduje pro backendy OpenGL i Vulkan.",
+  "heroAlt": "Ruční konzole PlayStation Vita ležící na rovném povrchu, ukazující její OLED obrazovku a duální analogové páčky.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulátor",
+    "shader",
+    "hloubkový buffer",
+    "depth buffer",
+    "výřez",
+    "viewport",
+    "OpenGL",
+    "Vulkan"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4515",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co bylo špatně"
+    },
+    {
+      "type": "paragraph",
+      "text": "Když hra zakáže transformaci výřezu (viewport transform), GPU konzole Vita očekává, že vertex shadery budou přímo vypisovat souřadnice v prostoru okna, včetně hodnoty hloubky již v rozsahu [0,1]. Rekompilátor SPIR-V v Vita3K dříve přepisoval tuto hrou poskytnutou komponentu Z homogenní souřadnicí W, čímž nutil každý vrchol do vzdálené roviny v hloubce 1.0. V důsledku toho geometrie v prostoru obrazovky, jako je text, prvky HUD a překryvy uživatelského rozhraní, neprošly testem hloubky vůči dříve vykresleným 3D scénám, což způsobilo, že byly neviditelné nebo nesprávně zakryté. Tento problém ovlivnil backendy OpenGL i Vulkan, protože chybná logika byla součástí sdílené rutiny pro finalizaci vrcholů."
+    },
+    {
+      "type": "heading",
+      "text": "Jak změna funguje"
+    },
+    {
+      "type": "paragraph",
+      "text": "Rekompilátor nyní extrahuje příchozí Z v prostoru okna z výstupu vrcholu, omezí jej na rozsah [0,1] a poté jej převede na konvenci clip-space hostitelského API. Pro Vulkan je vzorec z_clip = z_window * W, zatímco pro OpenGL se stává z_clip = (2 * z_window - 1) * W, což odpovídá příslušným mapováním hloubky NDC. Cesta kódu se zapnutým výřezem zůstává nedotčena, takže stávající 3D vykreslování funguje nadále jako dříve. Zvýšení verze mezipaměti shaderů z 18 na 19 vynutí regeneraci cachovaných pipeline, takže se nová logika projeví okamžitě."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad pro hráče"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hry, které vykreslují uživatelské rozhraní nebo text se zakázaným výřezem – jako například PCSG00350, který se nyní dostane do hlavní nabídky – budou tyto prvky zobrazovat správně namísto toho, aby byly skryty za 3D scénou. Oprava sleduje stav výřezu hosta namísto spoléhání se na specifická řešení pro jednotlivé tituly, takže každý současný nebo budoucí titul využívající tento vzor vykreslování z toho automaticky těží. Testy porovnání hloubky (ALWAYS, LESS, GREATER) na maloobchodní konzoli Vita Fat s firmwarem 3.74 potvrdily, že běžné hodnoty hloubky v prostoru okna se nyní chovají konzistentně mezi hardwarem a oběma backendy emulátoru."
+    },
+    {
+      "type": "heading",
+      "text": "Známá omezení a další kroky"
+    },
+    {
+      "type": "paragraph",
+      "text": "Implementace stále omezuje Z na [0,1], takže hodnoty nad 1.0 – které skutečný hardware přijímá a může projít testem GREATER vůči referenční hloubce 1 – zatím nejsou reprodukovány. Správná podpora pro hloubku mimo rozsah vyžaduje dodatečné ořezávání a zpracování hloubkového bufferu a je plánována jako samostatný pull request. Testování na hardwaru také odhalilo již existující rozdíly v pokrytí X/Y u nejednotkového W a posun výřezu o jeden řádek v OpenGL; tyto problémy zůstávají nevyřešeny. Backend Vulkan vykazoval během validace černý první snímek, což naznačuje, že je zapotřebí další šetření, než bude možné prohlásit plnou shodu."
+    }
+  ]
+}

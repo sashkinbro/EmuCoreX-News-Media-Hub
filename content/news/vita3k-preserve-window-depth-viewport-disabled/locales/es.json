@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-preserve-window-depth-viewport-disabled",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K soluciona el manejo de profundidad para geometría con viewport desactivado",
+  "summary": "Un cambio en el recompilador de shaders preserva la profundidad en espacio de ventana proporcionada por el juego cuando la transformación del viewport está desactivada, restaurando texto e interfaz faltantes en títulos como PCSG00350. La corrección limita la profundidad a [0,1] y la codifica correctamente tanto para los backends de OpenGL como de Vulkan.",
+  "heroAlt": "Una consola portátil PlayStation Vita descansando sobre una superficie plana, mostrando su pantalla OLED y sus dos sticks analógicos.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulador",
+    "shader",
+    "búfer de profundidad",
+    "depth buffer",
+    "viewport",
+    "OpenGL",
+    "Vulkan"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4515",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "¿Cuál era el problema?"
+    },
+    {
+      "type": "paragraph",
+      "text": "Cuando un juego desactiva la transformación del viewport, la GPU de Vita espera que los vertex shaders emitan coordenadas en espacio de ventana directamente, incluyendo un valor de profundidad que ya se encuentra en el rango [0,1]. El recompilador SPIR-V de Vita3K sobrescribía anteriormente ese componente Z proporcionado por el juego con la coordenada homogénea W, forzando a cada vértice al plano lejano en una profundidad de 1.0. Como resultado, la geometría en espacio de pantalla, como texto, elementos del HUD y superposiciones de interfaz, fallaban en la prueba de profundidad contra escenas 3D renderizadas previamente, haciéndolos invisibles o incorrectamente ocluidos. El problema afectaba tanto a los backends de OpenGL como de Vulkan porque la lógica defectuosa residía en la rutina compartida de finalización de vértices."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo funciona el cambio"
+    },
+    {
+      "type": "paragraph",
+      "text": "El recompilador ahora extrae la Z de espacio de ventana entrante desde la salida del vértice, la limita al rango [0,1] y luego la convierte a la convención de espacio de recorte (clip-space) de la API anfitriona. Para Vulkan, la fórmula es z_clip = z_window * W, mientras que para OpenGL se convierte en z_clip = (2 * z_window - 1) * W, coincidiendo con los respectivos mapeos de profundidad NDC. La ruta de código con viewport habilitado permanece intacta, por lo que el renderizado 3D existente continúa funcionando como antes. Un aumento en la versión de la caché de shaders de 18 a 19 fuerza la regeneración de las pipelines cacheadas para que la nueva lógica surta efecto inmediatamente."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto para los jugadores"
+    },
+    {
+      "type": "paragraph",
+      "text": "Los juegos que renderizan interfaz o texto con el viewport desactivado —como PCSG00350, que ahora llega a su menú principal— mostrarán esos elementos correctamente en lugar de tenerlos ocultos detrás de la escena 3D. La corrección sigue el estado del viewport del sistema invitado en lugar de depender de soluciones específicas para cada título, por lo que cualquier título actual o futuro que utilice este patrón de renderizado se beneficia automáticamente. Las pruebas de comparación de profundidad (ALWAYS, LESS, GREATER) en una Vita Fat comercial ejecutando el firmware 3.74 confirmaron que los valores de profundidad ordinarios en espacio de ventana ahora se comportan de manera consistente entre el hardware y ambos backends del emulador."
+    },
+    {
+      "type": "heading",
+      "text": "Límites conocidos y próximos pasos"
+    },
+    {
+      "type": "paragraph",
+      "text": "La implementación todavía limita Z a [0,1], por lo que los valores superiores a 1.0 —que el hardware real acepta y pueden superar una prueba GREATER contra una profundidad de referencia de 1— aún no se reproducen. El soporte correcto para profundidad fuera de rango requiere un manejo adicional de recorte y búfer de profundidad, y está planificado como un pull request separado. Las pruebas en hardware también revelaron diferencias preexistentes en la cobertura X/Y con W no unitario y un desplazamiento de una fila en el viewport en OpenGL; esos problemas permanecen sin corregir. El backend de Vulkan mostró un primer fotograma en negro durante la validación, lo que indica que se necesita una investigación adicional antes de poder reclamar una conformidad total."
+    }
+  ]
+}

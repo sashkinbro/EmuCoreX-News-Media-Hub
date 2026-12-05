@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-preserve-window-depth-viewport-disabled",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K corregge la gestione della profondità per la geometria con viewport disabilitato",
+  "summary": "Una modifica al ricompilatore di shader preserva la profondità nello spazio finestra fornita dal gioco quando la trasformazione del viewport è disabilitata, ripristinando testo e interfaccia utente mancanti in titoli come PCSG00350. La correzione limita la profondità a [0,1] e la codifica correttamente sia per i backend OpenGL che Vulkan.",
+  "heroAlt": "Una console portatile PlayStation Vita appoggiata su una superficie piana, che mostra lo schermo OLED e i due stick analogici.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulatore",
+    "shader",
+    "buffer di profondità",
+    "depth buffer",
+    "viewport",
+    "OpenGL",
+    "Vulkan"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4515",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Cosa non funzionava"
+    },
+    {
+      "type": "paragraph",
+      "text": "Quando un gioco disabilita la trasformazione del viewport, la GPU di Vita si aspetta che i vertex shader emettano direttamente le coordinate nello spazio finestra, incluso un valore di profondità già nell'intervallo [0,1]. Il ricompilatore SPIR-V di Vita3K sovrascriveva in precedenza quella componente Z fornita dal gioco con la coordinata omogenea W, forzando ogni vertice sul piano lontano a una profondità di 1.0. Di conseguenza, la geometria nello spazio schermo come testo, elementi HUD e overlay dell'interfaccia utente fallivano il test di profondità rispetto alle scene 3D precedentemente renderizzate, rendendoli invisibili o erroneamente occlusi. Il problema interessava sia i backend OpenGL che Vulkan poiché la logica difettosa risiedeva nella routine condivisa di finalizzazione dei vertici."
+    },
+    {
+      "type": "heading",
+      "text": "Come funziona la modifica"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il ricompilatore ora estrae la Z in arrivo nello spazio finestra dall'output del vertice, la limita all'intervallo [0,1] e poi la converte nella convenzione dello spazio di clipping dell'API host. Per Vulkan la formula è z_clip = z_window * W, mentre per OpenGL diventa z_clip = (2 * z_window - 1) * W, corrispondendo alle rispettive mappature di profondità NDC. Il percorso del codice con viewport abilitato rimane invariato, quindi il rendering 3D esistente continua a funzionare come prima. Un incremento della versione della cache degli shader da 18 a 19 forza la rigenerazione delle pipeline memorizzate nella cache, in modo che la nuova logica abbia effetto immediatamente."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto per i giocatori"
+    },
+    {
+      "type": "paragraph",
+      "text": "I giochi che renderizzano l'interfaccia utente o il testo con il viewport disabilitato — come PCSG00350, che ora raggiunge il menu principale — visualizzeranno correttamente tali elementi invece di averli nascosti dietro la scena 3D. La correzione segue lo stato del viewport del guest anziché affidarsi a soluzioni specifiche per il titolo, quindi qualsiasi titolo attuale o futuro che utilizza questo schema di rendering ne beneficia automaticamente. I test di confronto della profondità (ALWAYS, LESS, GREATER) su una Vita Fat retail con firmware 3.74 hanno confermato che i valori di profondità ordinari nello spazio finestra ora si comportano in modo coerente tra l'hardware e entrambi i backend dell'emulatore."
+    },
+    {
+      "type": "heading",
+      "text": "Limiti noti e passi successivi"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'implementazione limita ancora la Z a [0,1], quindi i valori superiori a 1.0 — che l'hardware reale accetta e che possono superare un test GREATER rispetto a una profondità di riferimento di 1 — non sono ancora riprodotti. Il supporto corretto per la profondità fuori intervallo richiede un clipping aggiuntivo e una gestione del buffer di profondità ed è pianificato come una pull request separata. I test sull'hardware hanno anche rivelato differenze di copertura X/Y preesistenti con W non unitario e un offset del viewport di una riga in OpenGL; tali problemi rimangono irrisolti. Il backend Vulkan ha mostrato un primo frame nero durante la convalida, indicando che sono necessarie ulteriori indagini prima di poter dichiarare la piena conformità."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-adreno-msaa-sample-shading-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Disables Per-Sample Shading on Adreno 7xx, 8xx, X to Fix MSAA Corruption",
+  "summary": "A Vulkan driver bug on newer Adreno GPUs causes blocky image corruption when per-sample shading is enabled with MSAA. PPSSPP now detects affected devices and turns off the feature, trading a small amount of edge antialiasing for correct rendering.",
+  "heroAlt": "A PlayStation Portable console lying on a table next to a modern smartphone running an emulator, showing a racing game on screen.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Adreno",
+    "MSAA",
+    "sample shading",
+    "driver bug",
+    "emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23280",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Corruption appears in small blocks across the frame"
+    },
+    {
+      "type": "paragraph",
+      "text": "On Adreno 840 hardware running driver 512.842.19, enabling multisample anti-aliasing (MSAA) together with per-sample shading — a technique PPSSPP uses for any draw that can discard fragments, such as alpha-tested vegetation or UI — produces visible corruption. The artifact shows up as small damaged blocks on cars, scenery, and HUD elements in OutRun 2006 at both 2× and 4× MSAA. The same code path works correctly on the older Adreno 630 (driver 415), so the regression is isolated to the 7xx, 8xx, and X GPU families. Extensive synchronization validation and manual barrier insertion did not change the outcome, ruling out a timing or memory-ordering issue."
+    },
+    {
+      "type": "heading",
+      "text": "New bug flag gates the feature per device"
+    },
+    {
+      "type": "paragraph",
+      "text": "The fix introduces a new `ADRENO_SAMPLE_SHADING_BROKEN` flag in the thin3d bug database. During Vulkan context creation, the emulator checks whether the device is an Adreno 7xx, 8xx, or X part (excluding the open-source Turnip driver) and sets the flag. When the flag is active, `VulkanRenderManager::CreateGraphicsPipeline` clears the `WANTS_SAMPLE_SHADING` pipeline flag before the pipeline is built, which prevents the `sampleShadingEnable = true, minSampleShading = 1.0` state from being written into the multisample state. The flag reuses the same device-detection logic already used for the existing `NO_DEPTH_CANNOT_DISCARD_STENCIL_ADRENO` workaround."
+    },
+    {
+      "type": "heading",
+      "text": "Players on affected phones see clean MSAA again"
+    },
+    {
+      "type": "paragraph",
+      "text": "For users on Snapdragon 8 Gen 1, 8 Gen 2, 8 Gen 3, and equivalent Adreno 7xx/8xx/X devices, MSAA will no longer produce the blocky corruption in games that rely on alpha testing — a common technique for foliage, fences, and HUD elements. The trade-off is that edges inside alpha-tested textures lose the extra antialiasing quality that per-sample shading provides; they fall back to the standard per-pixel MSAA coverage. In practice this is a minor visual downgrade compared to the severe corruption, and the majority of geometry still benefits from normal MSAA edge smoothing."
+    },
+    {
+      "type": "heading",
+      "text": "Scope limited to proprietary Adreno drivers; Turnip unaffected"
+    },
+    {
+      "type": "paragraph",
+      "text": "The workaround deliberately excludes the Turnip open-source driver, which has not exhibited the bug. Adreno 7xx and the X1-85 variant have not been tested directly but receive the same mitigation because they share the same driver stack. Developers can verify the change by enabling MSAA in PPSSPP's graphics settings on a supported device and checking that OutRun 2006 or similar alpha-test-heavy titles render without block artifacts. The bug flag is also documented in `docs/gpu-driver-bugs.md` for future reference and potential upstream driver fixes."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-adreno-msaa-sample-shading-fix",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP disabilita il Per-Sample Shading su Adreno 7xx, 8xx, X per correggere la corruzione MSAA",
+  "summary": "Un bug del driver Vulkan sulle GPU Adreno più recenti causa una corruzione dell'immagine a blocchi quando il per-sample shading è abilitato con MSAA. PPSSPP ora rileva i dispositivi interessati e disattiva la funzionalità, sacrificando una piccola quantità di antialiasing dei bordi in favore di un rendering corretto.",
+  "heroAlt": "Una console PlayStation Portable appoggiata su un tavolo accanto a uno smartphone moderno che esegue un emulatore, mostrando un gioco di corse sullo schermo.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Adreno",
+    "MSAA",
+    "sample shading",
+    "ombreggiatura per campione",
+    "driver bug",
+    "bug del driver",
+    "emulation",
+    "emulazione"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "Pull request PPSSPP #23280",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La corruzione appare in piccoli blocchi attraverso il fotogramma"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sull'hardware Adreno 840 con driver 512.842.19, l'abilitazione del multisample anti-aliasing (MSAA) insieme al per-sample shading — una tecnica che PPSSPP utilizza per qualsiasi disegno che possa scartare frammenti, come vegetazione con alpha-test o interfaccia utente — produce una corruzione visibile. L'artefatto si manifesta come piccoli blocchi danneggiati su auto, scenari ed elementi dell'HUD in OutRun 2006 sia a 2× che a 4× MSAA. Lo stesso percorso di codice funziona correttamente sul più vecchio Adreno 630 (driver 415), quindi la regressione è isolata alle famiglie di GPU 7xx, 8xx e X. Un'ampia validazione della sincronizzazione e l'inserimento manuale di barriere non hanno cambiato il risultato, escludendo un problema di timing o di ordinamento della memoria."
+    },
+    {
+      "type": "heading",
+      "text": "Un nuovo flag di bug gestisce la funzionalità per dispositivo"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correzione introduce un nuovo flag `ADRENO_SAMPLE_SHADING_BROKEN` nel database dei bug di thin3d. Durante la creazione del contesto Vulkan, l'emulatore controlla se il dispositivo è un componente Adreno 7xx, 8xx o X (escludendo il driver open-source Turnip) e imposta il flag. Quando il flag è attivo, `VulkanRenderManager::CreateGraphicsPipeline` cancella il flag della pipeline `WANTS_SAMPLE_SHADING` prima che la pipeline venga costruita, il che impedisce che lo stato `sampleShadingEnable = true, minSampleShading = 1.0` venga scritto nello stato multisample. Il flag riutilizza la stessa logica di rilevamento del dispositivo già utilizzata per l'esistente workaround `NO_DEPTH_CANNOT_DISCARD_STENCIL_ADRENO`."
+    },
+    {
+      "type": "heading",
+      "text": "I giocatori sui telefoni interessati vedono di nuovo un MSAA pulito"
+    },
+    {
+      "type": "paragraph",
+      "text": "Per gli utenti su Snapdragon 8 Gen 1, 8 Gen 2, 8 Gen 3 e dispositivi Adreno 7xx/8xx/X equivalenti, l'MSAA non produrrà più la corruzione a blocchi nei giochi che si basano sull'alpha testing — una tecnica comune per fogliame, recinzioni ed elementi dell'HUD. Il compromesso è che i bordi all'interno delle texture con alpha-test perdono la qualità di antialiasing extra fornita dal per-sample shading; essi tornano alla copertura MSAA standard per-pixel. In pratica, si tratta di un downgrade visivo minore rispetto alla grave corruzione, e la maggior parte della geometria beneficia ancora della normale levigatura dei bordi MSAA."
+    },
+    {
+      "type": "heading",
+      "text": "Ambito limitato ai driver proprietari Adreno; Turnip non è influenzato"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il workaround esclude deliberatamente il driver open-source Turnip, che non ha mostrato il bug. Adreno 7xx e la variante X1-85 non sono stati testati direttamente ma ricevono la stessa mitigazione perché condividono lo stesso stack di driver. Gli sviluppatori possono verificare la modifica abilitando l'MSAA nelle impostazioni grafiche di PPSSPP su un dispositivo supportato e controllando che OutRun 2006 o titoli simili pesanti nell'alpha-test vengano renderizzati senza artefatti a blocchi. Il flag del bug è anche documentato in `docs/gpu-driver-bugs.md` per riferimento futuro e potenziali correzioni dei driver upstream."
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-preserve-window-depth-viewport-disabled",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Fixes Depth Handling for Viewport-Disabled Geometry",
+  "summary": "A shader recompiler change preserves game-provided window-space depth when the viewport transform is disabled, restoring missing text and UI in titles like PCSG00350. The fix clamps depth to [0,1] and encodes it correctly for both OpenGL and Vulkan backends.",
+  "heroAlt": "A PlayStation Vita handheld console resting on a flat surface, showing its OLED screen and dual analog sticks.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "shader",
+    "depth buffer",
+    "viewport",
+    "OpenGL",
+    "Vulkan"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4515",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "What was wrong"
+    },
+    {
+      "type": "paragraph",
+      "text": "When a game disables the viewport transform, the Vita GPU expects vertex shaders to output window-space coordinates directly, including a depth value already in the [0,1] range. Vita3K's SPIR-V recompiler previously overwrote that game-provided Z component with the homogeneous W coordinate, forcing every vertex to the far plane at depth 1.0. As a result, screen-space geometry such as text, HUD elements, and UI overlays failed the depth test against previously rendered 3D scenes, making them invisible or incorrectly occluded. The issue affected both OpenGL and Vulkan backends because the faulty logic lived in the shared vertex-finalization routine."
+    },
+    {
+      "type": "heading",
+      "text": "How the change works"
+    },
+    {
+      "type": "paragraph",
+      "text": "The recompiler now extracts the incoming window-space Z from the vertex output, clamps it to the [0,1] range, and then converts it into the host API's clip-space convention. For Vulkan the formula is z_clip = z_window * W, while for OpenGL it becomes z_clip = (2 * z_window - 1) * W, matching the respective NDC depth mappings. The viewport-enabled code path is untouched, so existing 3D rendering continues to work as before. A shader-cache version bump from 18 to 19 forces regeneration of cached pipelines so the new logic takes effect immediately."
+    },
+    {
+      "type": "heading",
+      "text": "Impact for players"
+    },
+    {
+      "type": "paragraph",
+      "text": "Games that render UI or text with the viewport disabled — such as PCSG00350, which now reaches its main menu — will display those elements correctly instead of having them hidden behind the 3D scene. The fix follows the guest's viewport state rather than relying on title-specific workarounds, so any current or future title using this rendering pattern benefits automatically. Depth comparison tests (ALWAYS, LESS, GREATER) on a retail Vita Fat running firmware 3.74 confirmed that ordinary window-space depth values now behave consistently between hardware and both emulator backends."
+    },
+    {
+      "type": "heading",
+      "text": "Known limits and next steps"
+    },
+    {
+      "type": "paragraph",
+      "text": "The implementation still clamps Z to [0,1], so values above 1.0 — which the real hardware accepts and can pass a GREATER test against a reference depth of 1 — are not yet reproduced. Correct support for out-of-range depth requires additional clipping and depth-buffer handling and is planned as a separate pull request. Hardware testing also revealed pre-existing X/Y coverage differences with non-unit W and a one-row viewport offset in OpenGL; those issues remain unfixed. The Vulkan backend showed a black first frame during validation, indicating further investigation is needed before full conformance can be claimed."
+    }
+  ]
+}

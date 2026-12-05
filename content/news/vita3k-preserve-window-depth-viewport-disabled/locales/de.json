@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-preserve-window-depth-viewport-disabled",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K behebt Tiefenverarbeitung bei deaktivierter Viewport-Geometrie",
+  "summary": "Eine Änderung am Shader-Recompiler bewahrt die vom Spiel bereitgestellte Window-Space-Tiefe, wenn die Viewport-Transformation deaktiviert ist, und stellt fehlenden Text sowie UI in Titeln wie PCSG00350 wieder her. Der Fix begrenzt die Tiefe auf [0,1] und kodiert sie korrekt für OpenGL- sowie Vulkan-Backends.",
+  "heroAlt": "Eine PlayStation Vita Handheld-Konsole auf einer flachen Oberfläche, die ihren OLED-Bildschirm und die beiden Analogsticks zeigt.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "Emulator",
+    "Shader",
+    "Tiefenpuffer",
+    "depth buffer",
+    "Viewport",
+    "OpenGL",
+    "Vulkan"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Vita3K Pull Request #4515",
+    "implementation": "Patch und Überprüfung"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Was war das Problem"
+    },
+    {
+      "type": "paragraph",
+      "text": "Wenn ein Spiel die Viewport-Transformation deaktiviert, erwartet die Vita GPU, dass Vertex-Shader Window-Space-Koordinaten direkt ausgeben, einschließlich eines Tiefenwerts, der bereits im Bereich [0,1] liegt. Der SPIR-V-Recompiler von Vita3K überschrieb zuvor diese vom Spiel bereitgestellte Z-Komponente mit der homogenen W-Koordinate, was jeden Vertex auf die ferne Ebene bei einer Tiefe von 1.0 zwang. Infolgedessen scheiterten Screen-Space-Geometrien wie Text, HUD-Elemente und UI-Overlays am Tiefentest gegenüber zuvor gerenderten 3D-Szenen, wodurch sie unsichtbar oder falsch verdeckt wurden. Das Problem betraf sowohl OpenGL- als auch Vulkan-Backends, da die fehlerhafte Logik in der gemeinsamen Vertex-Finalisierungsroutine lag."
+    },
+    {
+      "type": "heading",
+      "text": "Wie die Änderung funktioniert"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Recompiler extrahiert nun das eingehende Window-Space-Z aus der Vertex-Ausgabe, begrenzt es auf den Bereich [0,1] und konvertiert es dann in die Clip-Space-Konvention der Host-API. Für Vulkan lautet die Formel z_clip = z_window * W, während sie für OpenGL zu z_clip = (2 * z_window - 1) * W wird, was den jeweiligen NDC-Tiefenabbildungen entspricht. Der Pfad für aktivierte Viewports bleibt unberührt, sodass das bestehende 3D-Rendering wie bisher funktioniert. Eine Erhöhung der Shader-Cache-Version von 18 auf 19 erzwingt die Neuerstellung zwischengespeicherter Pipelines, damit die neue Logik sofort wirksam wird."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen für Spieler"
+    },
+    {
+      "type": "paragraph",
+      "text": "Spiele, die UI oder Text bei deaktiviertem Viewport rendern – wie PCSG00350, das nun sein Hauptmenü erreicht – zeigen diese Elemente korrekt an, anstatt sie hinter der 3D-Szene zu verbergen. Der Fix folgt dem Viewport-Zustand des Gastsystems, anstatt sich auf titelspezifische Workarounds zu verlassen, sodass jeder aktuelle oder zukünftige Titel, der dieses Rendering-Muster verwendet, automatisch profitiert. Tiefenvergleichstests (ALWAYS, LESS, GREATER) auf einer handelsüblichen Vita Fat mit Firmware 3.74 bestätigten, dass sich gewöhnliche Window-Space-Tiefenwerte nun konsistent zwischen der Hardware und beiden Emulator-Backends verhalten."
+    },
+    {
+      "type": "heading",
+      "text": "Bekannte Einschränkungen und nächste Schritte"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Implementierung begrenzt Z weiterhin auf [0,1], sodass Werte über 1.0 – die die echte Hardware akzeptiert und bei einem GREATER-Test gegen eine Referenztiefe von 1 bestehen kann – noch nicht reproduziert werden. Die korrekte Unterstützung für Tiefen außerhalb des Bereichs erfordert zusätzliches Clipping sowie eine Anpassung der Tiefenpuffer-Verarbeitung und ist als separater Pull Request geplant. Hardware-Tests zeigten zudem bereits bestehende X/Y-Abdeckungsunterschiede bei nicht-einheitlichem W sowie einen um eine Zeile versetzten Viewport in OpenGL; diese Probleme bleiben ungelöst. Das Vulkan-Backend zeigte während der Validierung einen schwarzen ersten Frame, was darauf hindeutet, dass weitere Untersuchungen erforderlich sind, bevor eine vollständige Konformität beansprucht werden kann."
+    }
+  ]
+}

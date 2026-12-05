@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-preserve-window-depth-viewport-disabled",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K 修复了视口禁用时的几何体深度处理问题",
+  "summary": "一项着色器重编译器更改在禁用视口变换时保留了游戏提供的窗口空间深度，从而恢复了 PCSG00350 等游戏中缺失的文本和 UI。该修复将深度钳制在 [0,1] 范围内，并为 OpenGL 和 Vulkan 后端进行了正确的编码。",
+  "heroAlt": "一台放置在平面上的 PlayStation Vita 手持游戏机，展示了其 OLED 屏幕和双模拟摇杆。",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "模拟器",
+    "emulator",
+    "着色器",
+    "shader",
+    "深度缓冲区",
+    "depth buffer",
+    "视口",
+    "viewport"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4515",
+    "implementation": "补丁与审核"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "问题所在"
+    },
+    {
+      "type": "paragraph",
+      "text": "当游戏禁用视口变换时，Vita GPU 期望顶点着色器直接输出窗口空间坐标，包括已经在 [0,1] 范围内的深度值。Vita3K 的 SPIR-V 重编译器此前会用齐次 W 坐标覆盖游戏提供的 Z 分量，强制将每个顶点置于深度为 1.0 的远平面。因此，屏幕空间的几何体（如文本、HUD 元素和 UI 覆盖层）在与先前渲染的 3D 场景进行深度测试时失败，导致它们不可见或被错误地遮挡。该问题同时影响 OpenGL 和 Vulkan 后端，因为错误的逻辑存在于共享的顶点最终化例程中。"
+    },
+    {
+      "type": "heading",
+      "text": "更改原理"
+    },
+    {
+      "type": "paragraph",
+      "text": "重编译器现在从顶点输出中提取传入的窗口空间 Z，将其钳制到 [0,1] 范围，然后将其转换为宿主 API 的裁剪空间约定。对于 Vulkan，公式为 z_clip = z_window * W，而对于 OpenGL，公式变为 z_clip = (2 * z_window - 1) * W，这与各自的 NDC 深度映射相匹配。启用了视口的代码路径未受影响，因此现有的 3D 渲染将继续像以前一样工作。着色器缓存版本从 18 提升至 19，强制重新生成缓存的管线，以便新逻辑立即生效。"
+    },
+    {
+      "type": "heading",
+      "text": "对玩家的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "在视口禁用的情况下渲染 UI 或文本的游戏（例如 PCSG00350，现在可以进入主菜单）将正确显示这些元素，而不是将它们隐藏在 3D 场景之后。该修复遵循客户机的视口状态，而不是依赖于特定游戏的变通方法，因此任何使用此渲染模式的当前或未来游戏都将自动受益。在运行 3.74 固件的零售版 Vita Fat 上进行的深度比较测试（ALWAYS、LESS、GREATER）证实，普通的窗口空间深度值现在在硬件和两个模拟器后端之间表现一致。"
+    },
+    {
+      "type": "heading",
+      "text": "已知限制与后续步骤"
+    },
+    {
+      "type": "paragraph",
+      "text": "该实现仍然将 Z 钳制在 [0,1] 之间，因此大于 1.0 的值（真实硬件可以接受，并且可以通过针对参考深度 1 的 GREATER 测试）尚未实现复现。对超出范围深度的正确支持需要额外的裁剪和深度缓冲区处理，并计划作为单独的 pull request 进行。硬件测试还揭示了非单位 W 下预先存在的 X/Y 覆盖差异以及 OpenGL 中一行视口偏移的问题；这些问题尚未修复。Vulkan 后端在验证期间显示第一帧为黑色，表明在宣称完全符合标准之前需要进行进一步调查。"
+    }
+  ]
+}

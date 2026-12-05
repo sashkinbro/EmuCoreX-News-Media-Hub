@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-adreno-msaa-sample-shading-fix",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP, MSAA 깨짐 현상 해결을 위해 Adreno 7xx, 8xx, X에서 Per-Sample Shading 비활성화",
+  "summary": "최신 Adreno GPU의 Vulkan 드라이버 버그로 인해 MSAA와 함께 Per-Sample Shading을 활성화하면 화면에 블록 형태의 깨짐 현상이 발생합니다. PPSSPP는 이제 영향을 받는 기기를 감지하여 해당 기능을 끄고, 약간의 가장자리 안티앨리어싱 효과를 포기하는 대신 올바른 렌더링을 제공합니다.",
+  "heroAlt": "테이블 위에 놓인 PlayStation Portable 콘솔과 그 옆에 에뮬레이터를 실행 중인 최신 스마트폰이 레이싱 게임 화면을 보여주고 있습니다.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Adreno",
+    "MSAA",
+    "sample shading",
+    "샘플 셰이딩",
+    "driver bug",
+    "드라이버 버그",
+    "emulation",
+    "에뮬레이션"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "graphics": "그래픽"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23280",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "프레임 전반에 걸쳐 나타나는 블록 형태의 깨짐 현상"
+    },
+    {
+      "type": "paragraph",
+      "text": "드라이버 512.842.19를 사용하는 Adreno 840 하드웨어에서, 알파 테스트가 적용된 식물이나 UI와 같이 조각(fragment)을 폐기할 수 있는 모든 드로우 콜에 PPSSPP가 사용하는 기술인 Per-Sample Shading을 MSAA(multisample anti-aliasing)와 함께 활성화하면 눈에 띄는 깨짐 현상이 발생합니다. 이 아티팩트는 OutRun 2006 게임의 2× 및 4× MSAA 환경에서 차량, 배경, HUD 요소에 작은 손상된 블록 형태로 나타납니다. 동일한 코드 경로가 구형 Adreno 630(드라이버 415)에서는 올바르게 작동하므로, 이 회귀 현상은 7xx, 8xx 및 X GPU 제품군에 국한된 문제입니다. 광범위한 동기화 검증과 수동 배리어 삽입을 수행했음에도 결과가 바뀌지 않아 타이밍이나 메모리 순서 문제는 아닌 것으로 확인되었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "기기별로 기능을 제어하는 새로운 버그 플래그"
+    },
+    {
+      "type": "paragraph",
+      "text": "이번 수정 사항은 thin3d 버그 데이터베이스에 새로운 `ADRENO_SAMPLE_SHADING_BROKEN` 플래그를 도입합니다. Vulkan 컨텍스트 생성 중에 에뮬레이터는 해당 기기가 Adreno 7xx, 8xx 또는 X 제품군(오픈 소스 Turnip 드라이버 제외)인지 확인하고 플래그를 설정합니다. 플래그가 활성화되면 `VulkanRenderManager::CreateGraphicsPipeline`은 파이프라인이 빌드되기 전에 `WANTS_SAMPLE_SHADING` 파이프라인 플래그를 지워, `sampleShadingEnable = true, minSampleShading = 1.0` 상태가 멀티샘플 상태에 기록되는 것을 방지합니다. 이 플래그는 기존 `NO_DEPTH_CANNOT_DISCARD_STENCIL_ADRENO` 우회책에 사용되던 기기 감지 로직을 재사용합니다."
+    },
+    {
+      "type": "heading",
+      "text": "영향을 받는 기기 사용자들은 다시 깨끗한 MSAA를 경험"
+    },
+    {
+      "type": "paragraph",
+      "text": "Snapdragon 8 Gen 1, 8 Gen 2, 8 Gen 3 및 동급 Adreno 7xx/8xx/X 기기 사용자의 경우, 나뭇잎, 울타리, HUD 요소 등에 흔히 사용되는 알파 테스트 기반 게임에서 MSAA로 인한 블록 깨짐 현상이 더 이상 발생하지 않습니다. 그 대가로 알파 테스트가 적용된 텍스처 내부의 가장자리는 Per-Sample Shading이 제공하던 추가적인 안티앨리어싱 품질을 잃게 되며, 표준 Per-Pixel MSAA 커버리지로 대체됩니다. 실제로는 심각한 깨짐 현상에 비하면 미미한 시각적 저하이며, 대부분의 지오메트리는 여전히 일반적인 MSAA 가장자리 다듬기 효과의 이점을 누릴 수 있습니다."
+    },
+    {
+      "type": "heading",
+      "text": "범위는 독점 Adreno 드라이버로 제한, Turnip은 영향 없음"
+    },
+    {
+      "type": "paragraph",
+      "text": "이번 우회책은 해당 버그가 나타나지 않은 Turnip 오픈 소스 드라이버를 의도적으로 제외합니다. Adreno 7xx 및 X1-85 변형 모델은 직접 테스트되지는 않았으나, 동일한 드라이버 스택을 공유하므로 동일한 완화 조치가 적용됩니다. 개발자는 지원되는 기기의 PPSSPP 그래픽 설정에서 MSAA를 활성화하고 OutRun 2006이나 알파 테스트가 많은 유사 타이틀이 블록 아티팩트 없이 렌더링되는지 확인하여 변경 사항을 검증할 수 있습니다. 버그 플래그는 향후 참조 및 잠재적인 업스트림 드라이버 수정을 위해 `docs/gpu-driver-bugs.md`에도 문서화되어 있습니다."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-preserve-window-depth-viewport-disabled",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Memperbaiki Penanganan Kedalaman untuk Geometri dengan Viewport Dinonaktifkan",
+  "summary": "Perubahan pada recompiler shader mempertahankan kedalaman window-space yang disediakan game saat transformasi viewport dinonaktifkan, memulihkan teks dan UI yang hilang pada judul seperti PCSG00350. Perbaikan ini membatasi (clamp) kedalaman ke [0,1] dan mengodekannya dengan benar untuk backend OpenGL maupun Vulkan.",
+  "heroAlt": "Konsol genggam PlayStation Vita yang diletakkan di atas permukaan datar, memperlihatkan layar OLED dan dual analog stick.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "emulator",
+    "shader",
+    "depth buffer",
+    "buffer kedalaman",
+    "viewport",
+    "OpenGL",
+    "Vulkan"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4515",
+    "implementation": "Patch dan peninjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Apa yang salah"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ketika sebuah game menonaktifkan transformasi viewport, GPU Vita mengharapkan vertex shader untuk mengeluarkan koordinat window-space secara langsung, termasuk nilai kedalaman yang sudah berada dalam rentang [0,1]. Recompiler SPIR-V Vita3K sebelumnya menimpa komponen Z yang disediakan game tersebut dengan koordinat W homogen, sehingga memaksa setiap vertex ke bidang terjauh pada kedalaman 1.0. Akibatnya, geometri screen-space seperti teks, elemen HUD, dan overlay UI gagal dalam uji kedalaman terhadap adegan 3D yang dirender sebelumnya, membuatnya tidak terlihat atau terhalang secara tidak benar. Masalah ini memengaruhi backend OpenGL dan Vulkan karena logika yang salah tersebut berada dalam rutinitas finalisasi vertex bersama."
+    },
+    {
+      "type": "heading",
+      "text": "Cara kerja perubahan ini"
+    },
+    {
+      "type": "paragraph",
+      "text": "Recompiler sekarang mengekstrak Z window-space yang masuk dari output vertex, membatasinya ke rentang [0,1], lalu mengonversinya ke dalam konvensi clip-space API host. Untuk Vulkan, rumusnya adalah z_clip = z_window * W, sedangkan untuk OpenGL menjadi z_clip = (2 * z_window - 1) * W, yang menyesuaikan dengan pemetaan kedalaman NDC masing-masing. Jalur kode dengan viewport aktif tidak tersentuh, sehingga rendering 3D yang ada tetap berfungsi seperti sebelumnya. Peningkatan versi shader-cache dari 18 ke 19 memaksa regenerasi pipeline yang di-cache agar logika baru segera diterapkan."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak bagi pemain"
+    },
+    {
+      "type": "paragraph",
+      "text": "Game yang merender UI atau teks dengan viewport dinonaktifkan — seperti PCSG00350, yang sekarang dapat mencapai menu utamanya — akan menampilkan elemen-elemen tersebut dengan benar alih-alih tersembunyi di balik adegan 3D. Perbaikan ini mengikuti status viewport guest daripada mengandalkan solusi khusus untuk judul tertentu, sehingga judul apa pun saat ini atau di masa mendatang yang menggunakan pola rendering ini akan mendapatkan manfaat secara otomatis. Uji perbandingan kedalaman (ALWAYS, LESS, GREATER) pada unit retail Vita Fat yang menjalankan firmware 3.74 mengonfirmasi bahwa nilai kedalaman window-space biasa sekarang berperilaku konsisten antara perangkat keras dan kedua backend emulator."
+    },
+    {
+      "type": "heading",
+      "text": "Batasan yang diketahui dan langkah selanjutnya"
+    },
+    {
+      "type": "paragraph",
+      "text": "Implementasi ini masih membatasi Z ke [0,1], sehingga nilai di atas 1.0 — yang diterima oleh perangkat keras asli dan dapat lolos uji GREATER terhadap kedalaman referensi 1 — belum direproduksi. Dukungan yang benar untuk kedalaman di luar rentang memerlukan penanganan clipping dan depth-buffer tambahan dan direncanakan sebagai pull request terpisah. Pengujian perangkat keras juga mengungkapkan perbedaan cakupan X/Y yang sudah ada sebelumnya dengan W non-unit dan offset viewport satu baris di OpenGL; masalah tersebut belum diperbaiki. Backend Vulkan menunjukkan frame pertama berwarna hitam selama validasi, yang mengindikasikan perlunya investigasi lebih lanjut sebelum kesesuaian penuh dapat diklaim."
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-adreno-msaa-sample-shading-fix",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Menonaktifkan Per-Sample Shading pada Adreno 7xx, 8xx, X untuk Memperbaiki Kerusakan MSAA",
+  "summary": "Bug driver Vulkan pada GPU Adreno yang lebih baru menyebabkan kerusakan gambar berbentuk kotak saat per-sample shading diaktifkan bersama MSAA. PPSSPP kini mendeteksi perangkat yang terdampak dan mematikan fitur tersebut, mengorbankan sedikit antialiasing tepi demi rendering yang benar.",
+  "heroAlt": "Konsol PlayStation Portable tergeletak di atas meja di samping ponsel pintar modern yang menjalankan emulator, menampilkan game balap di layar.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Adreno",
+    "MSAA",
+    "sample shading",
+    "bug driver",
+    "emulasi",
+    "kerusakan grafis"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23280",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Kerusakan muncul dalam blok-blok kecil di seluruh bingkai"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pada perangkat keras Adreno 840 yang menjalankan driver 512.842.19, mengaktifkan multisample anti-aliasing (MSAA) bersama dengan per-sample shading — sebuah teknik yang digunakan PPSSPP untuk setiap draw yang dapat membuang fragmen, seperti vegetasi yang menggunakan alpha-test atau UI — menghasilkan kerusakan yang terlihat. Artefak tersebut muncul sebagai blok-blok kecil yang rusak pada mobil, pemandangan, dan elemen HUD di OutRun 2006 pada MSAA 2× dan 4×. Jalur kode yang sama bekerja dengan benar pada Adreno 630 yang lebih lama (driver 415), sehingga regresi ini terisolasi pada keluarga GPU 7xx, 8xx, dan X. Validasi sinkronisasi yang ekstensif dan penyisipan barrier secara manual tidak mengubah hasil, sehingga menepis kemungkinan adanya masalah pengaturan waktu atau urutan memori."
+    },
+    {
+      "type": "heading",
+      "text": "Flag bug baru membatasi fitur per perangkat"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perbaikan ini memperkenalkan flag `ADRENO_SAMPLE_SHADING_BROKEN` baru dalam basis data bug thin3d. Selama pembuatan konteks Vulkan, emulator memeriksa apakah perangkat tersebut merupakan bagian dari Adreno 7xx, 8xx, atau X (tidak termasuk driver open-source Turnip) dan menetapkan flag tersebut. Saat flag aktif, `VulkanRenderManager::CreateGraphicsPipeline` akan menghapus flag pipeline `WANTS_SAMPLE_SHADING` sebelum pipeline dibangun, yang mencegah status `sampleShadingEnable = true, minSampleShading = 1.0` ditulis ke dalam status multisample. Flag ini menggunakan kembali logika deteksi perangkat yang sama yang sudah digunakan untuk solusi `NO_DEPTH_CANNOT_DISCARD_STENCIL_ADRENO` yang ada."
+    },
+    {
+      "type": "heading",
+      "text": "Pemain di ponsel yang terdampak melihat MSAA yang bersih kembali"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bagi pengguna Snapdragon 8 Gen 1, 8 Gen 2, 8 Gen 3, dan perangkat Adreno 7xx/8xx/X yang setara, MSAA tidak akan lagi menghasilkan kerusakan berbentuk kotak pada game yang mengandalkan alpha testing — teknik yang umum untuk dedaunan, pagar, dan elemen HUD. Komprominya adalah tepi di dalam tekstur yang menggunakan alpha-test kehilangan kualitas antialiasing ekstra yang disediakan oleh per-sample shading; mereka kembali ke cakupan MSAA per-piksel standar. Dalam praktiknya, ini adalah penurunan visual kecil dibandingkan dengan kerusakan parah, dan sebagian besar geometri masih mendapatkan keuntungan dari penghalusan tepi MSAA normal."
+    },
+    {
+      "type": "heading",
+      "text": "Cakupan terbatas pada driver Adreno berpemilik; Turnip tidak terdampak"
+    },
+    {
+      "type": "paragraph",
+      "text": "Solusi ini sengaja mengecualikan driver open-source Turnip, yang tidak menunjukkan bug tersebut. Adreno 7xx dan varian X1-85 belum diuji secara langsung tetapi menerima mitigasi yang sama karena mereka berbagi tumpukan driver yang sama. Pengembang dapat memverifikasi perubahan ini dengan mengaktifkan MSAA di pengaturan grafis PPSSPP pada perangkat yang didukung dan memeriksa apakah OutRun 2006 atau judul game lain yang berat dengan alpha-test dirender tanpa artefak blok. Flag bug ini juga didokumentasikan dalam `docs/gpu-driver-bugs.md` untuk referensi di masa mendatang dan potensi perbaikan driver di hulu."
+    }
+  ]
+}

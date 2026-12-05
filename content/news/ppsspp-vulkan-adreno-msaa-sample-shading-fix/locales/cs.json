@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-adreno-msaa-sample-shading-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP zakazuje per-sample shading na Adreno 7xx, 8xx, X pro opravu poškození MSAA",
+  "summary": "Chyba ve Vulkan ovladači na novějších GPU Adreno způsobuje blokové poškození obrazu, pokud je při zapnutém MSAA aktivováno per-sample shading. PPSSPP nyní detekuje ovlivněná zařízení a tuto funkci vypíná, čímž vyměňuje malé množství vyhlazování hran za správné vykreslování.",
+  "heroAlt": "Herní konzole PlayStation Portable ležící na stole vedle moderního smartphonu se spuštěným emulátorem, na jehož obrazovce běží závodní hra.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Adreno",
+    "MSAA",
+    "sample shading",
+    "chyba ovladače",
+    "emulace",
+    "vyhlazování hran"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23280",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Poškození se objevuje v malých blocích napříč snímkem"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na hardwaru Adreno 840 s ovladačem 512.842.19 způsobuje aktivace multisample anti-aliasingu (MSAA) společně s per-sample shadingem – technikou, kterou PPSSPP používá pro jakékoli vykreslování, které může zahazovat fragmenty, jako je vegetace s alfa testováním nebo uživatelské rozhraní – viditelné poškození. Artefakt se projevuje jako malé poškozené bloky na autech, scenérii a prvcích HUD ve hře OutRun 2006 při 2× i 4× MSAA. Stejná cesta kódu funguje správně na starším Adreno 630 (ovladač 415), takže regrese je izolována na rodiny GPU 7xx, 8xx a X. Rozsáhlá validace synchronizace a ruční vkládání bariér výsledek nezměnily, což vylučuje problém s časováním nebo pořadím přístupu do paměti."
+    },
+    {
+      "type": "heading",
+      "text": "Nový příznak chyby omezuje funkci podle zařízení"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oprava zavádí nový příznak `ADRENO_SAMPLE_SHADING_BROKEN` v databázi chyb thin3d. Během vytváření kontextu Vulkan emulátor zkontroluje, zda je zařízení součástí Adreno 7xx, 8xx nebo X (s výjimkou open-source ovladače Turnip), a nastaví tento příznak. Když je příznak aktivní, `VulkanRenderManager::CreateGraphicsPipeline` vymaže příznak pipeline `WANTS_SAMPLE_SHADING` předtím, než je pipeline sestavena, což zabrání tomu, aby byl stav `sampleShadingEnable = true, minSampleShading = 1.0` zapsán do stavu multisamplingu. Příznak znovu využívá stejnou logiku detekce zařízení, která se již používá pro stávající workaround `NO_DEPTH_CANNOT_DISCARD_STENCIL_ADRENO`."
+    },
+    {
+      "type": "heading",
+      "text": "Hráči na ovlivněných telefonech opět vidí čisté MSAA"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pro uživatele se Snapdragon 8 Gen 1, 8 Gen 2, 8 Gen 3 a ekvivalentními zařízeními Adreno 7xx/8xx/X již MSAA nebude způsobovat blokové poškození ve hrách, které spoléhají na alfa testování – což je běžná technika pro listoví, ploty a prvky HUD. Kompromisem je, že hrany uvnitř textur s alfa testováním ztratí extra kvalitu vyhlazování, kterou poskytuje per-sample shading; vrací se ke standardnímu MSAA pokrytí na pixel. V praxi jde o drobné vizuální zhoršení oproti závažnému poškození a většina geometrie stále těží z běžného vyhlazování hran pomocí MSAA."
+    },
+    {
+      "type": "heading",
+      "text": "Rozsah omezen na proprietární ovladače Adreno; Turnip není ovlivněn"
+    },
+    {
+      "type": "paragraph",
+      "text": "Workaround záměrně vylučuje open-source ovladač Turnip, který tuto chybu nevykazoval. Adreno 7xx a varianta X1-85 nebyly testovány přímo, ale dostávají stejnou mitigaci, protože sdílejí stejný zásobník ovladačů. Vývojáři mohou změnu ověřit povolením MSAA v grafickém nastavení PPSSPP na podporovaném zařízení a kontrolou, zda se OutRun 2006 nebo podobné tituly náročné na alfa testování vykreslují bez blokových artefaktů. Příznak chyby je také zdokumentován v `docs/gpu-driver-bugs.md` pro budoucí potřebu a potenciální opravy v upstream ovladačích."
+    }
+  ]
+}

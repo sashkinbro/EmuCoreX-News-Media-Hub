@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-adreno-msaa-sample-shading-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP 在 Adreno 7xx、8xx、X 系列 GPU 上禁用 Per-Sample Shading 以修复 MSAA 画面损坏",
+  "summary": "较新 Adreno GPU 上的 Vulkan 驱动程序漏洞导致在开启 MSAA 时，如果同时启用 per-sample shading，会出现块状图像损坏。PPSSPP 现在可以检测受影响的设备并关闭该功能，以牺牲少量边缘抗锯齿效果为代价换取正确的渲染。",
+  "heroAlt": "一台 PlayStation Portable 游戏机放在桌子上，旁边是一台运行模拟器的现代智能手机，屏幕上显示着一款赛车游戏。",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Adreno",
+    "MSAA",
+    "sample shading",
+    "采样着色",
+    "driver bug",
+    "驱动程序漏洞",
+    "emulation",
+    "模拟"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23280",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "画面出现小块状损坏"
+    },
+    {
+      "type": "paragraph",
+      "text": "在运行 512.842.19 驱动程序的 Adreno 840 硬件上，同时启用多重采样抗锯齿 (MSAA) 和 per-sample shading（PPSSPP 用于任何可能丢弃片段的绘制技术，例如 alpha 测试植被或 UI）会导致明显的画面损坏。在《OutRun 2006》中，无论 2× 还是 4× MSAA，这种伪影都会表现为汽车、场景和 HUD 元素上的小块状损坏。相同的代码路径在较旧的 Adreno 630（驱动程序 415）上运行正常，因此该回归问题仅限于 7xx、8xx 和 X GPU 系列。广泛的同步验证和手动屏障插入并未改变结果，排除了时序或内存排序问题的可能性。"
+    },
+    {
+      "type": "heading",
+      "text": "新的漏洞标志按设备控制该功能"
+    },
+    {
+      "type": "paragraph",
+      "text": "该修复在 thin3d 漏洞数据库中引入了一个新的 `ADRENO_SAMPLE_SHADING_BROKEN` 标志。在 Vulkan 上下文创建期间，模拟器会检查设备是否为 Adreno 7xx、8xx 或 X 系列（不包括开源 Turnip 驱动程序）并设置该标志。当标志激活时，`VulkanRenderManager::CreateGraphicsPipeline` 会在管线构建前清除 `WANTS_SAMPLE_SHADING` 管线标志，从而防止 `sampleShadingEnable = true, minSampleShading = 1.0` 状态被写入多重采样状态。该标志复用了现有的 `NO_DEPTH_CANNOT_DISCARD_STENCIL_ADRENO` 变通方案所使用的设备检测逻辑。"
+    },
+    {
+      "type": "heading",
+      "text": "受影响手机上的玩家将再次看到正常的 MSAA 效果"
+    },
+    {
+      "type": "paragraph",
+      "text": "对于使用 Snapdragon 8 Gen 1、8 Gen 2、8 Gen 3 及同等 Adreno 7xx/8xx/X 设备的用户，MSAA 将不再在依赖 alpha 测试的游戏（如植被、栅栏和 HUD 元素常用的技术）中产生块状损坏。代价是 alpha 测试纹理内部的边缘将失去 per-sample shading 提供的额外抗锯齿质量；它们将回退到标准的 per-pixel MSAA 覆盖。实际上，与严重的画面损坏相比，这是一个微小的视觉降级，且大部分几何图形仍然受益于正常的 MSAA 边缘平滑处理。"
+    },
+    {
+      "type": "heading",
+      "text": "范围仅限于专有 Adreno 驱动程序；Turnip 不受影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "该变通方案特意排除了未出现此漏洞的 Turnip 开源驱动程序。Adreno 7xx 和 X1-85 变体尚未经过直接测试，但由于它们共享相同的驱动程序堆栈，因此也采用了相同的缓解措施。开发者可以通过在支持的设备上开启 PPSSPP 图形设置中的 MSAA，并检查《OutRun 2006》或类似大量使用 alpha 测试的游戏是否在没有块状伪影的情况下渲染，来验证此更改。该漏洞标志也已记录在 `docs/gpu-driver-bugs.md` 中，以供将来参考及潜在的上游驱动程序修复。"
+    }
+  ]
+}
