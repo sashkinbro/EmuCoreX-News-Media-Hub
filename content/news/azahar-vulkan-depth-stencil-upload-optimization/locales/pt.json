@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-depth-stencil-upload-optimization",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Otimizando Uploads de Depth-Stencil para Renderização Vulkan",
+  "summary": "O Azahar melhora o desempenho do renderizador Vulkan em hardware móvel ao reestruturar a forma como os dados de profundidade e stencil são descompactados, reduzindo travamentos de memória em dispositivos baseados em ARM.",
+  "heroAlt": "Um close-up da tela superior do Nintendo 3DS exibindo um ambiente de jogo em 3D.",
+  "searchKeywords": [
+    "Azahar",
+    "Vulkan",
+    "depth-stencil",
+    "Adreno",
+    "emulação móvel",
+    "otimização de desempenho",
+    "arquitetura ARM",
+    "profundidade e stencil"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "Pull request #2942 do Azahar",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identificando Travamentos de Memória Não Armazenada em Cache"
+    },
+    {
+      "type": "paragraph",
+      "text": "Durante uma análise recente do renderizador Vulkan em hardware móvel, especificamente o Adreno 740 encontrado em dispositivos como o AYN Thor, os desenvolvedores identificaram gargalos de desempenho significativos no processo de descompactação de depth-stencil. O problema concentrava-se na função UnpackDepthStencil, que exibia instruções por ciclo (IPC) extremamente baixas durante quadros que exigiam uploads D24S8. Essa lentidão ocorria porque o buffer de staging de upload é normalmente alocado como visível ao host e coerente, mas carece de propriedades de cache do host. Em dispositivos baseados em ARM, essa configuração frequentemente resulta em memória write-combined, tornando as manipulações diretas por pixel extremamente ineficientes devido à falta de uma camada de cache tradicional para a CPU utilizar durante operações de leitura-modificação-escrita."
+    },
+    {
+      "type": "heading",
+      "text": "Implementando Lógica de Descompactação em Blocos"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para resolver esses travamentos, o renderizador agora utiliza uma estratégia de descompactação em blocos que aproveita a RAM do sistema armazenada em cache. Em vez de realizar operações de leitura-modificação-escrita diretamente na memória de staging não armazenada em cache, o código atualizado processa os dados em incrementos fixos de 1024 pixels. Ao usar arrays thread_local como buffers temporários, o emulador copia um bloco de dados para o cache L1 da CPU, realiza a divisão necessária de profundidade e stencil e, em seguida, grava os resultados de volta na memória de staging em massa. Essa abordagem garante que a CPU realize gravações como rajadas completas de linha de cache, o que é significativamente mais rápido do que gravações individuais de 4 bytes ou 1 byte na memória não armazenada em cache, contornando efetivamente a latência do buffer de staging."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto no Desempenho da Emulação Móvel"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para jogadores que usam dispositivos portáteis ou telefones celulares, essa mudança aborda diretamente micro-travamentos e travamentos de thread de trabalho em títulos que atualizam frequentemente buffers de profundidade e stencil. Embora GPUs de desktop frequentemente forneçam mapeamentos em cache para memória de staging por padrão, GPUs móveis e seus drivers associados são muito mais sensíveis à forma como a memória é acessada. Ao otimizar o fluxo de dados para acomodar as realidades arquiteturais do hardware ARM, o backend Vulkan alcança tempos de quadro mais consistentes. Essa otimização é particularmente relevante para jogos que dependem de operações complexas de depth-stencil, garantindo que a emulação permaneça fluida sem a sobrecarga de padrões de acesso à memória ineficientes que anteriormente prejudicavam o pipeline de renderização."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e Refinamento Técnico"
+    },
+    {
+      "type": "paragraph",
+      "text": "A implementação foi verificada usando agentes de análise automatizados para garantir que a lógica permaneça bit-accurate em diferentes formatos, incluindo eD24UnormS8Uint e eD32SfloatS8Uint. Ao evitar alocações de heap e manter os frames de pilha pequenos, a nova lógica de descompactação mantém uma baixa utilização de memória enquanto fornece os ganhos de desempenho necessários. Os desenvolvedores podem confirmar a eficácia desta mudança monitorando a utilização da thread de trabalho durante cenas com uso intenso de profundidade. Seguindo em frente, este refinamento arquitetural serve como um modelo para lidar com outras operações de memória de staging dentro do renderizador Vulkan do Azahar, priorizando transformações de dados amigáveis ao cache para maximizar a compatibilidade e a velocidade em diversas configurações de hardware, incluindo plataformas móveis e de desktop."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-depth-stencil-upload-optimization",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Optimizing Depth-Stencil Uploads for Vulkan Rendering",
+  "summary": "Azahar improves Vulkan renderer performance on mobile hardware by restructuring how depth and stencil data are unpacked, reducing memory stalls on ARM-based devices.",
+  "heroAlt": "A close-up of the Nintendo 3DS top screen displaying a 3D game environment.",
+  "searchKeywords": [
+    "Azahar",
+    "Vulkan",
+    "depth-stencil",
+    "Adreno",
+    "mobile emulation",
+    "performance optimization",
+    "ARM architecture"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2942",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identifying Uncached Memory Stalls"
+    },
+    {
+      "type": "paragraph",
+      "text": "During recent profiling of the Vulkan renderer on mobile hardware, specifically the Adreno 740 found in devices like the AYN Thor, developers identified significant performance bottlenecks within the depth-stencil unpacking process. The issue centered on the UnpackDepthStencil function, which exhibited extremely low instructions per clock (IPC) during frames requiring D24S8 uploads. This slowdown occurred because the upload staging buffer is typically allocated as host-visible and coherent but lacks host-cached properties. On ARM-based devices, this configuration often results in write-combined memory, making direct per-pixel manipulations extremely inefficient due to the lack of a traditional cache layer for the CPU to utilize during read-modify-write operations."
+    },
+    {
+      "type": "heading",
+      "text": "Implementing Chunked Unpacking Logic"
+    },
+    {
+      "type": "paragraph",
+      "text": "To resolve these stalls, the renderer now utilizes a chunked unpacking strategy that leverages cached system RAM. Instead of performing read-modify-write operations directly within the uncached staging memory, the updated code processes data in fixed 1024-pixel increments. By using thread_local arrays as temporary buffers, the emulator copies a chunk of data into the CPU L1 cache, performs the necessary depth and stencil splitting, and then writes the results back to the staging memory in bulk. This approach ensures that the CPU performs writes as full cache-line bursts, which is significantly faster than individual 4-byte or 1-byte writes to uncached memory, effectively bypassing the latency of the staging buffer."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on Mobile Emulation Performance"
+    },
+    {
+      "type": "paragraph",
+      "text": "For players using handheld devices or mobile phones, this change directly addresses micro-stuttering and worker-thread stalls in titles that frequently update depth and stencil buffers. While desktop GPUs often provide cached mappings for staging memory by default, mobile GPUs and their associated drivers are much more sensitive to how memory is accessed. By optimizing the data flow to accommodate the architectural realities of ARM hardware, the Vulkan backend achieves more consistent frame times. This optimization is particularly relevant for games that rely on complex depth-stencil operations, ensuring that the emulation remains fluid without the overhead of inefficient memory access patterns that previously hampered the rendering pipeline."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and Technical Refinement"
+    },
+    {
+      "type": "paragraph",
+      "text": "The implementation was verified using automated profiling agents to ensure that the logic remains bit-accurate across different formats, including eD24UnormS8Uint and eD32SfloatS8Uint. By avoiding heap allocations and keeping the stack frames small, the new unpacking logic maintains a low memory footprint while providing the necessary performance gains. Developers can confirm the efficacy of this change by monitoring worker-thread utilization during depth-heavy scenes. Moving forward, this architectural refinement serves as a template for handling other staging memory operations within the Azahar Vulkan renderer, prioritizing cache-friendly data transformations to maximize compatibility and speed across diverse hardware configurations including both mobile and desktop platforms."
+    }
+  ]
+}

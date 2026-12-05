@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-depth-stencil-upload-optimization",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Optimierung von Depth-Stencil-Uploads für Vulkan-Rendering",
+  "summary": "Azahar verbessert die Leistung des Vulkan-Renderers auf mobiler Hardware durch eine Umstrukturierung der Entpackung von Depth- und Stencil-Daten, wodurch Speicher-Stalls auf ARM-basierten Geräten reduziert werden.",
+  "heroAlt": "Eine Nahaufnahme des oberen Bildschirms eines Nintendo 3DS, der eine 3D-Spielumgebung anzeigt.",
+  "searchKeywords": [
+    "Azahar",
+    "Vulkan",
+    "depth-stencil",
+    "Tiefen-Stencil",
+    "Adreno",
+    "mobile emulation",
+    "mobile Emulation",
+    "performance optimization",
+    "Leistungsoptimierung",
+    "ARM architecture"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2942",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identifizierung von Uncached Memory Stalls"
+    },
+    {
+      "type": "paragraph",
+      "text": "Während der kürzlichen Profilierung des Vulkan-Renderers auf mobiler Hardware, insbesondere der Adreno 740, die in Geräten wie der AYN Thor verbaut ist, identifizierten Entwickler signifikante Leistungsengpässe innerhalb des Depth-Stencil-Entpackungsprozesses. Das Problem konzentrierte sich auf die Funktion UnpackDepthStencil, die extrem niedrige Instructions per Clock (IPC) bei Frames aufwies, die D24S8-Uploads erforderten. Diese Verlangsamung trat auf, da der Upload-Staging-Buffer normalerweise als host-sichtbar und kohärent zugewiesen wird, aber keine host-gecachten Eigenschaften besitzt. Auf ARM-basierten Geräten führt diese Konfiguration oft zu write-combined Speicher, was direkte Pixel-Manipulationen aufgrund des Fehlens einer traditionellen Cache-Ebene, die die CPU bei Read-Modify-Write-Operationen nutzen könnte, extrem ineffizient macht."
+    },
+    {
+      "type": "heading",
+      "text": "Implementierung der Chunked-Unpacking-Logik"
+    },
+    {
+      "type": "paragraph",
+      "text": "Um diese Stalls zu beheben, nutzt der Renderer nun eine Chunked-Unpacking-Strategie, die gecachten Systemspeicher (RAM) verwendet. Anstatt Read-Modify-Write-Operationen direkt im nicht gecachten Staging-Speicher durchzuführen, verarbeitet der aktualisierte Code die Daten in festen 1024-Pixel-Schritten. Durch die Verwendung von thread_local-Arrays als temporäre Puffer kopiert der Emulator einen Datenblock in den CPU L1-Cache, führt die notwendige Trennung von Depth und Stencil durch und schreibt die Ergebnisse anschließend in einem Rutsch zurück in den Staging-Speicher. Dieser Ansatz stellt sicher, dass die CPU Schreibvorgänge als vollständige Cache-Line-Bursts ausführt, was deutlich schneller ist als einzelne 4-Byte- oder 1-Byte-Schreibvorgänge in nicht gecachten Speicher, wodurch die Latenz des Staging-Buffers effektiv umgangen wird."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf die Leistung der mobilen Emulation"
+    },
+    {
+      "type": "paragraph",
+      "text": "Für Spieler, die Handheld-Geräte oder Mobiltelefone verwenden, adressiert diese Änderung direkt Mikroruckler und Worker-Thread-Stalls in Titeln, die häufig Depth- und Stencil-Buffer aktualisieren. Während Desktop-GPUs standardmäßig oft gecachte Mappings für Staging-Speicher bereitstellen, sind mobile GPUs und die zugehörigen Treiber wesentlich empfindlicher gegenüber der Art und Weise, wie auf den Speicher zugegriffen wird. Durch die Optimierung des Datenflusses an die architektonischen Gegebenheiten der ARM-Hardware erreicht das Vulkan-Backend konsistentere Frametimes. Diese Optimierung ist besonders relevant für Spiele, die auf komplexen Depth-Stencil-Operationen basieren, und stellt sicher, dass die Emulation flüssig bleibt, ohne den Overhead ineffizienter Speicherzugriffsmuster, die zuvor die Rendering-Pipeline behinderten."
+    },
+    {
+      "type": "heading",
+      "text": "Verifizierung und technische Verfeinerung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Implementierung wurde mithilfe automatisierter Profiling-Agenten verifiziert, um sicherzustellen, dass die Logik über verschiedene Formate hinweg, einschließlich eD24UnormS8Uint und eD32SfloatS8Uint, bitgenau bleibt. Durch die Vermeidung von Heap-Allokationen und das klein halten der Stack-Frames behält die neue Entpackungslogik einen geringen Speicherbedarf bei und liefert gleichzeitig die notwendigen Leistungssteigerungen. Entwickler können die Wirksamkeit dieser Änderung durch die Überwachung der Worker-Thread-Auslastung während tiefenlastiger Szenen bestätigen. Diese architektonische Verfeinerung dient künftig als Vorlage für die Handhabung anderer Staging-Speicheroperationen innerhalb des Azahar Vulkan-Renderers, wobei cache-freundliche Datentransformationen priorisiert werden, um die Kompatibilität und Geschwindigkeit über verschiedene Hardwarekonfigurationen hinweg, einschließlich mobiler und Desktop-Plattformen, zu maximieren."
+    }
+  ]
+}

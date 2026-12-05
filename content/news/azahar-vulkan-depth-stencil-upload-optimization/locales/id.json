@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-depth-stencil-upload-optimization",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Mengoptimalkan Unggahan Depth-Stencil untuk Rendering Vulkan",
+  "summary": "Azahar meningkatkan performa renderer Vulkan pada perangkat keras seluler dengan menyusun ulang cara data depth dan stencil dibongkar (unpacked), sehingga mengurangi hambatan memori pada perangkat berbasis ARM.",
+  "heroAlt": "Tampilan jarak dekat layar atas Nintendo 3DS yang menampilkan lingkungan game 3D.",
+  "searchKeywords": [
+    "Azahar",
+    "Vulkan",
+    "depth-stencil",
+    "Adreno",
+    "emulasi seluler",
+    "mobile emulation",
+    "optimasi performa",
+    "performance optimization",
+    "arsitektur ARM",
+    "ARM architecture"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2942",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mengidentifikasi Hambatan Memori yang Tidak Di-cache"
+    },
+    {
+      "type": "paragraph",
+      "text": "Selama pembuatan profil (profiling) renderer Vulkan baru-baru ini pada perangkat keras seluler, khususnya Adreno 740 yang ditemukan pada perangkat seperti AYN Thor, pengembang mengidentifikasi hambatan performa yang signifikan dalam proses pembongkaran depth-stencil. Masalah ini berpusat pada fungsi UnpackDepthStencil, yang menunjukkan instruksi per clock (IPC) yang sangat rendah selama frame yang memerlukan unggahan D24S8. Perlambatan ini terjadi karena staging buffer unggahan biasanya dialokasikan sebagai host-visible dan coherent, namun tidak memiliki properti host-cached. Pada perangkat berbasis ARM, konfigurasi ini sering kali menghasilkan memori write-combined, yang membuat manipulasi per piksel secara langsung menjadi sangat tidak efisien karena kurangnya lapisan cache tradisional yang dapat digunakan CPU selama operasi baca-modifikasi-tulis."
+    },
+    {
+      "type": "heading",
+      "text": "Menerapkan Logika Pembongkaran Berbasis Chunk"
+    },
+    {
+      "type": "paragraph",
+      "text": "Untuk mengatasi hambatan ini, renderer sekarang menggunakan strategi pembongkaran berbasis chunk yang memanfaatkan RAM sistem yang di-cache. Alih-alih melakukan operasi baca-modifikasi-tulis secara langsung di dalam memori staging yang tidak di-cache, kode yang diperbarui memproses data dalam kenaikan tetap 1024 piksel. Dengan menggunakan array thread_local sebagai buffer sementara, emulator menyalin potongan data ke dalam cache L1 CPU, melakukan pemisahan depth dan stencil yang diperlukan, lalu menulis hasilnya kembali ke memori staging secara massal. Pendekatan ini memastikan bahwa CPU melakukan penulisan sebagai burst cache-line penuh, yang jauh lebih cepat daripada penulisan 4-byte atau 1-byte secara individual ke memori yang tidak di-cache, sehingga secara efektif melewati latensi staging buffer."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada Performa Emulasi Seluler"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bagi pemain yang menggunakan perangkat genggam atau ponsel, perubahan ini secara langsung mengatasi micro-stuttering dan hambatan worker-thread pada judul game yang sering memperbarui buffer depth dan stencil. Meskipun GPU desktop sering kali menyediakan pemetaan yang di-cache untuk memori staging secara default, GPU seluler dan driver terkaitnya jauh lebih sensitif terhadap cara akses memori. Dengan mengoptimalkan aliran data untuk mengakomodasi realitas arsitektur perangkat keras ARM, backend Vulkan mencapai waktu frame yang lebih konsisten. Optimasi ini sangat relevan untuk game yang mengandalkan operasi depth-stencil yang kompleks, memastikan emulasi tetap lancar tanpa overhead dari pola akses memori yang tidak efisien yang sebelumnya menghambat pipeline rendering."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Penyempurnaan Teknis"
+    },
+    {
+      "type": "paragraph",
+      "text": "Implementasi ini diverifikasi menggunakan agen profiling otomatis untuk memastikan bahwa logika tetap akurat secara bit di berbagai format, termasuk eD24UnormS8Uint dan eD32SfloatS8Uint. Dengan menghindari alokasi heap dan menjaga stack frame tetap kecil, logika pembongkaran yang baru mempertahankan jejak memori yang rendah sekaligus memberikan peningkatan performa yang diperlukan. Pengembang dapat mengonfirmasi efikasi perubahan ini dengan memantau penggunaan worker-thread selama adegan yang berat pada depth. Ke depannya, penyempurnaan arsitektur ini berfungsi sebagai templat untuk menangani operasi memori staging lainnya dalam renderer Vulkan Azahar, dengan memprioritaskan transformasi data yang ramah cache untuk memaksimalkan kompatibilitas dan kecepatan di berbagai konfigurasi perangkat keras, termasuk platform seluler maupun desktop."
+    }
+  ]
+}

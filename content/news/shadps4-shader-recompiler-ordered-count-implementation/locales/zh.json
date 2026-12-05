@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-shader-recompiler-ordered-count-implementation",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "为 PlayStation 4 计算着色器实现有序计数操作",
+  "summary": "shadPS4 现已支持 DS_ORDERED_COUNT 操作码，通过模拟全局波前（wave）排序和工作组 ID，实现了计算着色器的精确同步。",
+  "heroAlt": "PlayStation 4 主机光滑哑光与亮面饰面的特写。",
+  "searchKeywords": [
+    "shadPS4",
+    "PS4 模拟器",
+    "shader recompiler",
+    "着色器重编译器",
+    "DS_ORDERED_COUNT",
+    "compute shaders",
+    "计算着色器",
+    "Vulkan",
+    "SPIR-V"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5713",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "有序同步的挑战"
+    },
+    {
+      "type": "paragraph",
+      "text": "在 PlayStation 4 硬件中，GCN 架构提供了用于管理不同执行波前（wave）之间数据的特定指令。DS_ORDERED_COUNT 就是其中之一，它允许着色器根据波前创建的顺序，以严格的序列执行原子操作。此前，这是 shadPS4 着色器重编译器中的一个重大缺失。Vulkan 等标准图形 API 并不自然保证工作组或波前会按特定的全局顺序执行，因为驱动程序可以根据硬件可用性自由调度它们。如果不模拟这种特定行为，依赖顺序数据处理或有序缓冲区追加的计算着色器就会产生非确定性结果或内存损坏。"
+    },
+    {
+      "type": "heading",
+      "text": "模拟硬件波前排序"
+    },
+    {
+      "type": "paragraph",
+      "text": "为了解决这个问题，新的实现方案在 SPIR-V 后端引入了一种复杂的同步机制。重编译器现在手动模拟工作组 ID，而不是使用内置的 Vulkan 变量。这是必要的，因为宿主驱动程序通常以不一致的顺序启动工作组，这与客户机的预期不符。通过使用宿主分配的缓冲区来跟踪计数器，模拟器强制波前进行自旋等待（spin-wait），直到全局计数器与它们特定的波前 ID 相匹配。这确保了全局数据共享（GDS）上的原子加法或交换操作能够按照原始 PlayStation 4 着色器代码要求的精确顺序进行，从而保持了执行流的完整性。"
+    },
+    {
+      "type": "heading",
+      "text": "对渲染和稳定性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "对于玩家而言，有序计数的实现是支持复杂计算密集型游戏的关键一步。许多现代游戏利用这些指令来执行光照分箱（light-binning）、透明度管理和高级几何剔除等任务。通过正确处理这些同步原语，模拟器可以避免诸如纹理闪烁、光照效果缺失或因着色器线程无序访问共享资源而导致的软件死锁等常见问题。虽然引入自旋等待和模拟 ID 增加了一些着色器逻辑的复杂性，但对于实现运行复杂的 PlayStation 4 软件所需的架构高精度而言，这是必不可少的，且不会导致视觉退化。"
+    },
+    {
+      "type": "heading",
+      "text": "技术限制与未来开发"
+    },
+    {
+      "type": "paragraph",
+      "text": "当前的实现包含多种排列组合，以处理不同的着色器标志，例如波前是应立即释放计数器还是保留计数器以进行后续操作。然而，一些技术障碍依然存在。该系统目前依赖于生成的 SPIR-V 控制流图在整个波前中保持收敛，而这对于所有可能的着色器配置尚未得到保证。开发人员也在监控是否需要在每次调度之间将计数器重置为零，以完美匹配硬件行为。未来的优化可能会专注于提高工作组规模大于 64 个线程时的性能，确保即使在更多高要求游戏变得可玩时，模拟效率依然保持高效。"
+    }
+  ]
+}

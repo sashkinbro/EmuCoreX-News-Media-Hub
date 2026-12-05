@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-depth-stencil-upload-optimization",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "优化 Vulkan 渲染的深度-模板上传",
+  "summary": "Azahar 通过重构深度和模板数据的解包方式，提升了 Vulkan 渲染器在移动硬件上的性能，减少了基于 ARM 设备上的内存停顿。",
+  "heroAlt": "显示 3D 游戏环境的 Nintendo 3DS 上屏幕特写。",
+  "searchKeywords": [
+    "Azahar",
+    "Vulkan",
+    "depth-stencil",
+    "深度模板",
+    "Adreno",
+    "mobile emulation",
+    "移动端模拟",
+    "performance optimization",
+    "性能优化",
+    "ARM architecture"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2942",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "识别未缓存的内存停顿"
+    },
+    {
+      "type": "paragraph",
+      "text": "在最近对移动硬件（特别是 AYN Thor 等设备中搭载的 Adreno 740）上的 Vulkan 渲染器进行性能分析时，开发人员在深度-模板解包过程中发现了显著的性能瓶颈。问题集中在 UnpackDepthStencil 函数上，该函数在需要 D24S8 上传的帧中表现出极低的每时钟周期指令数 (IPC)。这种减速发生的原因是，上传暂存缓冲区通常被分配为宿主机可见且一致的，但缺乏宿主机缓存属性。在基于 ARM 的设备上，这种配置通常会导致写入合并内存，由于 CPU 在读-改-写操作期间缺乏传统的缓存层，使得直接的逐像素操作效率极低。"
+    },
+    {
+      "type": "heading",
+      "text": "实现分块解包逻辑"
+    },
+    {
+      "type": "paragraph",
+      "text": "为了解决这些停顿，渲染器现在采用了一种利用缓存系统 RAM 的分块解包策略。更新后的代码不再直接在未缓存的暂存内存中执行读-改-写操作，而是以固定的 1024 像素为增量处理数据。通过使用 thread_local 数组作为临时缓冲区，模拟器将数据块复制到 CPU L1 缓存中，执行必要的深度和模板拆分，然后将结果批量写回暂存内存。这种方法确保了 CPU 以完整的缓存行突发方式执行写入，这比对未缓存内存进行单独的 4 字节或 1 字节写入要快得多，从而有效地绕过了暂存缓冲区的延迟。"
+    },
+    {
+      "type": "heading",
+      "text": "对移动端模拟性能的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "对于使用掌机或手机的玩家来说，这一更改直接解决了在频繁更新深度和模板缓冲区的游戏中出现的微卡顿和工作线程停顿问题。虽然桌面级 GPU 通常默认提供暂存内存的缓存映射，但移动 GPU 及其相关驱动程序对内存访问方式更为敏感。通过优化数据流以适应 ARM 硬件的架构特性，Vulkan 后端实现了更稳定的帧时间。这种优化对于依赖复杂深度-模板操作的游戏尤为重要，确保了模拟过程的流畅性，消除了此前阻碍渲染管线的高效内存访问模式所带来的开销。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与技术改进"
+    },
+    {
+      "type": "paragraph",
+      "text": "该实现已通过自动化分析代理进行了验证，以确保逻辑在包括 eD24UnormS8Uint 和 eD32SfloatS8Uint 在内的不同格式下保持位精确。通过避免堆分配并保持栈帧较小，新的解包逻辑在提供必要性能提升的同时保持了较低的内存占用。开发人员可以通过监控深度密集场景下的工作线程利用率来确认此更改的有效性。展望未来，这一架构改进将作为处理 Azahar Vulkan 渲染器中其他暂存内存操作的模板，优先考虑缓存友好的数据转换，以最大限度地提高包括移动和桌面平台在内的各种硬件配置的兼容性和速度。"
+    }
+  ]
+}

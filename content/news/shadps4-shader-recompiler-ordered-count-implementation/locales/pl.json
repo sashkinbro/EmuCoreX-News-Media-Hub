@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-shader-recompiler-ordered-count-implementation",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Implementacja operacji Ordered Count dla shaderów obliczeniowych PlayStation 4",
+  "summary": "shadPS4 obsługuje teraz kod operacji DS_ORDERED_COUNT, umożliwiając precyzyjną synchronizację shaderów obliczeniowych poprzez emulację globalnego porządkowania fal (wave) i identyfikatorów grup roboczych.",
+  "heroAlt": "Zbliżenie na eleganckie matowe i błyszczące wykończenie konsoli PlayStation 4.",
+  "searchKeywords": [
+    "shadPS4",
+    "emulator PS4",
+    "rekompilator shaderów",
+    "DS_ORDERED_COUNT",
+    "shadery obliczeniowe",
+    "Vulkan",
+    "SPIR-V"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Pull request shadPS4 #5713",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Wyzwanie związane z uporządkowaną synchronizacją"
+    },
+    {
+      "type": "paragraph",
+      "text": "W sprzęcie PlayStation 4 architektura GCN zapewnia określone instrukcje do zarządzania danymi pomiędzy różnymi falami (waves) wykonania. Jedną z takich instrukcji jest DS_ORDERED_COUNT, która pozwala shaderom na wykonywanie operacji atomowych w ścisłej sekwencji, opartej na kolejności tworzenia fal. Wcześniej stanowiło to znaczącą lukę w rekompilatorze shaderów shadPS4. Standardowe API graficzne, takie jak Vulkan, nie gwarantują naturalnie, że grupy robocze lub fale będą wykonywane w określonej globalnej kolejności, ponieważ sterowniki mogą dowolnie planować ich pracę w oparciu o dostępność sprzętu. Bez emulacji tego konkretnego zachowania, shadery obliczeniowe polegające na sekwencyjnym przetwarzaniu danych lub uporządkowanym dopisywaniu do bufora generowałyby niedeterministyczne wyniki lub uszkodzenia pamięci."
+    },
+    {
+      "type": "heading",
+      "text": "Emulacja sprzętowego porządkowania fal"
+    },
+    {
+      "type": "paragraph",
+      "text": "Aby rozwiązać ten problem, nowa implementacja wprowadza zaawansowany mechanizm synchronizacji wewnątrz backendu SPIR-V. Rekompilator emuluje teraz identyfikator grupy roboczej ręcznie, zamiast korzystać z wbudowanej zmiennej Vulkan. Jest to konieczne, ponieważ sterowniki hosta często uruchamiają grupy robocze w niespójnej kolejności, która nie odpowiada oczekiwaniom gościa. Dzięki użyciu bufora przydzielonego przez hosta do śledzenia liczników, emulator wymusza na falach oczekiwanie aktywne (spin-wait), dopóki licznik globalny nie dopasuje się do ich konkretnego identyfikatora fali. Zapewnia to, że atomowe dodawania lub zamiany w Global Data Share (GDS) zachodzą w dokładnej sekwencji wymaganej przez oryginalny kod shadera PlayStation 4, utrzymując integralność przepływu wykonania."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na renderowanie i stabilność"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dla graczy implementacja uporządkowanych liczników jest istotnym krokiem w kierunku obsługi złożonych tytułów intensywnie wykorzystujących obliczenia. Wiele nowoczesnych gier wykorzystuje te instrukcje do zadań takich jak light-binning, zarządzanie przezroczystością i zaawansowane usuwanie geometrii (geometry culling). Dzięki poprawnemu obsłużeniu tych prymitywów synchronizacji, emulator może uniknąć typowych problemów, takich jak migotanie tekstur, brakujące efekty świetlne czy zawieszenia, które występują, gdy wątki shaderów uzyskują dostęp do współdzielonych zasobów w niewłaściwej kolejności. Choć wprowadzenie oczekiwania aktywnego i emulowanych identyfikatorów zwiększa nieco złożoność logiki shaderów, jest to niezbędne do osiągnięcia wysokiego poziomu dokładności architektonicznej potrzebnej do uruchamiania zaawansowanego oprogramowania PlayStation 4 bez regresji wizualnych."
+    },
+    {
+      "type": "heading",
+      "text": "Ograniczenia techniczne i przyszły rozwój"
+    },
+    {
+      "type": "paragraph",
+      "text": "Obecna implementacja zawiera kilka permutacji obsługujących różne flagi shaderów, takie jak to, czy fala powinna natychmiast zwolnić licznik, czy zachować go do dalszych operacji. Pozostają jednak pewne przeszkody techniczne. System opiera się obecnie na założeniu, że wygenerowany graf przepływu sterowania SPIR-V jest zbieżny dla całej fali, co nie jest jeszcze gwarantowane dla każdej możliwej konfiguracji shadera. Programiści monitorują również, czy liczniki muszą być resetowane do zera pomiędzy każdym wysłaniem (dispatch), aby idealnie odpowiadać zachowaniu sprzętu. Przyszłe optymalizacje mogą skupić się na poprawie wydajności dla grup roboczych większych niż 64 wątki, zapewniając, że emulacja pozostanie wydajna nawet w miarę udostępniania bardziej wymagających tytułów."
+    }
+  ]
+}

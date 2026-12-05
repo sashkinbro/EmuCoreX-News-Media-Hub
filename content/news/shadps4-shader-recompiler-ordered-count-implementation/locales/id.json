@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-shader-recompiler-ordered-count-implementation",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Mengimplementasikan Operasi Ordered Count untuk Compute Shader PlayStation 4",
+  "summary": "shadPS4 kini mendukung opcode DS_ORDERED_COUNT, yang memungkinkan sinkronisasi presisi untuk compute shader dengan mengemulasi pemesanan wave global dan ID workgroup.",
+  "heroAlt": "Tampilan jarak dekat dari hasil akhir matte dan gloss yang ramping pada konsol PlayStation 4.",
+  "searchKeywords": [
+    "shadPS4",
+    "emulator PS4",
+    "PS4 emulator",
+    "shader recompiler",
+    "kompilator ulang shader",
+    "DS_ORDERED_COUNT",
+    "compute shaders",
+    "Vulkan",
+    "SPIR-V"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5713",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Tantangan Sinkronisasi Terurut"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pada perangkat keras PlayStation 4, arsitektur GCN menyediakan instruksi khusus untuk mengelola data di berbagai wave eksekusi. Salah satu instruksi tersebut adalah DS_ORDERED_COUNT, yang memungkinkan shader untuk melakukan operasi atomik dalam urutan yang ketat berdasarkan urutan pembuatan wave. Sebelumnya, ini merupakan celah yang signifikan dalam recompiler shader shadPS4. API grafis standar seperti Vulkan tidak secara alami menjamin bahwa workgroup atau wave akan dieksekusi dalam urutan global tertentu, karena driver bebas menjadwalkannya berdasarkan ketersediaan perangkat keras. Tanpa mengemulasi perilaku spesifik ini, compute shader yang mengandalkan pemrosesan data sekuensial atau penambahan buffer terurut akan menghasilkan hasil yang tidak deterministik atau kerusakan memori."
+    },
+    {
+      "type": "heading",
+      "text": "Mengemulasi Pemesanan Wave Perangkat Keras"
+    },
+    {
+      "type": "paragraph",
+      "text": "Untuk mengatasi hal ini, implementasi baru memperkenalkan mekanisme sinkronisasi yang canggih di dalam backend SPIR-V. Recompiler sekarang mengemulasi ID workgroup secara manual alih-alih menggunakan variabel bawaan Vulkan. Hal ini diperlukan karena driver host sering kali meluncurkan workgroup dalam urutan yang tidak konsisten yang tidak sesuai dengan ekspektasi guest. Dengan menggunakan buffer yang dialokasikan host untuk melacak penghitung, emulator memaksa wave untuk melakukan spin-wait hingga penghitung global cocok dengan ID wave spesifik mereka. Ini memastikan bahwa penambahan atau pertukaran atomik pada Global Data Share (GDS) terjadi dalam urutan yang tepat sesuai kebutuhan kode shader PlayStation 4 asli, menjaga integritas alur eksekusi."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada Rendering dan Stabilitas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bagi pemain, implementasi ordered count adalah langkah vital menuju dukungan untuk judul game yang kompleks dan berat dalam komputasi. Banyak game modern menggunakan instruksi ini untuk tugas-tugas seperti light-binning, manajemen transparansi, dan culling geometri tingkat lanjut. Dengan menangani primitif sinkronisasi ini dengan benar, emulator dapat menghindari masalah umum seperti tekstur yang berkedip, efek pencahayaan yang hilang, atau soft lock yang terjadi ketika thread shader mengakses sumber daya bersama secara tidak berurutan. Meskipun pengenalan spin-waiting dan ID yang diemulasi menambah kompleksitas pada logika shader, hal ini penting untuk mencapai tingkat akurasi arsitektural tinggi yang diperlukan untuk menjalankan perangkat lunak PlayStation 4 yang canggih tanpa regresi visual."
+    },
+    {
+      "type": "heading",
+      "text": "Kendala Teknis dan Pengembangan di Masa Depan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Implementasi saat ini mencakup beberapa permutasi untuk menangani flag shader yang berbeda, seperti apakah suatu wave harus segera melepaskan penghitung atau menahannya untuk operasi lebih lanjut. Namun, beberapa hambatan teknis masih ada. Sistem saat ini bergantung pada grafik alur kontrol SPIR-V yang dihasilkan agar konvergen di seluruh wave, yang belum dijamin untuk setiap konfigurasi shader yang mungkin. Pengembang juga memantau apakah penghitung perlu diatur ulang ke nol di antara setiap dispatch agar sesuai dengan perilaku perangkat keras secara sempurna. Optimalisasi di masa mendatang mungkin berfokus pada peningkatan kinerja untuk ukuran workgroup yang lebih besar dari 64 thread, memastikan bahwa emulasi tetap efisien bahkan saat judul game yang lebih berat mulai dapat dimainkan."
+    }
+  ]
+}

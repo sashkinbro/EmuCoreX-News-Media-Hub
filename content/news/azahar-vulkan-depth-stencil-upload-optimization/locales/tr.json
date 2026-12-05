@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-depth-stencil-upload-optimization",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vulkan İşleme için Derinlik-Şablon (Depth-Stencil) Yüklemelerini Optimize Etme",
+  "summary": "Azahar, derinlik ve şablon verilerinin paketinden çıkarılma biçimini yeniden yapılandırarak mobil donanımlarda Vulkan oluşturucu performansını iyileştiriyor ve ARM tabanlı cihazlardaki bellek duraksamalarını azaltıyor.",
+  "heroAlt": "Bir 3D oyun ortamını görüntüleyen Nintendo 3DS üst ekranının yakın çekimi.",
+  "searchKeywords": [
+    "Azahar",
+    "Vulkan",
+    "depth-stencil",
+    "derinlik-şablon",
+    "Adreno",
+    "mobile emulation",
+    "mobil emülasyon",
+    "performance optimization",
+    "performans optimizasyonu",
+    "ARM architecture"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2942",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Önbelleğe Alınmamış Bellek Duraksamalarının Belirlenmesi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Mobil donanım üzerinde, özellikle AYN Thor gibi cihazlarda bulunan Adreno 740 üzerinde yapılan son Vulkan oluşturucu profil incelemeleri sırasında, geliştiriciler derinlik-şablon paket açma sürecinde önemli performans darboğazları tespit etti. Sorun, D24S8 yüklemeleri gerektiren kareler sırasında son derece düşük saat başına komut (IPC) sergileyen UnpackDepthStencil işlevinde yoğunlaşıyordu. Bu yavaşlama, yükleme hazırlama arabelleğinin (staging buffer) genellikle ana bilgisayar tarafından görülebilir ve tutarlı olarak ayrılmasına rağmen ana bilgisayar önbellek özelliklerinden yoksun olmasından kaynaklanıyordu. ARM tabanlı cihazlarda bu yapılandırma genellikle birleştirilmiş yazma (write-combined) belleği ile sonuçlanır ve CPU'nun okuma-değiştirme-yazma işlemleri sırasında kullanabileceği geleneksel bir önbellek katmanının eksikliği nedeniyle doğrudan piksel bazlı manipülasyonları son derece verimsiz hale getirir."
+    },
+    {
+      "type": "heading",
+      "text": "Parçalı Paket Açma Mantığının Uygulanması"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bu duraksamaları çözmek için oluşturucu artık önbelleğe alınmış sistem RAM'inden yararlanan parçalı bir paket açma stratejisi kullanıyor. Önbelleğe alınmamış hazırlama belleği içinde doğrudan okuma-değiştirme-yazma işlemleri gerçekleştirmek yerine, güncellenmiş kod verileri sabit 1024 piksellik artışlarla işler. Geçici arabellekler olarak thread_local dizilerini kullanan emülatör, bir veri parçasını CPU L1 önbelleğine kopyalar, gerekli derinlik ve şablon ayırma işlemlerini gerçekleştirir ve ardından sonuçları toplu olarak hazırlama belleğine geri yazar. Bu yaklaşım, CPU'nun yazma işlemlerini tam önbellek satırı patlamaları (cache-line bursts) şeklinde gerçekleştirmesini sağlar; bu, önbelleğe alınmamış belleğe yapılan tekil 4 baytlık veya 1 baytlık yazmalardan önemli ölçüde daha hızlıdır ve hazırlama arabelleğinin gecikmesini etkili bir şekilde atlar."
+    },
+    {
+      "type": "heading",
+      "text": "Mobil Emülasyon Performansı Üzerindeki Etki"
+    },
+    {
+      "type": "paragraph",
+      "text": "El konsolları veya cep telefonları kullanan oyuncular için bu değişiklik, derinlik ve şablon arabelleklerini sık sık güncelleyen oyunlardaki mikro takılmaları ve iş parçacığı (worker-thread) duraksamalarını doğrudan ele alıyor. Masaüstü GPU'ları genellikle hazırlama belleği için varsayılan olarak önbelleğe alınmış eşlemeler sağlasa da, mobil GPU'lar ve bunlarla ilişkili sürücüler bellek erişim biçimlerine karşı çok daha hassastır. Veri akışını ARM donanımının mimari gerçeklerine uyacak şekilde optimize ederek, Vulkan arka ucu daha tutarlı kare süreleri elde eder. Bu optimizasyon, özellikle karmaşık derinlik-şablon işlemlerine dayanan oyunlar için geçerlidir ve emülasyonun, daha önce işleme hattını engelleyen verimsiz bellek erişim modellerinin getirdiği yük olmadan akıcı kalmasını sağlar."
+    },
+    {
+      "type": "heading",
+      "text": "Doğrulama ve Teknik İyileştirme"
+    },
+    {
+      "type": "paragraph",
+      "text": "Uygulama, eD24UnormS8Uint ve eD32SfloatS8Uint dahil olmak üzere farklı formatlarda mantığın bit düzeyinde doğru kaldığından emin olmak için otomatik profil oluşturma araçları kullanılarak doğrulandı. Yığın (heap) tahsislerinden kaçınarak ve yığın (stack) çerçevelerini küçük tutarak, yeni paket açma mantığı düşük bellek kullanımını korurken gerekli performans kazanımlarını sağlar. Geliştiriciler, derinlik ağırlıklı sahneler sırasında iş parçacığı kullanımını izleyerek bu değişikliğin etkinliğini doğrulayabilirler. İleriye dönük olarak, bu mimari iyileştirme, Azahar Vulkan oluşturucusu içindeki diğer hazırlama belleği işlemlerini yönetmek için bir şablon görevi görür ve hem mobil hem de masaüstü platformları dahil olmak üzere çeşitli donanım yapılandırmalarında uyumluluğu ve hızı en üst düzeye çıkarmak için önbellek dostu veri dönüşümlerine öncelik verir."
+    }
+  ]
+}

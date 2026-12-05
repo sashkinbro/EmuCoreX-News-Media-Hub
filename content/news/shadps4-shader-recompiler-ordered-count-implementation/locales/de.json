@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-shader-recompiler-ordered-count-implementation",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Implementierung von Ordered Count-Operationen für PlayStation 4 Compute Shader",
+  "summary": "shadPS4 unterstützt jetzt den DS_ORDERED_COUNT-Opcode, was eine präzise Synchronisation für Compute Shader durch die Emulation der globalen Wave-Reihenfolge und Workgroup-IDs ermöglicht.",
+  "heroAlt": "Eine Nahaufnahme der eleganten matten und glänzenden Oberfläche der PlayStation 4-Konsole.",
+  "searchKeywords": [
+    "shadPS4",
+    "PS4 emulator",
+    "PS4-Emulator",
+    "shader recompiler",
+    "Shader-Rekompilierer",
+    "DS_ORDERED_COUNT",
+    "compute shaders",
+    "Compute Shader",
+    "Vulkan",
+    "SPIR-V"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 Pull Request #5713",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Die Herausforderung der geordneten Synchronisation"
+    },
+    {
+      "type": "paragraph",
+      "text": "In der PlayStation 4-Hardware bietet die GCN-Architektur spezifische Befehle zur Verwaltung von Daten über verschiedene Ausführungs-Waves hinweg. Ein solcher Befehl ist DS_ORDERED_COUNT, der es Shadern ermöglicht, atomare Operationen in einer strikten Sequenz durchzuführen, basierend auf der Reihenfolge, in der die Waves erstellt wurden. Zuvor war dies eine signifikante Lücke im Shader-Rekompilierer von shadPS4. Standard-Grafik-APIs wie Vulkan garantieren von Natur aus nicht, dass Workgroups oder Waves in einer bestimmten globalen Reihenfolge ausgeführt werden, da es den Treibern freisteht, diese basierend auf der Hardwareverfügbarkeit zu planen. Ohne die Emulation dieses spezifischen Verhaltens würden Compute Shader, die auf sequenzieller Datenverarbeitung oder geordneten Buffer-Appends basieren, nicht-deterministische Ergebnisse oder Speicherbeschädigungen erzeugen."
+    },
+    {
+      "type": "heading",
+      "text": "Emulation der Hardware-Wave-Reihenfolge"
+    },
+    {
+      "type": "paragraph",
+      "text": "Um dies zu adressieren, führt die neue Implementierung einen ausgeklügelten Synchronisationsmechanismus innerhalb des SPIR-V-Backends ein. Der Rekompilierer emuliert die Workgroup-ID nun manuell, anstatt die integrierte Vulkan-Variable zu verwenden. Dies ist notwendig, da Host-Treiber Workgroups oft in einer inkonsistenten Reihenfolge starten, die nicht den Erwartungen des Guests entspricht. Durch die Verwendung eines vom Host zugewiesenen Buffers zur Nachverfolgung von Zählern zwingt der Emulator die Waves dazu, im Spin-Wait-Modus zu verweilen, bis der globale Zähler mit ihrer spezifischen Wave-ID übereinstimmt. Dies stellt sicher, dass atomare Additionen oder Swaps im Global Data Share (GDS) in der exakten Sequenz erfolgen, die vom ursprünglichen PlayStation 4-Shader-Code benötigt wird, wodurch die Integrität des Ausführungsflusses gewahrt bleibt."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Rendering und Stabilität"
+    },
+    {
+      "type": "paragraph",
+      "text": "Für Spieler ist die Implementierung von Ordered Counts ein entscheidender Schritt zur Unterstützung komplexer, rechenintensiver Titel. Viele moderne Spiele nutzen diese Befehle für Aufgaben wie Light-Binning, Transparenzverwaltung und fortgeschrittenes Geometry Culling. Durch die korrekte Handhabung dieser Synchronisations-Primitive kann der Emulator häufige Probleme wie flackernde Texturen, fehlende Lichteffekte oder Soft-Locks vermeiden, die auftreten, wenn Shader-Threads ungeordnet auf gemeinsam genutzte Ressourcen zugreifen. Obwohl die Einführung von Spin-Waiting und emulierten IDs die Shader-Logik etwas komplexer macht, ist sie essenziell, um das hohe Maß an architektonischer Genauigkeit zu erreichen, das erforderlich ist, um anspruchsvolle PlayStation 4-Software ohne visuelle Regressionen auszuführen."
+    },
+    {
+      "type": "heading",
+      "text": "Technische Einschränkungen und zukünftige Entwicklung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die aktuelle Implementierung umfasst mehrere Permutationen, um verschiedene Shader-Flags zu handhaben, wie etwa die Frage, ob eine Wave den Zähler sofort freigeben oder für weitere Operationen halten soll. Dennoch bestehen weiterhin einige technische Hürden. Das System verlässt sich derzeit darauf, dass der generierte SPIR-V-Kontrollflussgraph über die gesamte Wave hinweg konvergent ist, was noch nicht für jede mögliche Shader-Konfiguration garantiert ist. Entwickler überwachen zudem, ob Zähler zwischen jedem Dispatch auf null zurückgesetzt werden müssen, um das Hardwareverhalten perfekt abzubilden. Zukünftige Optimierungen könnten sich auf die Leistungsverbesserung bei Workgroup-Größen von mehr als 64 Threads konzentrieren, um sicherzustellen, dass die Emulation auch dann effizient bleibt, wenn anspruchsvollere Titel spielbar werden."
+    }
+  ]
+}

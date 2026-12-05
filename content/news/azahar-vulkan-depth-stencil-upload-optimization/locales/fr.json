@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-depth-stencil-upload-optimization",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Optimisation des transferts Depth-Stencil pour le rendu Vulkan",
+  "summary": "Azahar améliore les performances du moteur de rendu Vulkan sur matériel mobile en restructurant la manière dont les données de profondeur et de stencil sont décompressées, réduisant ainsi les blocages mémoire sur les appareils basés sur ARM.",
+  "heroAlt": "Un gros plan de l'écran supérieur de la Nintendo 3DS affichant un environnement de jeu en 3D.",
+  "searchKeywords": [
+    "Azahar",
+    "Vulkan",
+    "depth-stencil",
+    "profondeur-stencil",
+    "Adreno",
+    "émulation mobile",
+    "optimisation des performances",
+    "architecture ARM"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "Pull request Azahar #2942",
+    "implementation": "Correctif et revue"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identification des blocages de mémoire non mise en cache"
+    },
+    {
+      "type": "paragraph",
+      "text": "Lors d'un profilage récent du moteur de rendu Vulkan sur matériel mobile, plus précisément sur l'Adreno 740 présent dans des appareils comme l'AYN Thor, les développeurs ont identifié des goulots d'étranglement significatifs dans le processus de décompression depth-stencil. Le problème se concentrait sur la fonction UnpackDepthStencil, qui présentait un nombre d'instructions par cycle (IPC) extrêmement faible lors des images nécessitant des transferts D24S8. Ce ralentissement se produisait parce que le tampon de transfert (staging buffer) est généralement alloué comme étant visible par l'hôte et cohérent, mais dépourvu de propriétés de mise en cache hôte. Sur les appareils basés sur ARM, cette configuration entraîne souvent une mémoire à écriture combinée (write-combined), rendant les manipulations directes par pixel extrêmement inefficaces en raison de l'absence d'une couche de cache traditionnelle que le CPU pourrait utiliser lors des opérations de lecture-modification-écriture."
+    },
+    {
+      "type": "heading",
+      "text": "Mise en œuvre d'une logique de décompression par blocs"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour résoudre ces blocages, le moteur de rendu utilise désormais une stratégie de décompression par blocs qui tire parti de la RAM système mise en cache. Au lieu d'effectuer des opérations de lecture-modification-écriture directement dans la mémoire de transfert non mise en cache, le code mis à jour traite les données par incréments fixes de 1024 pixels. En utilisant des tableaux thread_local comme tampons temporaires, l'émulateur copie un bloc de données dans le cache L1 du CPU, effectue la séparation nécessaire de la profondeur et du stencil, puis réécrit les résultats dans la mémoire de transfert en masse. Cette approche garantit que le CPU effectue les écritures sous forme de rafales de lignes de cache complètes, ce qui est nettement plus rapide que les écritures individuelles de 4 octets ou 1 octet vers une mémoire non mise en cache, contournant ainsi efficacement la latence du tampon de transfert."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur les performances de l'émulation mobile"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour les joueurs utilisant des consoles portables ou des téléphones mobiles, ce changement résout directement les micro-saccades et les blocages des threads de travail dans les titres qui mettent fréquemment à jour les tampons de profondeur et de stencil. Alors que les GPU de bureau fournissent souvent des mappages mis en cache pour la mémoire de transfert par défaut, les GPU mobiles et leurs pilotes associés sont beaucoup plus sensibles à la manière dont la mémoire est accédée. En optimisant le flux de données pour s'adapter aux réalités architecturales du matériel ARM, le backend Vulkan obtient des temps d'image plus cohérents. Cette optimisation est particulièrement pertinente pour les jeux qui reposent sur des opérations complexes de depth-stencil, garantissant que l'émulation reste fluide sans la surcharge des modèles d'accès mémoire inefficaces qui entravaient auparavant le pipeline de rendu."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et raffinement technique"
+    },
+    {
+      "type": "paragraph",
+      "text": "La mise en œuvre a été vérifiée à l'aide d'agents de profilage automatisés pour garantir que la logique reste précise au niveau du bit sur différents formats, notamment eD24UnormS8Uint et eD32SfloatS8Uint. En évitant les allocations sur le tas et en gardant les cadres de pile (stack frames) petits, la nouvelle logique de décompression maintient une faible empreinte mémoire tout en offrant les gains de performance nécessaires. Les développeurs peuvent confirmer l'efficacité de ce changement en surveillant l'utilisation des threads de travail lors des scènes intensives en profondeur. À l'avenir, ce raffinement architectural servira de modèle pour gérer d'autres opérations de mémoire de transfert au sein du moteur de rendu Vulkan d'Azahar, en privilégiant des transformations de données adaptées au cache pour maximiser la compatibilité et la vitesse sur diverses configurations matérielles, y compris les plateformes mobiles et de bureau."
+    }
+  ]
+}

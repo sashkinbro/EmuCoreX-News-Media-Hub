@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-depth-stencil-upload-optimization",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Optymalizacja przesyłania buforów Depth-Stencil w renderowaniu Vulkan",
+  "summary": "Azahar poprawia wydajność renderera Vulkan na sprzęcie mobilnym poprzez restrukturyzację sposobu rozpakowywania danych głębi i szablonu (depth-stencil), redukując przestoje pamięci na urządzeniach z architekturą ARM.",
+  "heroAlt": "Zbliżenie na górny ekran konsoli Nintendo 3DS wyświetlający środowisko gry 3D.",
+  "searchKeywords": [
+    "Azahar",
+    "Vulkan",
+    "depth-stencil",
+    "Adreno",
+    "emulacja mobilna",
+    "optymalizacja wydajności",
+    "architektura ARM"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2942",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identyfikacja przestojów pamięci bez cache"
+    },
+    {
+      "type": "paragraph",
+      "text": "Podczas niedawnego profilowania renderera Vulkan na sprzęcie mobilnym, a konkretnie na układzie Adreno 740 znajdującym się w urządzeniach takich jak AYN Thor, programiści zidentyfikowali znaczące wąskie gardła wydajnościowe w procesie rozpakowywania danych depth-stencil. Problem koncentrował się wokół funkcji UnpackDepthStencil, która wykazywała ekstremalnie niską liczbę instrukcji na cykl zegara (IPC) podczas klatek wymagających przesyłania danych D24S8. To spowolnienie występowało, ponieważ bufor tymczasowy (staging buffer) jest zazwyczaj alokowany jako widoczny dla hosta i spójny, ale pozbawiony właściwości cache'owania po stronie hosta. Na urządzeniach z architekturą ARM taka konfiguracja często skutkuje pamięcią typu write-combined, co sprawia, że bezpośrednie manipulacje na poziomie pikseli są skrajnie nieefektywne ze względu na brak tradycyjnej warstwy cache, z której procesor mógłby korzystać podczas operacji odczyt-modyfikacja-zapis."
+    },
+    {
+      "type": "heading",
+      "text": "Wdrożenie logiki rozpakowywania blokowego"
+    },
+    {
+      "type": "paragraph",
+      "text": "Aby wyeliminować te przestoje, renderer wykorzystuje teraz strategię rozpakowywania blokowego, która korzysta z cache'owanej pamięci RAM systemu. Zamiast wykonywać operacje odczyt-modyfikacja-zapis bezpośrednio w niecache'owanej pamięci staging, zaktualizowany kod przetwarza dane w stałych przyrostach po 1024 piksele. Używając tablic thread_local jako buforów tymczasowych, emulator kopiuje blok danych do pamięci podręcznej L1 procesora, wykonuje niezbędny podział głębi i szablonu, a następnie zapisuje wyniki z powrotem do pamięci staging w trybie zbiorczym. Takie podejście zapewnia, że procesor wykonuje zapisy jako pełne serie linii cache'u, co jest znacznie szybsze niż pojedyncze zapisy 4-bajtowe lub 1-bajtowe do pamięci bez cache, skutecznie omijając opóźnienia bufora staging."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na wydajność emulacji mobilnej"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dla graczy korzystających z urządzeń przenośnych lub telefonów komórkowych ta zmiana bezpośrednio rozwiązuje problem mikroprzycięć i przestojów wątków roboczych w tytułach, które często aktualizują bufory głębi i szablonu. Podczas gdy desktopowe GPU zazwyczaj domyślnie zapewniają mapowania cache'owane dla pamięci staging, mobilne GPU i powiązane z nimi sterowniki są znacznie bardziej wrażliwe na sposób dostępu do pamięci. Dzięki optymalizacji przepływu danych w celu dostosowania się do architektonicznych realiów sprzętu ARM, backend Vulkan osiąga bardziej stabilny czas generowania klatek. Ta optymalizacja jest szczególnie istotna dla gier opierających się na złożonych operacjach depth-stencil, zapewniając płynność emulacji bez narzutu nieefektywnych wzorców dostępu do pamięci, które wcześniej spowalniały potok renderowania."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i dopracowanie techniczne"
+    },
+    {
+      "type": "paragraph",
+      "text": "Implementacja została zweryfikowana przy użyciu zautomatyzowanych agentów profilujących, aby upewnić się, że logika pozostaje bitowo dokładna dla różnych formatów, w tym eD24UnormS8Uint oraz eD32SfloatS8Uint. Dzięki unikaniu alokacji na stercie i utrzymywaniu małych ramek stosu, nowa logika rozpakowywania zachowuje niski ślad pamięciowy, zapewniając jednocześnie niezbędne zyski wydajnościowe. Programiści mogą potwierdzić skuteczność tej zmiany, monitorując wykorzystanie wątków roboczych podczas scen intensywnie korzystających z głębi. W przyszłości to udoskonalenie architektoniczne posłuży jako szablon do obsługi innych operacji pamięci staging w rendererze Azahar Vulkan, priorytetyzując transformacje danych przyjazne dla cache'u, aby zmaksymalizować kompatybilność i szybkość na różnych konfiguracjach sprzętowych, w tym zarówno na platformach mobilnych, jak i stacjonarnych."
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-shader-recompiler-ordered-count-implementation",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Implementace operací Ordered Count pro shadery typu Compute na PlayStation 4",
+  "summary": "shadPS4 nyní podporuje instrukci DS_ORDERED_COUNT, která umožňuje přesnou synchronizaci shaderů typu Compute pomocí emulace globálního řazení vln (wave) a ID pracovních skupin.",
+  "heroAlt": "Detailní záběr na elegantní matný a lesklý povrch konzole PlayStation 4.",
+  "searchKeywords": [
+    "shadPS4",
+    "PS4 emulátor",
+    "shader recompiler",
+    "DS_ORDERED_COUNT",
+    "compute shadery",
+    "Vulkan",
+    "SPIR-V",
+    "výpočetní shadery"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5713",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Výzva v podobě řazené synchronizace"
+    },
+    {
+      "type": "paragraph",
+      "text": "V hardwaru PlayStation 4 poskytuje architektura GCN specifické instrukce pro správu dat napříč různými vlnami (waves) provádění. Jednou z takových instrukcí je DS_ORDERED_COUNT, která shaderům umožňuje provádět atomické operace v přísném pořadí založeném na tom, v jakém pořadí byly vlny vytvořeny. Dříve se jednalo o významnou mezeru v shader rekompilátoru shadPS4. Standardní grafická API, jako je Vulkan, přirozeně nezaručují, že se pracovní skupiny nebo vlny budou provádět v určitém globálním pořadí, protože ovladače je mohou plánovat podle dostupnosti hardwaru. Bez emulace tohoto specifického chování by shadery typu Compute, které spoléhají na sekvenční zpracování dat nebo řazené doplňování do bufferů, produkovaly nedeterministické výsledky nebo způsobovaly poškození paměti."
+    },
+    {
+      "type": "heading",
+      "text": "Emulace hardwarového řazení vln"
+    },
+    {
+      "type": "paragraph",
+      "text": "Aby se tento problém vyřešil, nová implementace zavádí sofistikovaný synchronizační mechanismus v rámci backendu SPIR-V. Rekompilátor nyní emuluje ID pracovní skupiny manuálně namísto použití vestavěné proměnné Vulkanu. To je nutné, protože hostitelské ovladače často spouštějí pracovní skupiny v nekonzistentním pořadí, které neodpovídá očekávání hostovaného systému (guest). Pomocí bufferu přiděleného hostitelem pro sledování čítačů emulátor nutí vlny čekat (spin-wait), dokud globální čítač neodpovídá jejich specifickému ID vlny. Tím je zajištěno, že atomické sčítání nebo záměny v Global Data Share (GDS) probíhají v přesném pořadí vyžadovaném původním kódem shaderu pro PlayStation 4, čímž se zachovává integrita toku provádění."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na vykreslování a stabilitu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pro hráče je implementace řazených počtů (ordered counts) zásadním krokem k podpoře komplexních titulů náročných na výpočty. Mnoho moderních her využívá tyto instrukce pro úlohy, jako je light-binning, správa průhlednosti a pokročilé ořezávání geometrie (geometry culling). Správným zpracováním těchto synchronizačních primitiv může emulátor předejít běžným problémům, jako je blikání textur, chybějící světelné efekty nebo záseky, ke kterým dochází, když vlákna shaderu přistupují ke sdíleným prostředkům mimo pořadí. Ačkoliv zavedení čekacích smyček (spin-waiting) a emulovaných ID přidává logice shaderů určitou složitost, je to nezbytné pro dosažení vysoké úrovně architektonické přesnosti potřebné ke spouštění sofistikovaného softwaru pro PlayStation 4 bez vizuálních regresí."
+    },
+    {
+      "type": "heading",
+      "text": "Technická omezení a budoucí vývoj"
+    },
+    {
+      "type": "paragraph",
+      "text": "Současná implementace zahrnuje několik permutací pro zpracování různých příznaků shaderů, například zda má vlna uvolnit čítač okamžitě, nebo jej podržet pro další operace. Přesto však zůstávají určité technické překážky. Systém v současnosti spoléhá na to, že generovaný řídicí graf toku (control flow graph) SPIR-V je konvergentní napříč celou vlnou, což zatím není zaručeno pro každou možnou konfiguraci shaderu. Vývojáři také sledují, zda je nutné mezi každým odesláním (dispatch) resetovat čítače na nulu, aby přesně odpovídaly chování hardwaru. Budoucí optimalizace se mohou zaměřit na zlepšení výkonu pro pracovní skupiny větší než 64 vláken, čímž se zajistí, že emulace zůstane efektivní i v době, kdy budou hratelné i náročnější tituly."
+    }
+  ]
+}

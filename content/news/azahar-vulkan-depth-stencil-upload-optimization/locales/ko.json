@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-depth-stencil-upload-optimization",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vulkan 렌더링을 위한 Depth-Stencil 업로드 최적화",
+  "summary": "Azahar는 모바일 하드웨어에서 depth 및 stencil 데이터의 압축 해제 방식을 재구조화하여 ARM 기반 기기의 메모리 스톨을 줄임으로써 Vulkan 렌더러 성능을 향상시킵니다.",
+  "heroAlt": "3D 게임 환경을 표시하는 Nintendo 3DS 상단 화면의 근접 촬영 사진.",
+  "searchKeywords": [
+    "Azahar",
+    "Vulkan",
+    "depth-stencil",
+    "깊이-스텐실",
+    "Adreno",
+    "mobile emulation",
+    "모바일 에뮬레이션",
+    "performance optimization",
+    "성능 최적화",
+    "ARM architecture"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2942",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "캐시되지 않은 메모리 스톨 식별"
+    },
+    {
+      "type": "paragraph",
+      "text": "최근 AYN Thor와 같은 기기에 탑재된 Adreno 740 등 모바일 하드웨어에서 Vulkan 렌더러를 프로파일링하는 동안, 개발자들은 depth-stencil 압축 해제 과정에서 심각한 성능 병목 현상을 확인했습니다. 이 문제는 D24S8 업로드가 필요한 프레임에서 극도로 낮은 클럭당 명령어 수(IPC)를 보인 UnpackDepthStencil 함수에 집중되었습니다. 이러한 속도 저하는 업로드 스테이징 버퍼가 일반적으로 호스트 가시성(host-visible) 및 일관성(coherent)을 갖지만 호스트 캐시 속성이 부족하기 때문에 발생합니다. ARM 기반 기기에서 이러한 구성은 종종 쓰기 결합(write-combined) 메모리 결과를 초래하며, CPU가 읽기-수정-쓰기 작업 중에 활용할 수 있는 전통적인 캐시 계층이 없어 직접적인 픽셀 단위 조작을 매우 비효율적으로 만듭니다."
+    },
+    {
+      "type": "heading",
+      "text": "청크 단위 압축 해제 로직 구현"
+    },
+    {
+      "type": "paragraph",
+      "text": "이러한 스톨을 해결하기 위해 렌더러는 이제 캐시된 시스템 RAM을 활용하는 청크 단위 압축 해제 전략을 사용합니다. 캐시되지 않은 스테이징 메모리 내에서 직접 읽기-수정-쓰기 작업을 수행하는 대신, 업데이트된 코드는 데이터를 1024픽셀 단위로 고정하여 처리합니다. thread_local 배열을 임시 버퍼로 사용하여 에뮬레이터는 데이터 청크를 CPU L1 캐시로 복사하고 필요한 depth 및 stencil 분할을 수행한 다음, 결과를 스테이징 메모리에 일괄적으로 다시 씁니다. 이 접근 방식은 CPU가 쓰기 작업을 전체 캐시 라인 버스트로 수행하도록 보장하며, 이는 캐시되지 않은 메모리에 개별적인 4바이트 또는 1바이트 쓰기를 수행하는 것보다 훨씬 빠르고 스테이징 버퍼의 지연 시간을 효과적으로 우회합니다."
+    },
+    {
+      "type": "heading",
+      "text": "모바일 에뮬레이션 성능에 미치는 영향"
+    },
+    {
+      "type": "paragraph",
+      "text": "핸드헬드 기기나 휴대폰을 사용하는 플레이어의 경우, 이 변경 사항은 depth 및 stencil 버퍼를 자주 업데이트하는 타이틀에서 발생하는 마이크로 스터터링과 워커 스레드 스톨을 직접적으로 해결합니다. 데스크톱 GPU는 기본적으로 스테이징 메모리에 대한 캐시된 매핑을 제공하는 경우가 많지만, 모바일 GPU와 관련 드라이버는 메모리 액세스 방식에 훨씬 더 민감합니다. ARM 하드웨어의 아키텍처적 현실에 맞게 데이터 흐름을 최적화함으로써 Vulkan 백엔드는 더 일관된 프레임 타임을 달성합니다. 이 최적화는 복잡한 depth-stencil 작업에 의존하는 게임에 특히 유효하며, 이전에 렌더링 파이프라인을 방해했던 비효율적인 메모리 액세스 패턴의 오버헤드 없이 에뮬레이션이 원활하게 유지되도록 합니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 기술적 개선"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 구현은 eD24UnormS8Uint 및 eD32SfloatS8Uint를 포함한 다양한 형식에서 로직이 비트 단위로 정확하게 유지되는지 확인하기 위해 자동화된 프로파일링 에이전트를 사용하여 검증되었습니다. 힙 할당을 피하고 스택 프레임을 작게 유지함으로써 새로운 압축 해제 로직은 낮은 메모리 점유율을 유지하면서 필요한 성능 향상을 제공합니다. 개발자는 depth가 많은 장면에서 워커 스레드 사용량을 모니터링하여 이 변경 사항의 효능을 확인할 수 있습니다. 앞으로 이 아키텍처 개선은 Azahar Vulkan 렌더러 내의 다른 스테이징 메모리 작업을 처리하기 위한 템플릿 역할을 하며, 모바일 및 데스크톱 플랫폼을 포함한 다양한 하드웨어 구성에서 호환성과 속도를 극대화하기 위해 캐시 친화적인 데이터 변환을 우선시할 것입니다."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-shader-recompiler-ordered-count-implementation",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Implementing Ordered Count Operations for PlayStation 4 Compute Shaders",
+  "summary": "shadPS4 now supports the DS_ORDERED_COUNT opcode, enabling precise synchronization for compute shaders by emulating global wave ordering and workgroup IDs.",
+  "heroAlt": "A close-up of the PlayStation 4 console's sleek matte and gloss finish.",
+  "searchKeywords": [
+    "shadPS4",
+    "PS4 emulator",
+    "shader recompiler",
+    "DS_ORDERED_COUNT",
+    "compute shaders",
+    "Vulkan",
+    "SPIR-V"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5713",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "The Challenge of Ordered Synchronization"
+    },
+    {
+      "type": "paragraph",
+      "text": "In PlayStation 4 hardware, the GCN architecture provides specific instructions for managing data across different waves of execution. One such instruction is DS_ORDERED_COUNT, which allows shaders to perform atomic operations in a strict sequence based on the order in which waves were created. Previously, this was a significant gap in the shadPS4 shader recompiler. Standard graphics APIs like Vulkan do not naturally guarantee that workgroups or waves will execute in a specific global order, as drivers are free to schedule them based on hardware availability. Without emulating this specific behavior, compute shaders that rely on sequential data processing or ordered buffer appends would produce non-deterministic results or memory corruption."
+    },
+    {
+      "type": "heading",
+      "text": "Emulating Hardware Wave Ordering"
+    },
+    {
+      "type": "paragraph",
+      "text": "To address this, the new implementation introduces a sophisticated synchronization mechanism within the SPIR-V backend. The recompiler now emulates the workgroup ID manually instead of using the built-in Vulkan variable. This is necessary because host drivers often launch workgroups in an inconsistent order that does not match the guest's expectations. By using a host-allocated buffer to track counters, the emulator forces waves to spin-wait until the global counter matches their specific wave ID. This ensures that atomic additions or swaps on the Global Data Share (GDS) occur in the exact sequence required by the original PlayStation 4 shader code, maintaining the integrity of the execution flow."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on Rendering and Stability"
+    },
+    {
+      "type": "paragraph",
+      "text": "For players, the implementation of ordered counts is a vital step toward supporting complex compute-heavy titles. Many modern games utilize these instructions for tasks such as light-binning, transparency management, and advanced geometry culling. By correctly handling these synchronization primitives, the emulator can avoid common issues like flickering textures, missing lighting effects, or soft locks that occur when shader threads access shared resources out of order. While the introduction of spin-waiting and emulated IDs adds some complexity to the shader logic, it is essential for achieving the high level of architectural accuracy needed to run sophisticated PlayStation 4 software without visual regressions."
+    },
+    {
+      "type": "heading",
+      "text": "Technical Constraints and Future Development"
+    },
+    {
+      "type": "paragraph",
+      "text": "The current implementation includes several permutations to handle different shader flags, such as whether a wave should release the counter immediately or hold it for further operations. However, some technical hurdles remain. The system currently relies on the generated SPIR-V control flow graph being convergent across the entire wave, which is not yet guaranteed for every possible shader configuration. Developers are also monitoring whether counters need to be reset to zero between every dispatch to match hardware behavior perfectly. Future optimizations may focus on improving performance for workgroup sizes larger than 64 threads, ensuring that the emulation remains efficient even as more demanding titles become playable."
+    }
+  ]
+}

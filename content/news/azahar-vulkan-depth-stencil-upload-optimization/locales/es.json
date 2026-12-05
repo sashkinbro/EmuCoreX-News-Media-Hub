@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-depth-stencil-upload-optimization",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Optimización de cargas de Depth-Stencil para renderizado Vulkan",
+  "summary": "Azahar mejora el rendimiento del renderizador Vulkan en hardware móvil al reestructurar la forma en que se descomprimen los datos de profundidad y stencil, reduciendo las pausas de memoria en dispositivos basados en ARM.",
+  "heroAlt": "Un primer plano de la pantalla superior de una Nintendo 3DS mostrando un entorno de juego en 3D.",
+  "searchKeywords": [
+    "Azahar",
+    "Vulkan",
+    "depth-stencil",
+    "profundidad-stencil",
+    "Adreno",
+    "mobile emulation",
+    "emulación móvil",
+    "performance optimization",
+    "optimización de rendimiento",
+    "ARM architecture"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2942",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identificación de pausas de memoria sin caché"
+    },
+    {
+      "type": "paragraph",
+      "text": "Durante el perfilado reciente del renderizador Vulkan en hardware móvil, específicamente en la Adreno 740 presente en dispositivos como la AYN Thor, los desarrolladores identificaron cuellos de botella significativos en el proceso de descompresión de depth-stencil. El problema se centraba en la función UnpackDepthStencil, que mostraba instrucciones por ciclo (IPC) extremadamente bajas durante los fotogramas que requerían cargas D24S8. Esta ralentización ocurría porque el búfer de preparación (staging buffer) de carga se asigna normalmente como visible para el host y coherente, pero carece de propiedades de caché de host. En dispositivos basados en ARM, esta configuración a menudo resulta en memoria de escritura combinada (write-combined), lo que hace que las manipulaciones directas por píxel sean extremadamente ineficientes debido a la falta de una capa de caché tradicional que la CPU pueda utilizar durante las operaciones de lectura-modificación-escritura."
+    },
+    {
+      "type": "heading",
+      "text": "Implementación de lógica de descompresión por fragmentos"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para resolver estas pausas, el renderizador ahora utiliza una estrategia de descompresión por fragmentos que aprovecha la memoria RAM del sistema con caché. En lugar de realizar operaciones de lectura-modificación-escritura directamente dentro de la memoria de preparación sin caché, el código actualizado procesa los datos en incrementos fijos de 1024 píxeles. Mediante el uso de arrays thread_local como búferes temporales, el emulador copia un fragmento de datos en la caché L1 de la CPU, realiza la división necesaria de profundidad y stencil, y luego escribe los resultados de vuelta en la memoria de preparación de forma masiva. Este enfoque asegura que la CPU realice las escrituras como ráfagas completas de línea de caché, lo cual es significativamente más rápido que las escrituras individuales de 4 bytes o 1 byte en memoria sin caché, evitando eficazmente la latencia del búfer de preparación."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en el rendimiento de la emulación móvil"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para los jugadores que utilizan dispositivos portátiles o teléfonos móviles, este cambio aborda directamente la micro-tartamudez y las pausas en los hilos de trabajo en títulos que actualizan frecuentemente los búferes de profundidad y stencil. Si bien las GPU de escritorio a menudo proporcionan mapeos con caché para la memoria de preparación de forma predeterminada, las GPU móviles y sus controladores asociados son mucho más sensibles a cómo se accede a la memoria. Al optimizar el flujo de datos para adaptarse a las realidades arquitectónicas del hardware ARM, el backend de Vulkan logra tiempos de fotograma más consistentes. Esta optimización es particularmente relevante para juegos que dependen de operaciones complejas de depth-stencil, asegurando que la emulación permanezca fluida sin la sobrecarga de patrones de acceso a memoria ineficientes que anteriormente obstaculizaban la canalización de renderizado."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y refinamiento técnico"
+    },
+    {
+      "type": "paragraph",
+      "text": "La implementación fue verificada utilizando agentes de perfilado automatizados para asegurar que la lógica permanezca precisa a nivel de bits en diferentes formatos, incluyendo eD24UnormS8Uint y eD32SfloatS8Uint. Al evitar asignaciones en el montón (heap) y mantener los marcos de pila pequeños, la nueva lógica de descompresión mantiene un bajo uso de memoria mientras proporciona las ganancias de rendimiento necesarias. Los desarrolladores pueden confirmar la eficacia de este cambio monitoreando la utilización de los hilos de trabajo durante escenas con mucha profundidad. De cara al futuro, este refinamiento arquitectónico sirve como plantilla para manejar otras operaciones de memoria de preparación dentro del renderizador Vulkan de Azahar, priorizando transformaciones de datos amigables con la caché para maximizar la compatibilidad y la velocidad en diversas configuraciones de hardware, incluyendo plataformas móviles y de escritorio."
+    }
+  ]
+}

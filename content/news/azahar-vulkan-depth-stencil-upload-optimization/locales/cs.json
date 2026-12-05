@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-depth-stencil-upload-optimization",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Optimalizace nahrávání hloubkového a šablonového vyrovnávacího paměti (depth-stencil) pro Vulkan rendering",
+  "summary": "Azahar zlepšuje výkon Vulkan rendereru na mobilním hardwaru restrukturalizací způsobu rozbalování dat hloubky a šablony, čímž snižuje paměťové prodlevy na zařízeních s architekturou ARM.",
+  "heroAlt": "Detail horní obrazovky Nintendo 3DS zobrazující 3D herní prostředí.",
+  "searchKeywords": [
+    "Azahar",
+    "Vulkan",
+    "depth-stencil",
+    "hloubka a šablona",
+    "Adreno",
+    "mobilní emulace",
+    "optimalizace výkonu",
+    "ARM architektura"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2942",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identifikace prodlev neuložené paměti (uncached memory stalls)"
+    },
+    {
+      "type": "paragraph",
+      "text": "Během nedávného profilování Vulkan rendereru na mobilním hardwaru, konkrétně na čipu Adreno 740 nalezeném v zařízeních jako AYN Thor, vývojáři identifikovali významná úzká hrdla výkonu v procesu rozbalování depth-stencil dat. Problém se soustředil na funkci UnpackDepthStencil, která vykazovala extrémně nízký počet instrukcí na takt (IPC) během snímků vyžadujících nahrávání D24S8. Toto zpomalení nastalo, protože staging buffer pro nahrávání je obvykle alokován jako host-visible a coherent, ale postrádá vlastnosti host-cached. Na zařízeních s architekturou ARM tato konfigurace často vede k paměti typu write-combined, což činí přímé manipulace po pixelech extrémně neefektivními kvůli absenci tradiční vrstvy mezipaměti, kterou by CPU mohlo využít během operací čtení-úprava-zápis (read-modify-write)."
+    },
+    {
+      "type": "heading",
+      "text": "Implementace logiky rozbalování po částech (chunked unpacking)"
+    },
+    {
+      "type": "paragraph",
+      "text": "K vyřešení těchto prodlev nyní renderer využívá strategii rozbalování po částech, která využívá systémovou RAM s mezipamětí. Namísto provádění operací čtení-úprava-zápis přímo v neuložené staging paměti, aktualizovaný kód zpracovává data v pevných přírůstcích po 1024 pixelech. Pomocí polí thread_local jako dočasných bufferů emulátor zkopíruje část dat do L1 mezipaměti CPU, provede nezbytné rozdělení hloubky a šablony a poté zapíše výsledky zpět do staging paměti hromadně. Tento přístup zajišťuje, že CPU provádí zápisy jako kompletní dávky cache-line, což je výrazně rychlejší než individuální 4bajtové nebo 1bajtové zápisy do neuložené paměti, čímž efektivně obchází latenci staging bufferu."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na výkon mobilní emulace"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pro hráče používající kapesní zařízení nebo mobilní telefony tato změna přímo řeší mikro-zasekávání a prodlevy pracovních vláken (worker-thread stalls) v titulech, které často aktualizují hloubkové a šablonové vyrovnávací paměti. Zatímco desktopové GPU často poskytují mapování s mezipamětí pro staging paměť standardně, mobilní GPU a jejich přidružené ovladače jsou mnohem citlivější na způsob přístupu k paměti. Optimalizací toku dat tak, aby vyhovoval architektonickým realitám hardwaru ARM, dosahuje Vulkan backend konzistentnějších časů snímků. Tato optimalizace je obzvláště relevantní pro hry, které spoléhají na komplexní depth-stencil operace, a zajišťuje, že emulace zůstává plynulá bez režie neefektivních vzorců přístupu k paměti, které dříve brzdily vykreslovací pipeline."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a technické upřesnění"
+    },
+    {
+      "type": "paragraph",
+      "text": "Implementace byla ověřena pomocí automatizovaných profilovacích agentů, aby bylo zajištěno, že logika zůstává bitově přesná napříč různými formáty, včetně eD24UnormS8Uint a eD32SfloatS8Uint. Tím, že se vyhnula alokacím na haldě (heap) a udržela rámce zásobníku (stack frames) malé, si nová logika rozbalování udržuje nízké nároky na paměť a zároveň poskytuje nezbytné zvýšení výkonu. Vývojáři mohou potvrdit účinnost této změny sledováním vytížení pracovních vláken během scén náročných na hloubku. Do budoucna slouží toto architektonické upřesnění jako šablona pro zpracování dalších operací se staging pamětí v rámci Azahar Vulkan rendereru, přičemž upřednostňuje transformace dat šetrné k mezipaměti pro maximalizaci kompatibility a rychlosti napříč různými hardwarovými konfiguracemi, včetně mobilních i desktopových platforem."
+    }
+  ]
+}
