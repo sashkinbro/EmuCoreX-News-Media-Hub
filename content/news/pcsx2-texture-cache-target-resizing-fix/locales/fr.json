@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-texture-cache-target-resizing-fix",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 étend les cibles du cache de textures lors du préchargement pour éviter la troncature",
+  "summary": "PCSX2 agrandit désormais les cibles de rendu lors du préchargement des textures lorsque leur zone de données valide dépasse leur taille allouée, évitant ainsi les échecs de recherche dans Valkyrie Profile 2.",
+  "heroAlt": "Gros plan incliné du châssis d'une console PlayStation 2 noire montrant le tiroir à disque avant et les ports de manette.",
+  "searchKeywords": [
+    "PCSX2",
+    "PlayStation 2",
+    "texture cache",
+    "cache de textures",
+    "GSTextureCache",
+    "Valkyrie Profile 2",
+    "graphics synthesizer",
+    "synthétiseur graphique"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15288",
+    "implementation": "Correctif et revue"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Troncature de cible dans le cache de textures matériel"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dans le moteur de rendu matériel de PCSX2, le cache de textures du Graphics Synthesizer gère les dispositions de mémoire complexes et la réinterprétation des cibles que les jeux utilisent pour recycler la mémoire vidéo. Suite à des améliorations antérieures de la gestion des cibles, un cas limite est apparu lors du préchargement des cibles de texture, où une cible allouée finissait par être plus petite que la zone de mémoire valide qu'elle devait contenir. Lorsque les dimensions de la cible ne correspondaient pas à l'étendue complète de ces données valides, la cible était tronquée. Cette troncature involontaire empêchait l'émulateur de conserver les limites complètes de la texture, provoquant l'échec des recherches de source ultérieures lorsque le moteur de rendu matériel tentait d'échantillonner la surface mise en cache."
+    },
+    {
+      "type": "heading",
+      "text": "Évaluation des limites pour agrandir les cibles préchargées"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour résoudre ce problème, la logique de préchargement dans le cache de textures matériel a été retravaillée afin de comparer les dimensions de la cible avec les limites des données valides avant d'effectuer les copies. Plutôt que de dériver la hauteur strictement à partir des décalages de page verticaux et des limites de page qui se chevauchent, la routine calcule désormais à la fois la hauteur et la largeur en utilisant les valeurs maximales entre la région valide et les dimensions précédentes. Si la hauteur ou la largeur calculée dépasse la taille actuelle non mise à l'échelle de la cible de destination, le cache de textures signale que la cible doit être redimensionnée. Cela garantit que la cible s'agrandit suffisamment pour accueillir toutes les données de pixels valides avant que toute opération de copie de texture n'ait lieu."
+    },
+    {
+      "type": "heading",
+      "text": "Restauration des textures dans Valkyrie Profile 2"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour les joueurs, le dimensionnement correct des cibles préchargées corrige les anomalies visuelles où les textures ne parvenaient pas à s'afficher ou disparaissaient complètement dans les titres concernés. La principale victime de l'échec de recherche précédent était Valkyrie Profile 2, où les surfaces de préchargement tronquées empêchaient le moteur de rendu de trouver les données de texture source attendues lors des passes de rendu. Avec des cibles s'agrandissant désormais pour englober leurs limites valides complètes, le moteur de rendu matériel localise et échantillonne correctement les surfaces mises en cache. Cette correction préserve la précision visuelle des techniques complexes de composition d'images sans obliger les joueurs à compromettre la fidélité visuelle en revenant au moteur de rendu logiciel."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification du redimensionnement du cache dans les jeux"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le test de ce changement se concentre principalement sur Valkyrie Profile 2 pour confirmer que les passes de rendu précédemment défectueuses affichent des images propres sans graphismes manquants sur les backends matériels comme Direct3D et Vulkan. Étant donné que la réallocation dynamique des cibles interagit directement avec les limites de la mémoire vidéo de l'hôte, le cache de textures conserve des solutions de secours vers le CPU si une opération de redimensionnement échoue en raison de contraintes de ressources. Au-delà de Valkyrie Profile 2, la vérification de cet ajustement implique de tester d'autres titres PlayStation 2 qui chevauchent fréquemment les cibles de rendu et relient les framebuffers, garantissant que l'agrandissement dynamique des cibles n'introduit pas de surcharge d'allocation mémoire inattendue ou de régression ailleurs."
+    }
+  ]
+}

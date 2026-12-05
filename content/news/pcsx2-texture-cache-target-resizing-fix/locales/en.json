@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-texture-cache-target-resizing-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 Expands Texture Cache Targets During Preload to Prevent Truncation",
+  "summary": "PCSX2 now grows render targets during texture preloading when their valid data region exceeds their allocated size, preventing lookup failures in Valkyrie Profile 2.",
+  "heroAlt": "Angled close-up of a black PlayStation 2 console chassis showing the front disc tray and controller ports.",
+  "searchKeywords": [
+    "PCSX2",
+    "PlayStation 2",
+    "texture cache",
+    "GSTextureCache",
+    "Valkyrie Profile 2",
+    "graphics synthesizer"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15288",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Target Truncation in the Hardware Texture Cache"
+    },
+    {
+      "type": "paragraph",
+      "text": "In PCSX2's hardware renderer, the Graphics Synthesizer texture cache handles the complex memory layouts and target reinterpretation that games use to recycle video memory. Following earlier improvements to target handling, an edge case emerged during texture target preloading where an allocated target ended up smaller than the valid memory region it needed to hold. When the target dimensions failed to match the full extent of this valid data, the target became truncated. This unintended truncation prevented the emulator from retaining the full texture bounds, causing subsequent source lookups to miss when the hardware renderer attempted to sample the cached surface."
+    },
+    {
+      "type": "heading",
+      "text": "Evaluating Bounds to Grow Preloaded Targets"
+    },
+    {
+      "type": "paragraph",
+      "text": "To resolve the issue, the preloading logic in the hardware texture cache was reworked to compare target dimensions against the valid data bounds before performing copies. Rather than deriving height strictly from vertical page offsets and overlapping page limits, the routine now computes both height and width using the maximum values between the valid region and previous dimensions. If either the computed height or width exceeds the destination target's current unscaled size, the texture cache flags the target to be resized. This guarantees the target expands sufficiently to accommodate all valid pixel data before any texture copy operations take place."
+    },
+    {
+      "type": "heading",
+      "text": "Restoring Textures in Valkyrie Profile 2"
+    },
+    {
+      "type": "paragraph",
+      "text": "For players, correctly sizing preloaded targets fixes visual anomalies where textures failed to render or vanished entirely in affected titles. The primary casualty of the previous lookup miss was Valkyrie Profile 2, where truncated preload surfaces prevented the renderer from finding the expected source texture data during rendering passes. With the targets now expanding to encompass their complete valid bounds, the hardware renderer properly locates and samples cached surfaces. This correction preserves the visual accuracy of complex frame composition techniques without requiring players to compromise visual fidelity by falling back to the software renderer."
+    },
+    {
+      "type": "heading",
+      "text": "Verifying Cache Resizing Across Games"
+    },
+    {
+      "type": "paragraph",
+      "text": "Testing this change primarily focuses on Valkyrie Profile 2 to confirm that previously broken rendering passes display clean imagery without missing graphics across hardware backends like Direct3D and Vulkan. Because dynamic target reallocation directly interacts with host video memory limits, the texture cache retains fallbacks to CPU handling if a resize operation fails due to resource constraints. Beyond Valkyrie Profile 2, verifying this adjustment involves checking other PlayStation 2 titles that frequently overlap render targets and rebind framebuffers, ensuring that growing targets dynamically does not introduce unexpected memory allocation overhead or regression elsewhere."
+    }
+  ]
+}

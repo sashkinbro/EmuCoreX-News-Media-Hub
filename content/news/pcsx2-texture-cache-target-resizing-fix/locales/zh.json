@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-texture-cache-target-resizing-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 在预加载期间扩展纹理缓存目标以防止截断",
+  "summary": "PCSX2 现在在纹理预加载期间，当有效数据区域超过分配大小时会扩大渲染目标，从而防止 Valkyrie Profile 2 中的查找失败。",
+  "heroAlt": "黑色 PlayStation 2 主机机箱的倾斜特写，展示了前置光盘托盘和控制器端口。",
+  "searchKeywords": [
+    "PCSX2",
+    "PlayStation 2",
+    "texture cache",
+    "纹理缓存",
+    "GSTextureCache",
+    "Valkyrie Profile 2",
+    "北欧女神2",
+    "graphics synthesizer",
+    "图形合成器"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15288",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "硬件纹理缓存中的目标截断"
+    },
+    {
+      "type": "paragraph",
+      "text": "在 PCSX2 的硬件渲染器中，Graphics Synthesizer 纹理缓存处理游戏用于回收显存的复杂内存布局和目标重解释。在对目标处理进行早期改进后，纹理目标预加载期间出现了一个边缘情况，即分配的目标最终小于其需要容纳的有效内存区域。当目标尺寸无法匹配此有效数据的全部范围时，目标就会被截断。这种意外的截断导致模拟器无法保留完整的纹理边界，从而在硬件渲染器尝试采样缓存表面时，导致后续的源查找失败。"
+    },
+    {
+      "type": "heading",
+      "text": "评估边界以扩展预加载目标"
+    },
+    {
+      "type": "paragraph",
+      "text": "为了解决这个问题，硬件纹理缓存中的预加载逻辑经过了重构，以便在执行复制之前将目标尺寸与有效数据边界进行比较。该例程现在不再严格从垂直页面偏移量和重叠页面限制中推导高度，而是使用有效区域和先前尺寸之间的最大值来计算高度和宽度。如果计算出的高度或宽度超过了目标渲染目标当前未缩放的尺寸，纹理缓存会标记该目标进行调整大小。这确保了在进行任何纹理复制操作之前，目标能够充分扩展以容纳所有有效的像素数据。"
+    },
+    {
+      "type": "heading",
+      "text": "恢复 Valkyrie Profile 2 中的纹理"
+    },
+    {
+      "type": "paragraph",
+      "text": "对于玩家而言，正确调整预加载目标的大小修复了受影响游戏中纹理无法渲染或完全消失的视觉异常。之前查找失败的主要受害者是 Valkyrie Profile 2，其中截断的预加载表面导致渲染器在渲染过程中无法找到预期的源纹理数据。随着目标现在扩展到包含其完整的有效边界，硬件渲染器可以正确地定位和采样缓存表面。此修正保留了复杂帧合成技术的视觉准确性，而无需玩家通过回退到软件渲染器来牺牲视觉保真度。"
+    },
+    {
+      "type": "heading",
+      "text": "验证跨游戏的缓存调整大小"
+    },
+    {
+      "type": "paragraph",
+      "text": "此项更改的测试主要集中在 Valkyrie Profile 2 上，以确认之前损坏的渲染过程在 Direct3D 和 Vulkan 等硬件后端上能够显示清晰的图像，而不会出现图形丢失。由于动态目标重分配直接与宿主机显存限制交互，如果调整大小操作因资源限制而失败，纹理缓存会保留回退到 CPU 处理的机制。除了 Valkyrie Profile 2 之外，验证此调整还涉及检查其他频繁重叠渲染目标和重新绑定帧缓冲区的 PlayStation 2 游戏，确保动态扩展目标不会在其他地方引入意外的内存分配开销或回归问题。"
+    }
+  ]
+}
