@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-npcommerce2-context-id-online-fix",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Commerce Context 구현을 통한 온라인 연결성 개선",
+  "summary": "Vita3K가 이제 commerce context 생성을 올바르게 처리하여 LittleBigPlanet PS Vita와 같은 타이틀의 온라인 연결 시퀀스에서 발생하던 치명적인 오류를 해결했습니다.",
+  "heroAlt": "다양한 애플리케이션 버블이 있는 홈 화면을 보여주는 PlayStation Vita 휴대용 기기의 근접 촬영 사진.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "PlayStation Vita 에뮬레이터",
+    "npCommerce2",
+    "LittleBigPlanet PS Vita",
+    "online connectivity",
+    "온라인 연결성",
+    "context ID",
+    "컨텍스트 ID"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "network": "네트워크"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4522",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "구현되지 않은 컨텍스트의 문제점"
+    },
+    {
+      "type": "paragraph",
+      "text": "PlayStation Vita의 온라인 생태계는 사용자 세션과 상거래를 관리하기 위해 다양한 모듈에 의존합니다. 그중 하나인 SceNpCommerce2 모듈은 PlayStation Store 및 디지털 거래와 관련된 상호작용을 처리합니다. 이전까지 Vita3K에서 sceNpCommerce2CreateCtx 함수의 구현은 미구현 상태로 표시되어 있었습니다. 이 함수는 호출하는 애플리케이션에 성공 코드를 반환했지만, 제공된 메모리 주소에 유효한 컨텍스트 식별자를 기록하지 못했습니다. 이러한 동작은 초기화 단계를 엄격하게 검증하는 게임들에 심각한 문제를 일으켰습니다. 예를 들어, LittleBigPlanet PS Vita는 온라인 접속을 시도할 때 16개의 개별 검사 시퀀스를 수행합니다. 만약 commerce context 생성 과정에서 유효하지 않거나 null인 식별자가 반환되면, 게임은 전체 연결 시도를 실패로 간주하여 네트워크 기능에 대한 접근을 차단합니다."
+    },
+    {
+      "type": "heading",
+      "text": "상거래를 위한 고유 식별자 생성"
+    },
+    {
+      "type": "paragraph",
+      "text": "이를 해결하기 위해 최신 업데이트에서는 commerce context 생성 프로세스를 위한 기능적 스텁(stub)을 도입했습니다. 에뮬레이터는 단순히 0 값을 반환하는 대신, 내부 커널 상태를 활용하여 고유하고 증가하는 컨텍스트 ID를 생성하고 전달합니다. 이는 커널 환경 내에서 get_next_uid 메서드를 호출함으로써 달성되며, 새로운 컨텍스트에 대한 모든 요청이 0이 아닌 고유한 식별자를 받도록 보장합니다. 또한, 이번 구현에는 게임이 컨텍스트 ID를 위해 제공한 포인터가 유효한지 확인하는 기본적인 오류 검사가 포함되었습니다. 만약 null 포인터가 전달되면, 함수는 특정 상거래 오류 코드를 반환하여 실제 하드웨어의 운영체제에서 예상되는 동작을 모방하고 게임 상태가 안정적으로 유지되도록 합니다."
+    },
+    {
+      "type": "heading",
+      "text": "LittleBigPlanet의 커뮤니티 기능 복구"
+    },
+    {
+      "type": "paragraph",
+      "text": "이번 변경의 주된 이점은 네트워킹 스택을 초기화하기 위해 유효한 commerce context가 필요한 타이틀의 온라인 기능을 복구하는 것입니다. LittleBigPlanet PS Vita의 경우, 이전에는 상거래 단계의 실패로 인해 Cool Levels, Search, My Queue와 같은 모든 온라인 관련 메뉴가 조용히 비활성화되는 현상이 발생했습니다. 게임이 명시적인 오류 메시지를 표시하지 않았기 때문에 사용자가 커뮤니티 기능을 사용할 수 없는 이유를 진단하기 어려웠습니다. 이제 올바른 컨텍스트 ID가 제공됨에 따라, 게임의 내부 상태 머신이 16개의 초기화 단계를 모두 성공적으로 통과할 수 있게 되었습니다. 이를 통해 플레이어는 호환되는 서버 환경에 연결되어 있다면 커뮤니티 서버에 접속하고, 사용자 생성 콘텐츠를 탐색하며, 레벨을 게시하거나 다운로드할 수 있습니다."
+    },
+    {
+      "type": "heading",
+      "text": "현재의 한계 및 향후 개발 방향"
+    },
+    {
+      "type": "paragraph",
+      "text": "이번 업데이트로 연결성이 크게 개선되었지만, 현재의 한계를 인지하는 것이 중요합니다. 구현을 통해 유효한 컨텍스트 ID를 제공하지만, 이러한 호출을 뒷받침하는 기능적인 스토어 백엔드는 여전히 존재하지 않습니다. SceNpCommerce2 모듈 내의 다른 함수들은 여전히 변경되지 않았거나 미구현 상태로 남아 있어, 실제 디지털 구매나 스토어 탐색은 아직 지원되지 않습니다. 또한, 많은 게임에서 상거래 초기화 코드에 도달하려면 성공적인 PlayStation Network 로그인이 필요합니다. 업스트림 Vita3K에는 아직 완전한 PSN 로그인 구현이 포함되어 있지 않으므로, 이 수정 사항은 주로 커스텀 커뮤니티 서버나 특수 네트워크 구성을 사용하는 사용자에게 가장 관련이 있습니다. 개발자는 디버깅 도구를 통해 게임의 연결 상태 머신을 모니터링하여 모든 단계가 완료 상태에 도달하는지 확인함으로써 수정 사항을 검증할 수 있습니다."
+    }
+  ]
+}

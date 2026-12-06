@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-metal-separate-command-queues-performance-boost",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast ottimizza il rendering Metal con doppie code di comando",
+  "summary": "Un nuovo aggiornamento del backend Metal di Flycast introduce code di comando separate per il rendering e la presentazione, eliminando i cali di frame rate sui Mac Intel e riducendo il carico della CPU su tutti i dispositivi macOS.",
+  "heroAlt": "Un primo piano di una console Sega Dreamcast che mostra le porte del controller e la spia di accensione arancione.",
+  "searchKeywords": [
+    "Flycast",
+    "emulatore Dreamcast",
+    "Dreamcast emulator",
+    "Metal API",
+    "prestazioni macOS",
+    "macOS performance",
+    "coda di comando",
+    "command queue",
+    "sincronizzazione grafica",
+    "graphics synchronization"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "Flycast pull request #2653",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identificazione del collo di bottiglia nella sincronizzazione Metal"
+    },
+    {
+      "type": "paragraph",
+      "text": "Su alcune configurazioni macOS, in particolare sui Mac basati su Intel dotati di GPU Radeon Pro, gli utenti di Flycast riscontravano prestazioni incoerenti utilizzando il renderer per-pixel Metal. In titoli come Crazy Taxi, il frame rate scendeva frequentemente fino a 38 fps, nonostante il backend Vulkan mantenesse i 60 fps fissi con le stesse impostazioni. La causa principale è stata identificata in un collo di bottiglia di sincronizzazione in cui le attività di rendering e presentazione condividevano un'unica coda di comando. Con il VSync abilitato, la GPU andava in stallo, costringendo i comandi di rendering di ogni nuovo frame ad attendere nella coda finché la presentazione del frame precedente non fosse stata completamente completata. Questa esecuzione seriale impediva all'hardware di sovrapporre le attività in modo efficiente, portando a un significativo degrado delle prestazioni e a un inutile inattività della CPU in attesa che la GPU liberasse la coda."
+    },
+    {
+      "type": "heading",
+      "text": "Implementazione di doppie code asincrone"
+    },
+    {
+      "type": "paragraph",
+      "text": "Per risolvere il problema, il backend Metal utilizza ora due distinte code di comando: una dedicata al rendering e l'altra alla presentazione. Per mantenere il corretto ordine delle operazioni senza costringere la CPU ad attendere, l'implementazione utilizza due eventi GPU condivisi. La coda di presentazione è istruita ad attendere l'evento di rendering, garantendo che i frame non completati non vengano mai mostrati all'utente. Al contrario, la coda di rendering attende il completamento della presentazione precedente, impedendo all'emulatore di disegnare su una texture che viene ancora copiata sullo schermo. Questa architettura consente alla CPU di inviare il lavoro e tornare immediatamente operativa, rispecchiando l'efficiente comportamento del backend Vulkan e rimuovendo un'attesa di 9ms per frame sul thread di rendering che in precedenza ostacolava le prestazioni."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto sulle prestazioni e sulla precisione dell'emulazione"
+    },
+    {
+      "type": "paragraph",
+      "text": "Queste modifiche forniscono un tangibile aumento delle prestazioni per i giocatori su hardware Mac meno recenti, dove Crazy Taxi mantiene ora 60 fps costanti. Anche sui moderni Apple Silicon come l'M2 Max, la riduzione del carico della CPU migliora l'efficienza complessiva del sistema. Oltre alla velocità pura, la nuova logica di sincronizzazione garantisce la precisione visiva; ad esempio, la rimozione della precedente attesa della CPU nel renderer per-pixel causava inizialmente l'interruzione del lampeggiamento del logo BIOS, ma il nuovo sistema di eventi lato GPU ripristina correttamente questo comportamento. Per le funzionalità che richiedono l'accesso immediato ai dati, come l'emulazione del framebuffer o le operazioni di render-to-texture, l'emulatore esegue ancora le attese necessarie per garantire che la CPU legga i dati corretti e completi del frame prima di procedere, mantenendo la compatibilità con i giochi che leggono dalla VRAM."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e miglioramento della segnalazione degli errori"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gli sviluppatori hanno verificato la stabilità di questo nuovo sistema utilizzando gli strumenti di validazione delle Metal API, che non hanno riportato errori né su piattaforme Intel né su Apple Silicon. I test su diversi titoli come Sonic Adventure 2 e Resident Evil 2 hanno confermato che gli screenshot rimangono accurati rispetto alle versioni precedenti, garantendo l'assenza di regressioni nella qualità del rendering. Inoltre, il sistema di logging è stato perfezionato per essere meno invasivo. Ora attiva un avviso solo se la GPU è effettivamente bloccata per più di 200 millisecondi o se incontra un errore a livello hardware. Ciò previene i falsi positivi di 'GPU busy' che si verificavano in precedenza a causa del leggero ritardo tra il completamento di un'attività da parte della GPU e la marcatura del buffer di comando come completato da parte delle Metal API, fornendo dati diagnostici più accurati per lo sviluppo futuro."
+    }
+  ]
+}

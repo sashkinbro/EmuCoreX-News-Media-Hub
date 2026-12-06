@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-metal-separate-command-queues-performance-boost",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast Optimizes Metal Rendering with Dual Command Queues",
+  "summary": "A new update to Flycast’s Metal backend introduces separate command queues for rendering and presentation, eliminating frame rate drops on Intel Macs and reducing CPU overhead across all macOS devices.",
+  "heroAlt": "A close-up of a Sega Dreamcast console showing the controller ports and the orange power light.",
+  "searchKeywords": [
+    "Flycast",
+    "Dreamcast emulator",
+    "Metal API",
+    "macOS performance",
+    "command queue",
+    "graphics synchronization"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "Flycast pull request #2653",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identifying the Metal Synchronization Bottleneck"
+    },
+    {
+      "type": "paragraph",
+      "text": "On certain macOS configurations, particularly Intel-based Macs equipped with Radeon Pro GPUs, Flycast users experienced inconsistent performance when using the Metal per-pixel renderer. In titles like Crazy Taxi, frame rates would frequently dip as low as 38 fps, despite the Vulkan backend maintaining a locked 60 fps under identical settings. The root cause was identified as a synchronization bottleneck where rendering and presentation tasks shared a single command queue. With VSync enabled, the GPU would stall, forcing each new frame's rendering commands to wait in the queue until the previous frame's presentation was fully completed. This serial execution prevented the hardware from overlapping tasks efficiently, leading to significant performance degradation and unnecessary CPU idling while waiting for the GPU to clear the queue."
+    },
+    {
+      "type": "heading",
+      "text": "Implementing Asynchronous Dual Queues"
+    },
+    {
+      "type": "paragraph",
+      "text": "To resolve this, the Metal backend now utilizes two distinct command queues: one dedicated to rendering and another for presentation. To maintain the correct order of operations without forcing the CPU to wait, the implementation uses two shared GPU events. The presentation queue is instructed to wait for the rendering event, ensuring that unfinished frames are never displayed to the user. Conversely, the rendering queue waits for the previous presentation to finish, preventing the emulator from drawing into a texture that is still being copied to the screen. This architecture allows the CPU to submit work and return immediately, mirroring the efficient behavior of the Vulkan backend and removing a 9ms per-frame wait on the render thread that previously hampered performance."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on Performance and Emulation Accuracy"
+    },
+    {
+      "type": "paragraph",
+      "text": "These changes provide a tangible performance boost for players on older Mac hardware, where Crazy Taxi now maintains a consistent 60 fps. Even on modern Apple Silicon like the M2 Max, the reduction in CPU overhead improves overall system efficiency. Beyond raw speed, the new synchronization logic ensures visual accuracy; for instance, the removal of the previous CPU wait in the per-pixel renderer initially caused the BIOS logo to stop blinking, but the new GPU-side event system restores this behavior correctly. For features that require immediate data access, such as framebuffer emulation or render-to-texture operations, the emulator still performs necessary waits to ensure that the CPU reads back the correct, completed frame data before proceeding, maintaining compatibility with games that read from VRAM."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and Improved Error Reporting"
+    },
+    {
+      "type": "paragraph",
+      "text": "Developers verified the stability of this new system using Metal API validation tools, which reported no errors on either Intel or Apple Silicon platforms. Testing across diverse titles like Sonic Adventure 2 and Resident Evil 2 confirmed that screenshots remain frame-accurate compared to previous versions, ensuring no regressions in rendering quality. Additionally, the logging system has been refined to be less intrusive. It now only triggers a warning if the GPU is genuinely stuck for more than 200 milliseconds or encounters a hardware-level failure. This prevents 'GPU busy' false positives that previously occurred due to the slight delay between a GPU finishing a task and the Metal API marking the command buffer as completed, providing more accurate diagnostic data for future development."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-metal-separate-command-queues-performance-boost",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast 通过双命令队列优化 Metal 渲染",
+  "summary": "Flycast 的 Metal 后端迎来了一次更新，引入了用于渲染和显示的独立命令队列，消除了 Intel Mac 上的帧率下降问题，并降低了所有 macOS 设备上的 CPU 开销。",
+  "heroAlt": "Sega Dreamcast 主机的特写，展示了控制器接口和橙色电源指示灯。",
+  "searchKeywords": [
+    "Flycast",
+    "Dreamcast 模拟器",
+    "Metal API",
+    "macOS 性能",
+    "命令队列",
+    "图形同步",
+    "graphics synchronization"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "Flycast pull request #2653",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "识别 Metal 同步瓶颈"
+    },
+    {
+      "type": "paragraph",
+      "text": "在某些 macOS 配置上，特别是配备 Radeon Pro GPU 的 Intel Mac 上，Flycast 用户在使用 Metal 逐像素渲染器时会遇到性能不稳定的问题。在《疯狂出租车》(Crazy Taxi) 等游戏中，尽管 Vulkan 后端在相同设置下能保持稳定的 60 fps，但帧率却经常跌至 38 fps。根本原因被确定为一个同步瓶颈，即渲染和显示任务共享同一个命令队列。在开启 VSync 的情况下，GPU 会出现停顿，迫使每一帧新的渲染命令必须在队列中等待，直到上一帧的显示任务完全完成。这种串行执行方式阻止了硬件高效地重叠处理任务，导致了严重的性能下降，并在等待 GPU 清空队列时造成了不必要的 CPU 空转。"
+    },
+    {
+      "type": "heading",
+      "text": "实现异步双队列"
+    },
+    {
+      "type": "paragraph",
+      "text": "为了解决这个问题，Metal 后端现在使用两个独立的命令队列：一个专门用于渲染，另一个用于显示。为了在不强制 CPU 等待的情况下保持正确的操作顺序，该实现使用了两个共享的 GPU 事件。显示队列被设定为等待渲染事件，确保未完成的帧永远不会显示给用户。相反，渲染队列会等待上一次显示完成，防止模拟器在仍被复制到屏幕的纹理上进行绘制。这种架构允许 CPU 提交工作后立即返回，模仿了 Vulkan 后端的高效行为，并消除了之前阻碍渲染线程性能的每帧 9 毫秒等待时间。"
+    },
+    {
+      "type": "heading",
+      "text": "对性能和模拟精度的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "这些更改为旧款 Mac 硬件上的玩家提供了显著的性能提升，例如《疯狂出租车》现在可以保持稳定的 60 fps。即使在 M2 Max 等现代 Apple Silicon 上，CPU 开销的减少也提高了整体系统效率。除了原始速度外，新的同步逻辑还确保了视觉精度；例如，之前在逐像素渲染器中移除 CPU 等待曾导致 BIOS 标志停止闪烁，但新的 GPU 端事件系统正确地恢复了此行为。对于需要即时数据访问的功能（如帧缓冲区模拟或渲染到纹理操作），模拟器仍然会执行必要的等待，以确保 CPU 在继续之前读取到正确、完整的帧数据，从而保持与读取 VRAM 游戏的兼容性。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与改进的错误报告"
+    },
+    {
+      "type": "paragraph",
+      "text": "开发人员使用 Metal API 验证工具验证了该新系统的稳定性，在 Intel 和 Apple Silicon 平台上均未报告错误。通过对《索尼克大冒险 2》(Sonic Adventure 2) 和《生化危机 2》(Resident Evil 2) 等多种游戏的测试确认，截图与之前版本相比保持了帧级精度，确保了渲染质量没有倒退。此外，日志系统也进行了优化，减少了干扰。现在只有在 GPU 确实卡顿超过 200 毫秒或遇到硬件级故障时才会触发警告。这避免了之前因 GPU 完成任务与 Metal API 将命令缓冲区标记为完成之间存在微小延迟而导致的“GPU 忙碌”误报，为未来开发提供了更准确的诊断数据。"
+    }
+  ]
+}

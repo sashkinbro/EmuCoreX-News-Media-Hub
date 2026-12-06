@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-metal-separate-command-queues-performance-boost",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast optimiert Metal-Rendering mit dualen Befehlswarteschlangen",
+  "summary": "Ein neues Update für das Metal-Backend von Flycast führt separate Befehlswarteschlangen für Rendering und Präsentation ein, wodurch Framerate-Einbrüche auf Intel-Macs eliminiert und die CPU-Auslastung auf allen macOS-Geräten reduziert werden.",
+  "heroAlt": "Eine Nahaufnahme einer Sega Dreamcast-Konsole, die die Controller-Anschlüsse und die orangefarbene Betriebsanzeige zeigt.",
+  "searchKeywords": [
+    "Flycast",
+    "Dreamcast Emulator",
+    "Metal API",
+    "macOS Performance",
+    "Befehlswarteschlange",
+    "Grafiksynchronisation",
+    "Grafik-Synchronisierung"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Flycast Pull Request #2653",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identifizierung des Metal-Synchronisationsengpasses"
+    },
+    {
+      "type": "paragraph",
+      "text": "Auf bestimmten macOS-Konfigurationen, insbesondere bei Intel-basierten Macs mit Radeon Pro GPUs, erlebten Flycast-Nutzer eine inkonsistente Performance bei der Verwendung des Metal-Per-Pixel-Renderers. In Titeln wie Crazy Taxi fielen die Frameraten häufig auf bis zu 38 fps ab, obwohl das Vulkan-Backend unter identischen Einstellungen stabile 60 fps beibehielt. Die Ursache wurde als Synchronisationsengpass identifiziert, bei dem Rendering- und Präsentationsaufgaben eine einzige Befehlswarteschlange teilten. Bei aktiviertem VSync geriet die GPU ins Stocken, was dazu führte, dass die Rendering-Befehle jedes neuen Frames in der Warteschlange warten mussten, bis die Präsentation des vorherigen Frames vollständig abgeschlossen war. Diese serielle Ausführung verhinderte, dass die Hardware Aufgaben effizient überlappen konnte, was zu einer erheblichen Leistungsminderung und unnötigem CPU-Leerlauf während des Wartens auf das Leeren der Warteschlange durch die GPU führte."
+    },
+    {
+      "type": "heading",
+      "text": "Implementierung asynchroner dualer Warteschlangen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Um dies zu beheben, nutzt das Metal-Backend nun zwei separate Befehlswarteschlangen: eine dediziert für das Rendering und eine für die Präsentation. Um die korrekte Reihenfolge der Operationen beizubehalten, ohne die CPU zum Warten zu zwingen, verwendet die Implementierung zwei gemeinsam genutzte GPU-Events. Die Präsentationswarteschlange ist angewiesen, auf das Rendering-Event zu warten, wodurch sichergestellt wird, dass unfertige Frames niemals dem Benutzer angezeigt werden. Umgekehrt wartet die Rendering-Warteschlange auf den Abschluss der vorherigen Präsentation, was verhindert, dass der Emulator in eine Textur zeichnet, die noch auf den Bildschirm kopiert wird. Diese Architektur ermöglicht es der CPU, Arbeit zu übermitteln und sofort zurückzukehren, was das effiziente Verhalten des Vulkan-Backends widerspiegelt und eine 9ms-Wartezeit pro Frame im Render-Thread eliminiert, die zuvor die Performance beeinträchtigte."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Performance und Emulationsgenauigkeit"
+    },
+    {
+      "type": "paragraph",
+      "text": "Diese Änderungen bieten einen spürbaren Leistungsschub für Spieler auf älterer Mac-Hardware, wo Crazy Taxi nun konstante 60 fps hält. Selbst auf modernem Apple Silicon wie dem M2 Max verbessert die Reduzierung der CPU-Auslastung die allgemeine Systemeffizienz. Über die reine Geschwindigkeit hinaus sorgt die neue Synchronisationslogik für visuelle Genauigkeit; zum Beispiel führte das Entfernen der vorherigen CPU-Wartezeit im Per-Pixel-Renderer dazu, dass das BIOS-Logo nicht mehr blinkte, aber das neue GPU-seitige Event-System stellt dieses Verhalten korrekt wieder her. Für Funktionen, die einen sofortigen Datenzugriff erfordern, wie Framebuffer-Emulation oder Render-to-Texture-Operationen, führt der Emulator weiterhin notwendige Wartezeiten durch, um sicherzustellen, dass die CPU die korrekten, vollständigen Framedaten zurückliest, bevor sie fortfährt, wodurch die Kompatibilität mit Spielen gewahrt bleibt, die aus dem VRAM lesen."
+    },
+    {
+      "type": "heading",
+      "text": "Verifizierung und verbesserte Fehlerberichterstattung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Entwickler verifizierten die Stabilität dieses neuen Systems mithilfe von Metal API-Validierungstools, die auf Intel- und Apple Silicon-Plattformen keine Fehler meldeten. Tests mit verschiedenen Titeln wie Sonic Adventure 2 und Resident Evil 2 bestätigten, dass Screenshots im Vergleich zu früheren Versionen Frame-genau bleiben, was sicherstellt, dass es keine Regressionen bei der Rendering-Qualität gibt. Zusätzlich wurde das Protokollierungssystem verfeinert, um weniger aufdringlich zu sein. Es löst nun nur noch dann eine Warnung aus, wenn die GPU tatsächlich für mehr als 200 Millisekunden blockiert ist oder ein Fehler auf Hardware-Ebene auftritt. Dies verhindert 'GPU busy'-Fehlalarme, die zuvor aufgrund der leichten Verzögerung zwischen dem Abschluss einer Aufgabe durch die GPU und der Markierung des Befehlspuffers als abgeschlossen durch die Metal API auftraten, und liefert präzisere Diagnosedaten für die zukünftige Entwicklung."
+    }
+  ]
+}

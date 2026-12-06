@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-metal-separate-command-queues-performance-boost",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast optimise le rendu Metal avec deux files d'attente de commandes",
+  "summary": "Une nouvelle mise à jour du backend Metal de Flycast introduit des files d'attente de commandes distinctes pour le rendu et la présentation, éliminant les chutes de fréquence d'images sur les Mac Intel et réduisant la charge CPU sur tous les appareils macOS.",
+  "heroAlt": "Un gros plan sur une console Sega Dreamcast montrant les ports manette et le voyant d'alimentation orange.",
+  "searchKeywords": [
+    "Flycast",
+    "émulateur Dreamcast",
+    "Metal API",
+    "performance macOS",
+    "file d'attente de commandes",
+    "synchronisation graphique"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "Flycast pull request #2653",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identification du goulot d'étranglement de la synchronisation Metal"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sur certaines configurations macOS, en particulier les Mac équipés de processeurs Intel avec des GPU Radeon Pro, les utilisateurs de Flycast rencontraient des performances irrégulières lors de l'utilisation du rendu per-pixel Metal. Dans des titres comme Crazy Taxi, le taux de rafraîchissement chutait fréquemment jusqu'à 38 fps, alors que le backend Vulkan maintenait un 60 fps constant avec des paramètres identiques. La cause profonde a été identifiée comme un goulot d'étranglement de synchronisation où les tâches de rendu et de présentation partageaient une seule file d'attente de commandes. Avec VSync activé, le GPU se bloquait, forçant les commandes de rendu de chaque nouvelle image à attendre dans la file d'attente jusqu'à ce que la présentation de l'image précédente soit entièrement terminée. Cette exécution sérielle empêchait le matériel de chevaucher efficacement les tâches, entraînant une dégradation significative des performances et une inactivité inutile du CPU en attendant que le GPU vide la file d'attente."
+    },
+    {
+      "type": "heading",
+      "text": "Mise en œuvre de files d'attente doubles asynchrones"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour résoudre ce problème, le backend Metal utilise désormais deux files d'attente de commandes distinctes : une dédiée au rendu et une autre à la présentation. Afin de maintenir l'ordre correct des opérations sans forcer le CPU à attendre, l'implémentation utilise deux événements GPU partagés. La file d'attente de présentation est instruite d'attendre l'événement de rendu, garantissant que les images inachevées ne sont jamais affichées à l'utilisateur. Inversement, la file d'attente de rendu attend que la présentation précédente soit terminée, empêchant l'émulateur de dessiner dans une texture qui est encore en cours de copie vers l'écran. Cette architecture permet au CPU de soumettre du travail et de reprendre immédiatement, reflétant le comportement efficace du backend Vulkan et supprimant une attente de 9 ms par image sur le thread de rendu qui entravait auparavant les performances."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur les performances et la précision de l'émulation"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ces changements apportent un gain de performance tangible pour les joueurs sur du matériel Mac plus ancien, où Crazy Taxi maintient désormais un 60 fps constant. Même sur les puces Apple Silicon modernes comme la M2 Max, la réduction de la charge CPU améliore l'efficacité globale du système. Au-delà de la vitesse brute, la nouvelle logique de synchronisation assure la précision visuelle ; par exemple, la suppression de l'attente CPU précédente dans le rendu per-pixel empêchait initialement le logo du BIOS de clignoter, mais le nouveau système d'événements côté GPU rétablit ce comportement correctement. Pour les fonctionnalités nécessitant un accès immédiat aux données, telles que l'émulation du framebuffer ou les opérations de rendu vers texture, l'émulateur effectue toujours les attentes nécessaires pour garantir que le CPU lise les données d'image correctes et complètes avant de continuer, maintenant ainsi la compatibilité avec les jeux qui lisent depuis la VRAM."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et amélioration des rapports d'erreurs"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les développeurs ont vérifié la stabilité de ce nouveau système à l'aide d'outils de validation de l'API Metal, qui n'ont signalé aucune erreur sur les plateformes Intel ou Apple Silicon. Les tests sur divers titres comme Sonic Adventure 2 et Resident Evil 2 ont confirmé que les captures d'écran restent fidèles aux versions précédentes, garantissant l'absence de régression dans la qualité du rendu. De plus, le système de journalisation a été affiné pour être moins intrusif. Il ne déclenche désormais un avertissement que si le GPU est réellement bloqué pendant plus de 200 millisecondes ou s'il rencontre une défaillance matérielle. Cela évite les faux positifs 'GPU busy' qui se produisaient auparavant en raison du léger délai entre la fin d'une tâche par le GPU et le marquage du tampon de commande comme terminé par l'API Metal, fournissant ainsi des données de diagnostic plus précises pour le développement futur."
+    }
+  ]
+}

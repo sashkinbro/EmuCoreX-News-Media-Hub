@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-metal-separate-command-queues-performance-boost",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast, Metal İşlemesini İkili Komut Kuyrukları ile Optimize Ediyor",
+  "summary": "Flycast'in Metal arka ucuna gelen yeni bir güncelleme, işleme ve sunum için ayrı komut kuyrukları getirerek Intel Mac'lerdeki kare hızı düşüşlerini ortadan kaldırıyor ve tüm macOS cihazlarında CPU yükünü azaltıyor.",
+  "heroAlt": "Kontrolcü portlarını ve turuncu güç ışığını gösteren bir Sega Dreamcast konsolunun yakın plan görüntüsü.",
+  "searchKeywords": [
+    "Flycast",
+    "Dreamcast emülatörü",
+    "Metal API",
+    "macOS performansı",
+    "komut kuyruğu",
+    "grafik senkronizasyonu",
+    "grafik eşitleme"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "graphics": "Grafikler"
+  },
+  "sourceLabels": {
+    "change": "Flycast pull request #2653",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Metal Senkronizasyon Darboğazının Belirlenmesi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bazı macOS yapılandırmalarında, özellikle Radeon Pro GPU'lara sahip Intel tabanlı Mac'lerde, Flycast kullanıcıları Metal piksel başına işleyiciyi (per-pixel renderer) kullanırken tutarsız bir performans deneyimliyorlardı. Crazy Taxi gibi oyunlarda, Vulkan arka ucu aynı ayarlarda sabit 60 fps değerini korumasına rağmen, kare hızları sıklıkla 38 fps'ye kadar düşüyordu. Temel sorunun, işleme ve sunum görevlerinin tek bir komut kuyruğunu paylaştığı bir senkronizasyon darboğazı olduğu belirlendi. VSync etkinleştirildiğinde, GPU duraksıyor ve her yeni karenin işleme komutlarının, önceki karenin sunumu tamamen tamamlanana kadar kuyrukta beklemesine neden oluyordu. Bu seri yürütme, donanımın görevleri verimli bir şekilde örtüştürmesini engelliyor, bu da ciddi performans düşüşlerine ve GPU'nun kuyruğu temizlemesini beklerken gereksiz CPU boşta kalmalarına yol açıyordu."
+    },
+    {
+      "type": "heading",
+      "text": "Eşzamansız İkili Kuyrukların Uygulanması"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bunu çözmek için Metal arka ucu artık iki ayrı komut kuyruğu kullanıyor: biri işleme, diğeri ise sunum için. İşlemlerin doğru sırasını CPU'yu beklemeye zorlamadan korumak için uygulama, iki paylaşılan GPU olayı (shared GPU events) kullanıyor. Sunum kuyruğuna, işleme olayını beklemesi talimatı verilerek tamamlanmamış karelerin kullanıcıya asla gösterilmemesi sağlanıyor. Buna karşılık, işleme kuyruğu önceki sunumun bitmesini bekleyerek emülatörün hala ekrana kopyalanmakta olan bir dokunun üzerine çizim yapmasını önlüyor. Bu mimari, CPU'nun iş gönderip hemen geri dönmesine olanak tanıyarak Vulkan arka ucunun verimli davranışını yansıtıyor ve daha önce performansı engelleyen işleme iş parçacığındaki (render thread) kare başına 9ms'lik bekleme süresini ortadan kaldırıyor."
+    },
+    {
+      "type": "heading",
+      "text": "Performans ve Emülasyon Doğruluğu Üzerindeki Etki"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bu değişiklikler, Crazy Taxi'nin artık sabit 60 fps değerini koruduğu eski Mac donanımlarındaki oyuncular için somut bir performans artışı sağlıyor. M2 Max gibi modern Apple Silicon cihazlarda bile, CPU yükündeki azalma genel sistem verimliliğini artırıyor. Saf hızın ötesinde, yeni senkronizasyon mantığı görsel doğruluğu da garanti ediyor; örneğin, piksel başına işleyicideki önceki CPU beklemesinin kaldırılması başlangıçta BIOS logosunun yanıp sönmesinin durmasına neden olmuştu, ancak yeni GPU tarafındaki olay sistemi bu davranışı doğru bir şekilde geri yüklüyor. Çerçeve belleği emülasyonu (framebuffer emulation) veya dokuya işleme (render-to-texture) işlemleri gibi anlık veri erişimi gerektiren özellikler için emülatör, CPU'nun devam etmeden önce doğru ve tamamlanmış kare verilerini okuduğundan emin olmak için gerekli beklemeleri yapmaya devam ediyor ve böylece VRAM'den okuma yapan oyunlarla uyumluluğu koruyor."
+    },
+    {
+      "type": "heading",
+      "text": "Doğrulama ve İyileştirilmiş Hata Raporlama"
+    },
+    {
+      "type": "paragraph",
+      "text": "Geliştiriciler, bu yeni sistemin kararlılığını, hem Intel hem de Apple Silicon platformlarında hiçbir hata bildirmeyen Metal API doğrulama araçlarını kullanarak test ettiler. Sonic Adventure 2 ve Resident Evil 2 gibi çeşitli oyunlarda yapılan testler, ekran görüntülerinin önceki sürümlere kıyasla kare bazında doğru kaldığını ve işleme kalitesinde hiçbir gerileme olmadığını doğruladı. Ek olarak, günlük kaydı sistemi daha az müdahaleci olacak şekilde iyileştirildi. Artık yalnızca GPU gerçekten 200 milisaniyeden uzun süre takılırsa veya donanım düzeyinde bir hata ile karşılaşırsa uyarı veriyor. Bu, daha önce bir GPU'nun bir görevi bitirmesi ile Metal API'nin komut arabelleğini tamamlanmış olarak işaretlemesi arasındaki küçük gecikme nedeniyle oluşan 'GPU meşgul' yanlış pozitiflerini önleyerek gelecekteki geliştirmeler için daha doğru tanılama verileri sağlıyor."
+    }
+  ]
+}

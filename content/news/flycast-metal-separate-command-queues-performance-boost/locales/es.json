@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-metal-separate-command-queues-performance-boost",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast optimiza el renderizado Metal con colas de comandos duales",
+  "summary": "Una nueva actualización del backend Metal de Flycast introduce colas de comandos separadas para el renderizado y la presentación, eliminando las caídas de tasa de fotogramas en Macs con Intel y reduciendo la carga de la CPU en todos los dispositivos macOS.",
+  "heroAlt": "Un primer plano de una consola Sega Dreamcast que muestra los puertos del mando y la luz de encendido naranja.",
+  "searchKeywords": [
+    "Flycast",
+    "Dreamcast emulator",
+    "emulador de Dreamcast",
+    "Metal API",
+    "macOS performance",
+    "rendimiento en macOS",
+    "command queue",
+    "cola de comandos",
+    "graphics synchronization",
+    "sincronización de gráficos"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Flycast pull request #2653",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identificación del cuello de botella en la sincronización de Metal"
+    },
+    {
+      "type": "paragraph",
+      "text": "En ciertas configuraciones de macOS, particularmente en Macs basados en Intel equipados con GPUs Radeon Pro, los usuarios de Flycast experimentaban un rendimiento inconsistente al usar el renderizador por píxel de Metal. En títulos como Crazy Taxi, las tasas de fotogramas caían frecuentemente hasta los 38 fps, a pesar de que el backend Vulkan mantenía unos 60 fps estables bajo la misma configuración. La causa raíz se identificó como un cuello de botella de sincronización donde las tareas de renderizado y presentación compartían una única cola de comandos. Con VSync activado, la GPU se bloqueaba, obligando a que los comandos de renderizado de cada nuevo fotograma esperaran en la cola hasta que la presentación del fotograma anterior se completara por completo. Esta ejecución en serie impedía que el hardware superpusiera las tareas de manera eficiente, lo que provocaba una degradación significativa del rendimiento y un tiempo de inactividad innecesario de la CPU mientras esperaba a que la GPU despejara la cola."
+    },
+    {
+      "type": "heading",
+      "text": "Implementación de colas duales asíncronas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para resolver esto, el backend Metal ahora utiliza dos colas de comandos distintas: una dedicada al renderizado y otra para la presentación. Para mantener el orden correcto de las operaciones sin obligar a la CPU a esperar, la implementación utiliza dos eventos de GPU compartidos. La cola de presentación recibe instrucciones de esperar al evento de renderizado, asegurando que los fotogramas inacabados nunca se muestren al usuario. Por el contrario, la cola de renderizado espera a que termine la presentación anterior, evitando que el emulador dibuje en una textura que todavía se está copiando a la pantalla. Esta arquitectura permite que la CPU envíe trabajo y regrese inmediatamente, replicando el comportamiento eficiente del backend Vulkan y eliminando una espera de 9 ms por fotograma en el hilo de renderizado que anteriormente obstaculizaba el rendimiento."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en el rendimiento y la precisión de la emulación"
+    },
+    {
+      "type": "paragraph",
+      "text": "Estos cambios proporcionan un aumento de rendimiento tangible para los jugadores en hardware Mac más antiguo, donde Crazy Taxi ahora mantiene unos 60 fps constantes. Incluso en Apple Silicon moderno como el M2 Max, la reducción en la carga de la CPU mejora la eficiencia general del sistema. Más allá de la velocidad bruta, la nueva lógica de sincronización garantiza la precisión visual; por ejemplo, la eliminación de la espera previa de la CPU en el renderizador por píxel causó inicialmente que el logotipo de la BIOS dejara de parpadear, pero el nuevo sistema de eventos del lado de la GPU restaura este comportamiento correctamente. Para funciones que requieren acceso inmediato a los datos, como la emulación de framebuffer o las operaciones de renderizado a textura, el emulador sigue realizando las esperas necesarias para garantizar que la CPU lea los datos correctos y completos del fotograma antes de continuar, manteniendo la compatibilidad con juegos que leen desde la VRAM."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y mejora en el reporte de errores"
+    },
+    {
+      "type": "paragraph",
+      "text": "Los desarrolladores verificaron la estabilidad de este nuevo sistema utilizando herramientas de validación de la Metal API, las cuales no reportaron errores ni en plataformas Intel ni en Apple Silicon. Las pruebas en diversos títulos como Sonic Adventure 2 y Resident Evil 2 confirmaron que las capturas de pantalla permanecen precisas fotograma a fotograma en comparación con versiones anteriores, asegurando que no haya regresiones en la calidad del renderizado. Además, el sistema de registro se ha refinado para ser menos intrusivo. Ahora solo activa una advertencia si la GPU está realmente bloqueada durante más de 200 milisegundos o encuentra un fallo a nivel de hardware. Esto evita los falsos positivos de 'GPU busy' que ocurrían anteriormente debido al ligero retraso entre que una GPU termina una tarea y la Metal API marca el búfer de comandos como completado, proporcionando datos de diagnóstico más precisos para el desarrollo futuro."
+    }
+  ]
+}

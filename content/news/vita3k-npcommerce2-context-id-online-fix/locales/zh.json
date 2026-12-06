@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-npcommerce2-context-id-online-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "通过实现 Commerce Context 改进在线连接性",
+  "summary": "Vita3K 现在可以正确处理 commerce context 的创建，解决了 LittleBigPlanet PS Vita 等游戏在线连接序列中的一个关键故障点。",
+  "heroAlt": "一张 PlayStation Vita 手持设备的特写，显示了带有各种应用程序气泡的主屏幕。",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "PlayStation Vita 模拟器",
+    "npCommerce2",
+    "LittleBigPlanet PS Vita",
+    "online connectivity",
+    "在线连接性",
+    "context ID",
+    "上下文 ID"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "network": "网络"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4522",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "未实现上下文带来的问题"
+    },
+    {
+      "type": "paragraph",
+      "text": "PlayStation Vita 的在线生态系统依赖于各种模块来管理用户会话和商务活动。其中一个模块 SceNpCommerce2 负责处理与 PlayStation Store 和数字交易相关的交互。此前，Vita3K 对 sceNpCommerce2CreateCtx 函数的实现被标记为未实现。虽然它向调用应用程序返回了成功代码，但未能将有效的上下文标识符写入提供的内存地址。这种行为导致了那些严格验证其初始化步骤的游戏出现严重问题。例如，LittleBigPlanet PS Vita 在尝试上线时会执行十六个不同的检查序列。如果 commerce context 的创建返回无效或空标识符，游戏会将整个连接尝试解释为失败，从而阻止对网络功能的访问。"
+    },
+    {
+      "type": "heading",
+      "text": "为商务生成唯一标识符"
+    },
+    {
+      "type": "paragraph",
+      "text": "为了解决这个问题，最新的更新为 commerce context 创建过程引入了一个功能性存根。模拟器现在不再仅仅返回零值，而是利用内部内核状态来生成并分配唯一的、递增的上下文 ID。这是通过在内核环境中调用 get_next_uid 方法来实现的，确保每个新上下文的请求都能收到一个不同的非零标识符。此外，该实现现在还包括基本的错误检查，以确保游戏为上下文 ID 提供的指针是有效的。如果传递了空指针，函数将返回一个特定的商务错误代码，这模拟了原始硬件操作系统预期的行为，并确保游戏状态保持稳定。"
+    },
+    {
+      "type": "heading",
+      "text": "恢复 LittleBigPlanet 中的社区功能"
+    },
+    {
+      "type": "paragraph",
+      "text": "此项更改的主要好处是恢复了那些需要有效 commerce context 才能初始化其网络栈的游戏的在线功能。在 LittleBigPlanet PS Vita 中，商务步骤的失败此前会导致游戏静默地将所有与在线相关的菜单（如 Cool Levels、Search 和 My Queue）置灰。由于游戏没有显示明确的错误消息，用户很难诊断为什么社区功能无法访问。现在提供了正确的上下文 ID，游戏内部的状态机可以成功通过所有十六个初始化步骤。这使得玩家能够访问社区服务器、浏览用户生成的内容，甚至发布或下载关卡（前提是他们连接到了兼容的服务器环境）。"
+    },
+    {
+      "type": "heading",
+      "text": "当前的局限性与未来发展"
+    },
+    {
+      "type": "paragraph",
+      "text": "虽然此更新显著改善了连接性，但需要注意其当前的局限性。该实现提供了一个有效的上下文 ID，但这些调用背后仍然没有功能性的商店后端。SceNpCommerce2 模块中的其他函数保持不变或未实现，这意味着尚不支持实际的数字购买或商店浏览。此外，在许多游戏中，达到商务初始化代码需要成功登录 PlayStation Network。由于上游 Vita3K 尚未包含完整的 PSN 登录实现，此修复对于使用自定义社区服务器或专用网络配置的用户最为相关。开发人员可以通过调试工具监控游戏的连接状态机，以确保所有步骤都达到完成状态，从而验证此修复。"
+    }
+  ]
+}

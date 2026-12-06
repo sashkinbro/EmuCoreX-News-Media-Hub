@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-metal-separate-command-queues-performance-boost",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast Mengoptimalkan Rendering Metal dengan Dual Command Queues",
+  "summary": "Pembaruan baru pada backend Metal Flycast memperkenalkan command queue terpisah untuk rendering dan presentasi, menghilangkan penurunan frame rate pada Mac berbasis Intel dan mengurangi beban CPU di semua perangkat macOS.",
+  "heroAlt": "Tampilan jarak dekat konsol Sega Dreamcast yang memperlihatkan port kontroler dan lampu daya berwarna oranye.",
+  "searchKeywords": [
+    "Flycast",
+    "Emulator Dreamcast",
+    "Metal API",
+    "Performa macOS",
+    "Command queue",
+    "Sinkronisasi grafis"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Flycast pull request #2653",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mengidentifikasi Bottleneck Sinkronisasi Metal"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pada konfigurasi macOS tertentu, terutama Mac berbasis Intel yang dilengkapi GPU Radeon Pro, pengguna Flycast mengalami performa yang tidak konsisten saat menggunakan renderer per-pixel Metal. Dalam judul game seperti Crazy Taxi, frame rate sering turun hingga 38 fps, meskipun backend Vulkan mampu mempertahankan 60 fps yang stabil dengan pengaturan yang sama. Akar masalahnya diidentifikasi sebagai bottleneck sinkronisasi di mana tugas rendering dan presentasi berbagi satu command queue yang sama. Dengan VSync diaktifkan, GPU akan terhenti, memaksa perintah rendering frame baru untuk menunggu dalam antrean hingga presentasi frame sebelumnya selesai sepenuhnya. Eksekusi serial ini mencegah perangkat keras melakukan tumpang tindih tugas secara efisien, yang menyebabkan penurunan performa yang signifikan dan CPU yang menganggur secara tidak perlu saat menunggu GPU mengosongkan antrean."
+    },
+    {
+      "type": "heading",
+      "text": "Menerapkan Dual Queues Asinkron"
+    },
+    {
+      "type": "paragraph",
+      "text": "Untuk mengatasi hal ini, backend Metal sekarang menggunakan dua command queue yang berbeda: satu khusus untuk rendering dan satu lagi untuk presentasi. Untuk menjaga urutan operasi yang benar tanpa memaksa CPU menunggu, implementasi ini menggunakan dua event GPU bersama. Antrean presentasi diinstruksikan untuk menunggu event rendering, memastikan frame yang belum selesai tidak pernah ditampilkan kepada pengguna. Sebaliknya, antrean rendering menunggu presentasi sebelumnya selesai, mencegah emulator menggambar ke dalam tekstur yang masih disalin ke layar. Arsitektur ini memungkinkan CPU untuk mengirimkan pekerjaan dan langsung kembali, meniru perilaku efisien dari backend Vulkan dan menghilangkan waktu tunggu 9ms per-frame pada thread render yang sebelumnya menghambat performa."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada Performa dan Akurasi Emulasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perubahan ini memberikan peningkatan performa yang nyata bagi pemain di perangkat keras Mac yang lebih lama, di mana Crazy Taxi sekarang mempertahankan 60 fps yang konsisten. Bahkan pada Apple Silicon modern seperti M2 Max, pengurangan beban CPU meningkatkan efisiensi sistem secara keseluruhan. Di luar kecepatan mentah, logika sinkronisasi baru ini memastikan akurasi visual; sebagai contoh, penghapusan waktu tunggu CPU sebelumnya pada renderer per-pixel sempat menyebabkan logo BIOS berhenti berkedip, namun sistem event sisi GPU yang baru memulihkan perilaku ini dengan benar. Untuk fitur yang memerlukan akses data instan, seperti emulasi framebuffer atau operasi render-to-texture, emulator tetap melakukan penantian yang diperlukan untuk memastikan CPU membaca kembali data frame yang benar dan lengkap sebelum melanjutkan, menjaga kompatibilitas dengan game yang membaca dari VRAM."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Pelaporan Error yang Ditingkatkan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pengembang memverifikasi stabilitas sistem baru ini menggunakan alat validasi Metal API, yang tidak melaporkan error pada platform Intel maupun Apple Silicon. Pengujian di berbagai judul game seperti Sonic Adventure 2 dan Resident Evil 2 mengonfirmasi bahwa tangkapan layar tetap akurat frame demi frame dibandingkan versi sebelumnya, memastikan tidak ada regresi dalam kualitas rendering. Selain itu, sistem logging telah disempurnakan agar tidak terlalu mengganggu. Sistem ini sekarang hanya memicu peringatan jika GPU benar-benar macet selama lebih dari 200 milidetik atau mengalami kegagalan tingkat perangkat keras. Hal ini mencegah positif palsu 'GPU busy' yang sebelumnya terjadi karena sedikit jeda antara GPU yang menyelesaikan tugas dan Metal API yang menandai command buffer sebagai selesai, sehingga memberikan data diagnostik yang lebih akurat untuk pengembangan di masa mendatang."
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-metal-separate-command-queues-performance-boost",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast otimiza renderização Metal com filas de comando duplas",
+  "summary": "Uma nova atualização para o backend Metal do Flycast introduz filas de comando separadas para renderização e apresentação, eliminando quedas de taxa de quadros em Macs Intel e reduzindo a sobrecarga da CPU em todos os dispositivos macOS.",
+  "heroAlt": "Um close-up de um console Sega Dreamcast mostrando as portas do controle e a luz de energia laranja.",
+  "searchKeywords": [
+    "Flycast",
+    "emulador de Dreamcast",
+    "Metal API",
+    "desempenho macOS",
+    "fila de comando",
+    "sincronização gráfica",
+    "emulação",
+    "gráficos"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Flycast pull request #2653",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identificando o gargalo de sincronização do Metal"
+    },
+    {
+      "type": "paragraph",
+      "text": "Em certas configurações do macOS, particularmente Macs baseados em Intel equipados com GPUs Radeon Pro, os usuários do Flycast experimentaram desempenho inconsistente ao usar o renderizador per-pixel do Metal. Em títulos como Crazy Taxi, as taxas de quadros frequentemente caíam para 38 fps, apesar de o backend Vulkan manter 60 fps travados sob as mesmas configurações. A causa raiz foi identificada como um gargalo de sincronização onde as tarefas de renderização e apresentação compartilhavam uma única fila de comando. Com o VSync ativado, a GPU travava, forçando os comandos de renderização de cada novo quadro a esperar na fila até que a apresentação do quadro anterior fosse totalmente concluída. Essa execução serial impedia que o hardware sobrepusesse tarefas de forma eficiente, levando a uma degradação significativa de desempenho e a uma ociosidade desnecessária da CPU enquanto esperava que a GPU limpasse a fila."
+    },
+    {
+      "type": "heading",
+      "text": "Implementando filas duplas assíncronas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para resolver isso, o backend Metal agora utiliza duas filas de comando distintas: uma dedicada à renderização e outra para a apresentação. Para manter a ordem correta das operações sem forçar a CPU a esperar, a implementação usa dois eventos de GPU compartilhados. A fila de apresentação é instruída a esperar pelo evento de renderização, garantindo que quadros inacabados nunca sejam exibidos ao usuário. Por outro lado, a fila de renderização espera pela conclusão da apresentação anterior, impedindo que o emulador desenhe em uma textura que ainda está sendo copiada para a tela. Essa arquitetura permite que a CPU envie trabalho e retorne imediatamente, espelhando o comportamento eficiente do backend Vulkan e removendo uma espera de 9ms por quadro na thread de renderização que anteriormente prejudicava o desempenho."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto no desempenho e na precisão da emulação"
+    },
+    {
+      "type": "paragraph",
+      "text": "Essas mudanças proporcionam um aumento tangível de desempenho para jogadores em hardware Mac mais antigo, onde Crazy Taxi agora mantém constantes 60 fps. Mesmo em Apple Silicon moderno, como o M2 Max, a redução na sobrecarga da CPU melhora a eficiência geral do sistema. Além da velocidade bruta, a nova lógica de sincronização garante precisão visual; por exemplo, a remoção da espera anterior da CPU no renderizador per-pixel inicialmente fez com que o logotipo da BIOS parasse de piscar, mas o novo sistema de eventos do lado da GPU restaura esse comportamento corretamente. Para recursos que exigem acesso imediato a dados, como emulação de framebuffer ou operações de render-to-texture, o emulador ainda realiza as esperas necessárias para garantir que a CPU leia os dados corretos e completos do quadro antes de prosseguir, mantendo a compatibilidade com jogos que leem da VRAM."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e relatório de erros aprimorado"
+    },
+    {
+      "type": "paragraph",
+      "text": "Os desenvolvedores verificaram a estabilidade deste novo sistema usando ferramentas de validação da Metal API, que não relataram erros em plataformas Intel ou Apple Silicon. Testes em diversos títulos como Sonic Adventure 2 e Resident Evil 2 confirmaram que as capturas de tela permanecem precisas em relação às versões anteriores, garantindo que não houvesse regressões na qualidade de renderização. Além disso, o sistema de log foi refinado para ser menos intrusivo. Ele agora só dispara um aviso se a GPU estiver genuinamente travada por mais de 200 milissegundos ou encontrar uma falha no nível de hardware. Isso evita falsos positivos de 'GPU busy' que ocorriam anteriormente devido ao leve atraso entre uma GPU terminar uma tarefa e a Metal API marcar o buffer de comando como concluído, fornecendo dados de diagnóstico mais precisos para o desenvolvimento futuro."
+    }
+  ]
+}

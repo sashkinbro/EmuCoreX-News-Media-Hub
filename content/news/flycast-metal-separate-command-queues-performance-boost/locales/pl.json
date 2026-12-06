@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-metal-separate-command-queues-performance-boost",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast optymalizuje renderowanie Metal za pomocą podwójnych kolejek poleceń",
+  "summary": "Nowa aktualizacja backendu Metal w Flycast wprowadza oddzielne kolejki poleceń dla renderowania i prezentacji, eliminując spadki liczby klatek na sekundę na komputerach Mac z procesorami Intel oraz zmniejszając obciążenie CPU na wszystkich urządzeniach z systemem macOS.",
+  "heroAlt": "Zbliżenie na konsolę Sega Dreamcast pokazujące porty kontrolerów i pomarańczową diodę zasilania.",
+  "searchKeywords": [
+    "Flycast",
+    "emulator Dreamcast",
+    "Metal API",
+    "wydajność macOS",
+    "kolejka poleceń",
+    "synchronizacja grafiki",
+    "emulacja",
+    "grafika"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Flycast pull request #2653",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identyfikacja wąskiego gardła synchronizacji Metal"
+    },
+    {
+      "type": "paragraph",
+      "text": "W niektórych konfiguracjach macOS, szczególnie na komputerach Mac z procesorami Intel wyposażonych w GPU Radeon Pro, użytkownicy Flycast doświadczali niespójnej wydajności podczas korzystania z renderera per-pixel w Metal. W tytułach takich jak Crazy Taxi liczba klatek na sekundę często spadała do 38 fps, mimo że backend Vulkan utrzymywał stabilne 60 fps przy identycznych ustawieniach. Główną przyczyną okazało się wąskie gardło synchronizacji, w którym zadania renderowania i prezentacji współdzieliły jedną kolejkę poleceń. Przy włączonym VSync, GPU ulegało przestojom, zmuszając polecenia renderowania każdej nowej klatki do oczekiwania w kolejce, aż prezentacja poprzedniej klatki zostanie w pełni zakończona. To szeregowe wykonywanie zadań uniemożliwiało sprzętowi efektywne nakładanie operacji na siebie, prowadząc do znacznego spadku wydajności i niepotrzebnego bezczynnego oczekiwania CPU na wyczyszczenie kolejki przez GPU."
+    },
+    {
+      "type": "heading",
+      "text": "Wdrożenie asynchronicznych podwójnych kolejek"
+    },
+    {
+      "type": "paragraph",
+      "text": "Aby rozwiązać ten problem, backend Metal wykorzystuje teraz dwie oddzielne kolejki poleceń: jedną dedykowaną do renderowania, a drugą do prezentacji. Aby zachować poprawną kolejność operacji bez zmuszania CPU do czekania, implementacja wykorzystuje dwa współdzielone zdarzenia GPU. Kolejka prezentacji otrzymuje instrukcję oczekiwania na zdarzenie renderowania, co gwarantuje, że niedokończone klatki nigdy nie zostaną wyświetlone użytkownikowi. Z kolei kolejka renderowania czeka na zakończenie poprzedniej prezentacji, co zapobiega rysowaniu przez emulator w teksturze, która jest wciąż kopiowana na ekran. Taka architektura pozwala CPU na przesyłanie zadań i natychmiastowy powrót, co odzwierciedla wydajne zachowanie backendu Vulkan i eliminuje 9-milisekundowe oczekiwanie na klatkę w wątku renderowania, które wcześniej ograniczało wydajność."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na wydajność i dokładność emulacji"
+    },
+    {
+      "type": "paragraph",
+      "text": "Zmiany te zapewniają odczuwalny wzrost wydajności dla graczy korzystających ze starszego sprzętu Mac, gdzie Crazy Taxi utrzymuje teraz stabilne 60 fps. Nawet na nowoczesnych układach Apple Silicon, takich jak M2 Max, redukcja obciążenia CPU poprawia ogólną efektywność systemu. Poza samą szybkością, nowa logika synchronizacji zapewnia dokładność wizualną; na przykład usunięcie wcześniejszego oczekiwania CPU w rendererze per-pixel początkowo powodowało zatrzymanie migania logo BIOS, ale nowy system zdarzeń po stronie GPU przywraca to zachowanie w prawidłowy sposób. W przypadku funkcji wymagających natychmiastowego dostępu do danych, takich jak emulacja bufora ramki (framebuffer) czy operacje render-to-texture, emulator nadal wykonuje niezbędne oczekiwanie, aby upewnić się, że CPU odczyta poprawne, kompletne dane klatki przed kontynuowaniem pracy, zachowując kompatybilność z grami odczytującymi dane z VRAM."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i ulepszone raportowanie błędów"
+    },
+    {
+      "type": "paragraph",
+      "text": "Deweloperzy zweryfikowali stabilność tego nowego systemu za pomocą narzędzi walidacyjnych Metal API, które nie wykazały żadnych błędów na platformach Intel ani Apple Silicon. Testy w różnych tytułach, takich jak Sonic Adventure 2 i Resident Evil 2, potwierdziły, że zrzuty ekranu pozostają zgodne z klatkami w porównaniu do poprzednich wersji, co gwarantuje brak regresji w jakości renderowania. Dodatkowo, system logowania został udoskonalony, aby był mniej inwazyjny. Teraz wyzwala ostrzeżenie tylko wtedy, gdy GPU jest rzeczywiście zablokowane przez ponad 200 milisekund lub napotka awarię na poziomie sprzętowym. Zapobiega to fałszywym alarmom 'GPU busy', które wcześniej występowały z powodu niewielkiego opóźnienia między zakończeniem zadania przez GPU a oznaczeniem bufora poleceń jako ukończonego przez Metal API, co zapewnia dokładniejsze dane diagnostyczne dla przyszłego rozwoju."
+    }
+  ]
+}

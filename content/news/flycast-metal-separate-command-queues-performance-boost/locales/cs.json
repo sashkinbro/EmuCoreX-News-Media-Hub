@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-metal-separate-command-queues-performance-boost",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast optimalizuje Metal rendering pomocí duálních příkazových front",
+  "summary": "Nová aktualizace backendu Metal v emulátoru Flycast zavádí oddělené příkazové fronty pro vykreslování a prezentaci, čímž eliminuje propady snímkové frekvence na počítačích Mac s procesory Intel a snižuje zátěž CPU na všech zařízeních se systémem macOS.",
+  "heroAlt": "Detailní záběr na konzoli Sega Dreamcast zobrazující porty pro ovladače a oranžovou kontrolku napájení.",
+  "searchKeywords": [
+    "Flycast",
+    "Dreamcast emulátor",
+    "Metal API",
+    "výkon macOS",
+    "příkazová fronta",
+    "synchronizace grafiky"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Flycast pull request #2653",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identifikace úzkého hrdla synchronizace Metal"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na určitých konfiguracích macOS, zejména u počítačů Mac s procesory Intel vybavených GPU Radeon Pro, zaznamenávali uživatelé Flycast nekonzistentní výkon při použití per-pixel rendereru Metal. V titulech jako Crazy Taxi snímková frekvence často klesala až na 38 fps, přestože backend Vulkan udržoval stabilních 60 fps při identickém nastavení. Hlavní příčinou bylo úzké hrdlo synchronizace, kde úlohy vykreslování a prezentace sdílely jedinou příkazovou frontu. Se zapnutým VSync se GPU zaseklo, což nutilo vykreslovací příkazy každého nového snímku čekat ve frontě, dokud nebyla prezentace předchozího snímku zcela dokončena. Toto sériové provádění bránilo hardwaru v efektivním překrývání úloh, což vedlo k výraznému snížení výkonu a zbytečné nečinnosti CPU při čekání na vyprázdnění fronty GPU."
+    },
+    {
+      "type": "heading",
+      "text": "Implementace asynchronních duálních front"
+    },
+    {
+      "type": "paragraph",
+      "text": "K vyřešení tohoto problému nyní backend Metal využívá dvě odlišné příkazové fronty: jednu vyhrazenou pro vykreslování a druhou pro prezentaci. Aby bylo zachováno správné pořadí operací bez nutnosti čekání CPU, využívá implementace dvě sdílené GPU události. Prezentační fronta je instruována, aby počkala na událost vykreslování, což zajišťuje, že uživateli nikdy nebudou zobrazeny nedokončené snímky. Naopak vykreslovací fronta čeká na dokončení předchozí prezentace, což brání emulátoru v kreslení do textury, která je stále kopírována na obrazovku. Tato architektura umožňuje CPU odeslat práci a okamžitě se vrátit, čímž zrcadlí efektivní chování backendu Vulkan a odstraňuje 9ms čekání na snímek ve vykreslovacím vlákně, které dříve brzdilo výkon."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na výkon a přesnost emulace"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tyto změny poskytují citelné zvýšení výkonu pro hráče na starším hardwaru Mac, kde nyní Crazy Taxi udržuje stabilních 60 fps. I na moderním Apple Silicon, jako je M2 Max, snižuje snížení zátěže CPU celkovou efektivitu systému. Kromě hrubé rychlosti zajišťuje nová synchronizační logika vizuální přesnost; například odstranění předchozího čekání CPU v per-pixel rendereru původně způsobilo, že logo BIOS přestalo blikat, ale nový systém událostí na straně GPU toto chování správně obnovuje. U funkcí, které vyžadují okamžitý přístup k datům, jako je emulace framebufferu nebo operace render-to-texture, emulátor stále provádí nezbytná čekání, aby zajistil, že CPU před pokračováním přečte správná a kompletní data snímku, čímž udržuje kompatibilitu s hrami, které čtou z VRAM."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a vylepšené hlášení chyb"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vývojáři ověřili stabilitu tohoto nového systému pomocí validačních nástrojů Metal API, které nehlásily žádné chyby na platformách Intel ani Apple Silicon. Testování napříč různými tituly, jako jsou Sonic Adventure 2 a Resident Evil 2, potvrdilo, že snímky obrazovky zůstávají snímkově přesné ve srovnání s předchozími verzemi, což zajišťuje, že nedošlo k žádným regresím v kvalitě vykreslování. Systém protokolování byl navíc upraven tak, aby byl méně rušivý. Nyní spustí varování pouze v případě, že je GPU skutečně zaseknuté déle než 200 milisekund nebo narazí na selhání na úrovni hardwaru. To zabraňuje falešným pozitivním hlášením 'GPU busy', ke kterým dříve docházelo kvůli mírnému zpoždění mezi dokončením úlohy GPU a označením příkazové vyrovnávací paměti jako dokončené ze strany Metal API, což poskytuje přesnější diagnostická data pro budoucí vývoj."
+    }
+  ]
+}
