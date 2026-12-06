@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-sx-lock-synchronization-race-condition-fix",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "shadPS4 Çekirdek Kilitlerinde İş Parçacığı Senkronizasyon Kilitlenmelerini Düzeltme",
+  "summary": "SxLock senkronizasyon ilkelindeki kritik bir düzeltme, God of War gibi oyunlarda rastgele donmalara neden olan bir yarış durumunu, bekleyen iş parçacıklarının kilitler serbest bırakıldığında doğru şekilde bilgilendirilmesini sağlayarak çözüyor.",
+  "heroAlt": "Bir PlayStation 4 konsolunun şık mat siyah kaplamasının ve köşeli tasarımının yakın çekimi.",
+  "searchKeywords": [
+    "shadPS4",
+    "PlayStation 4 emülatörü",
+    "sx_lock",
+    "iş parçacığı senkronizasyonu",
+    "yarış durumu",
+    "God of War donması",
+    "çekirdek emülasyonu"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "core": "Çekirdek"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5821",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Senkronizasyon Kilitlenmesinin Belirlenmesi"
+    },
+    {
+      "type": "paragraph",
+      "text": "God of War (CUSA07410) emülasyonu sırasında, özellikle geyik avı sekansında, geliştiriciler ses arka planda çalmaya devam ederken video çıktısının donduğu tekrarlayan bir takılma gözlemlediler. Hata ayıklama, ana iş parçacığının, çalışan iş parçacığı kalıcı bir uyku durumuna girmiş bir işi beklediğini ortaya çıkardı. Bu çalışan iş parçacığı, bir mapped_ranges_mutex elde etmeye çalışırken Rasterizer::MapMemory fonksiyonu içinde takılı kalmıştı. İlginç bir şekilde, bu mutex ile ilişkili kilit kelimesi, kilidin açık olduğunu belirten bir değere ayarlanmıştı, ancak iş parçacığı hala uykudaydı; bu da iş parçacıkları arasındaki sinyal mekanizmasında bir başarısızlık olduğunu gösteriyordu."
+    },
+    {
+      "type": "heading",
+      "text": "SxLock Yarış Durumunun Analizi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sorun, SxLock senkronizasyon ilkelinde, özellikle xlock_hard ve slock_hard fonksiyonlarında tespit edildi. Bir iş parçacığı bir kilidi hemen elde edemediğinde, atomik bir karşılaştır ve değiştir (compare-and-exchange) işlemi kullanarak bir bekleyen bayrağı (ExclusiveWaiters veya SharedWaiters) ayarlıyordu. Ancak kod, daha sonra bayrak ayarlanmadan önce okuduğu orijinal değer üzerinde beklemeye devam ediyordu. Eğer diğer iş parçacıkları kilidi değiştirip orijinal değerine geri döndürürse, bekleyen iş parçacığı uyku durumuna giriyordu. Kilidi açan iş parçacıkları mevcut durumda bekleyen bayrağını görmediğinden, uyuyan iş parçacığını bilgilendirmeden veya uyandırmadan hızlı çıkış yolunu kullanıyorlardı."
+    },
+    {
+      "type": "heading",
+      "text": "Bekleyen Bayrağı Düzeltmesinin Uygulanması"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bu yarış durumunu çözmek için mantık, iş parçacığının kilit kelimesi değeri üzerinde yalnızca bekleyen bayrağı yerel olarak karşılaştırma değişkenine uygulandıktan sonra beklemesini sağlayacak şekilde güncellendi. Yerel değişken, atomik işlem başarılı olduktan hemen sonra ExclusiveWaiters veya SharedWaiters bayrağını içerecek şekilde güncellenerek, iş parçacığının kendi bekleme niyetini içeren durumu doğru bir şekilde izlemesi sağlandı. Bu, iş parçacığı engelleme için kullanılan temel sistem çağrısının bayraktan haberdar olmasını sağlar ve diğer iş parçacıkları bildirim aşamasını atlayacak kilit açma işlemleri gerçekleştirdiğinde iş parçacığının kurtarılamaz bir uyku durumuna düşmesini engeller."
+    },
+    {
+      "type": "heading",
+      "text": "Doğrulama ve Kararlılık İyileştirmeleri"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bu değişikliğin etkinliği, sx_lock uygulamasını hedefleyen sentetik bir stres testi ile doğrulandı. Bir okuyucu ve bir yazıcı iş parçacığının olduğu bir senaryoda, orijinal kod 20 test çalışmasının 20'sinde de takılmaya neden oldu. Düzeltme uygulandığında, aynı sayıda denemede takılma oranı sıfıra düştü. Oyuncular için bu, God of War'da ve çok iş parçacıklı bellek eşlemeye yoğun bir şekilde güvenen diğer oyunlarda kararlılığın önemli ölçüde artması anlamına geliyor. Yarış durumları genellikle rastgele ve yeniden üretilmesi zor olsa da, çekirdek emülasyon katmanındaki bu temel düzeltme, emülatörün kaynak yönetimi için daha sağlam bir temel sağlıyor."
+    }
+  ]
+}

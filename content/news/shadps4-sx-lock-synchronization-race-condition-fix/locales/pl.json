@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-sx-lock-synchronization-race-condition-fix",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Naprawa zakleszczeń synchronizacji wątków w blokadach jądra shadPS4",
+  "summary": "Kluczowa poprawka dla prymitywu synchronizacji SxLock rozwiązuje wyścig, który powodował losowe zawieszenia w tytułach takich jak God of War, poprzez zapewnienie, że oczekujące wątki są poprawnie powiadamiane o zwolnieniu blokad.",
+  "heroAlt": "Zbliżenie na eleganckie czarne matowe wykończenie i kanciasty design konsoli PlayStation 4.",
+  "searchKeywords": [
+    "shadPS4",
+    "emulator PlayStation 4",
+    "sx_lock",
+    "synchronizacja wątków",
+    "wyścig",
+    "race condition",
+    "zawieszenie God of War",
+    "emulacja jądra"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "core": "Rdzeń"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5821",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identyfikacja zakleszczenia synchronizacji"
+    },
+    {
+      "type": "paragraph",
+      "text": "Podczas emulacji God of War (CUSA07410), konkretnie w sekwencji polowania na jelenia, programiści zaobserwowali powtarzające się zawieszenie, w którym obraz zamierał, podczas gdy dźwięk był nadal odtwarzany w tle. Debugowanie wykazało, że główny wątek oczekiwał na zadanie, którego wątek roboczy przeszedł w stan permanentnego uśpienia. Wątek ten utknął wewnątrz funkcji Rasterizer::MapMemory podczas próby uzyskania dostępu do mapped_ranges_mutex. Co ciekawe, słowo blokady powiązane z tym muteksem było ustawione na wartość wskazującą, że jest on odblokowany, jednak wątek pozostawał uśpiony, co sugerowało błąd w mechanizmie sygnalizacji między wątkami."
+    },
+    {
+      "type": "heading",
+      "text": "Analiza wyścigu w SxLock"
+    },
+    {
+      "type": "paragraph",
+      "text": "Problem został zlokalizowany w prymitywie synchronizacji SxLock, a konkretnie w funkcjach xlock_hard oraz slock_hard. Gdy wątek nie zdołał natychmiast uzyskać blokady, ustawiał flagę oczekującego – ExclusiveWaiters lub SharedWaiters – przy użyciu atomowej operacji porównania i zamiany (compare-and-exchange). Jednakże kod następnie przechodził do oczekiwania na pierwotną wartość, którą odczytał przed ustawieniem flagi. Jeśli inne wątki zmodyfikowały blokadę i przywróciły ją do tej pierwotnej wartości, oczekujący wątek przechodził w stan uśpienia. Ponieważ wątki odblokowujące nie widziały flagi oczekującego w bieżącym stanie, wybierały szybką ścieżkę wyjścia bez powiadamiania lub budzenia uśpionego wątku."
+    },
+    {
+      "type": "heading",
+      "text": "Implementacja poprawki flagi oczekującego"
+    },
+    {
+      "type": "paragraph",
+      "text": "Aby rozwiązać ten wyścig, logika została zaktualizowana tak, aby wątek oczekiwał na wartość słowa blokady dopiero po lokalnym zastosowaniu flagi oczekującego do zmiennej porównawczej. Poprzez aktualizację zmiennej lokalnej o flagę ExclusiveWaiters lub SharedWaiters natychmiast po udanej operacji atomowej, wątek poprawnie monitoruje stan, który uwzględnia jego własny zamiar oczekiwania. Zapewnia to, że podstawowe wywołanie systemowe używane do blokowania wątków jest świadome istnienia flagi, co zapobiega przejściu wątku w nieodwracalny stan uśpienia, gdy inne wątki wykonują operacje odblokowania, które w przeciwnym razie pominęłyby fazę powiadamiania."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i poprawa stabilności"
+    },
+    {
+      "type": "paragraph",
+      "text": "Skuteczność tej zmiany została zweryfikowana poprzez syntetyczny test obciążeniowy ukierunkowany na implementację sx_lock. W scenariuszu z jednym wątkiem czytającym i jednym wątkiem piszącym, oryginalny kod powodował zawieszenie w 20 na 20 prób. Po zastosowaniu poprawki, wskaźnik zawieszeń spadł do zera w tej samej liczbie prób. Dla graczy oznacza to znaczną poprawę stabilności w God of War oraz potencjalnie w innych tytułach, które intensywnie korzystają z wielowątkowego mapowania pamięci. Choć wyścigi są często losowe i trudne do odtworzenia, ta fundamentalna poprawka w warstwie emulacji jądra zapewnia bardziej solidne podstawy dla zarządzania zasobami emulatora."
+    }
+  ]
+}

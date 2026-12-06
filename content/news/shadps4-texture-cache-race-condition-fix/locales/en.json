@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-texture-cache-race-condition-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Resolving Texture Corruption During Garbage Collection",
+  "summary": "A race condition in the shadPS4 texture cache that caused random graphical corruption in titles like Bloodborne has been addressed by refining how memory is tracked during garbage collection.",
+  "heroAlt": "A close-up of the PlayStation 4 console's matte and gloss finish with the logo visible.",
+  "searchKeywords": [
+    "shadPS4",
+    "PlayStation 4 emulator",
+    "texture cache",
+    "garbage collection",
+    "Bloodborne",
+    "race condition",
+    "memory management"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5820",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identifying Synchronization Failures in the Texture Cache"
+    },
+    {
+      "type": "paragraph",
+      "text": "In the complex environment of PlayStation 4 emulation, maintaining synchronization between the CPU and GPU is a significant challenge. Developers identified a specific race condition occurring within the shadPS4 texture cache during garbage collection routines. When the emulator prepares to download texture memory from the GPU back to the system's backing store, it must ensure that the data remains consistent. Previously, a texture could be queued for download while appearing to be in a clean state, but a separate CPU thread might write to that same memory location before the download operation actually completed. This timing gap allowed for data inconsistency, where fresh CPU writes were potentially overwritten by stale data during the write-back process."
+    },
+    {
+      "type": "heading",
+      "text": "Implementing Late-Stage Memory Verification"
+    },
+    {
+      "type": "paragraph",
+      "text": "To address this synchronization flaw, the latest changes introduce a more robust tracking mechanism for image memory. A new state flag, designated as Collected, has been added to the image management system to signal when a texture is undergoing garbage collection. The core of the fix involves deferring the untracking of memory locations until the last possible moment. By implementing a scoped lock on the image mutex, the engine now performs a critical check for the Dirty flag immediately before writing data back to the memory instance. If the CPU has modified the memory while the texture was queued, the system can now detect this change and prevent the corruption of the underlying data."
+    },
+    {
+      "type": "heading",
+      "text": "Improving Visual Stability in Bloodborne"
+    },
+    {
+      "type": "paragraph",
+      "text": "The primary beneficiary of this architectural refinement is the title Bloodborne, which has been prone to random texture corruption following loading screens. Because race conditions are non-deterministic, these glitches were often difficult to reproduce reliably, appearing as flickering or distorted environmental assets. By tightening the logic surrounding how texture memory is handled during transitions, players should experience a more stable visual presentation. The fix ensures that the emulator correctly respects the priority of CPU-side memory modifications, which is essential for games that frequently stream assets in and out of memory during active gameplay and scene transitions."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and Future Memory Management"
+    },
+    {
+      "type": "paragraph",
+      "text": "While the logic behind this change specifically targets the reported corruption in Bloodborne, the developer noted that the fix requires broader community verification due to the elusive nature of race conditions. Moving the memory untracking process to a later stage in the execution flow represents a more accurate simulation of how the PlayStation 4 hardware manages its unified memory architecture. As shadPS4 continues to evolve, these low-level refinements to the video core are vital for achieving high compatibility. Future development will likely continue to focus on these edge cases where multi-threaded CPU operations intersect with GPU-driven texture management to ensure long-term stability across the entire library."
+    }
+  ]
+}

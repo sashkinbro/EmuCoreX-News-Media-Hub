@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-texture-cache-race-condition-fix",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Resolución de la corrupción de texturas durante la recolección de basura",
+  "summary": "Se ha solucionado una condición de carrera en la caché de texturas de shadPS4 que causaba corrupción gráfica aleatoria en títulos como Bloodborne, mediante el refinamiento de cómo se rastrea la memoria durante la recolección de basura.",
+  "heroAlt": "Un primer plano del acabado mate y brillante de la consola PlayStation 4 con el logotipo visible.",
+  "searchKeywords": [
+    "shadPS4",
+    "emulador de PlayStation 4",
+    "caché de texturas",
+    "recolección de basura",
+    "Bloodborne",
+    "condición de carrera",
+    "gestión de memoria"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5820",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identificación de fallos de sincronización en la caché de texturas"
+    },
+    {
+      "type": "paragraph",
+      "text": "En el complejo entorno de la emulación de PlayStation 4, mantener la sincronización entre la CPU y la GPU es un desafío importante. Los desarrolladores identificaron una condición de carrera específica que ocurría dentro de la caché de texturas de shadPS4 durante las rutinas de recolección de basura. Cuando el emulador se prepara para descargar la memoria de texturas desde la GPU de vuelta al almacenamiento de respaldo del sistema, debe asegurarse de que los datos permanezcan consistentes. Anteriormente, una textura podía ponerse en cola para su descarga mientras parecía estar en un estado limpio, pero un hilo de CPU independiente podía escribir en esa misma ubicación de memoria antes de que la operación de descarga se completara realmente. Este intervalo de tiempo permitía la inconsistencia de los datos, donde las escrituras recientes de la CPU podían ser sobrescritas por datos obsoletos durante el proceso de escritura de retorno."
+    },
+    {
+      "type": "heading",
+      "text": "Implementación de la verificación de memoria en etapa tardía"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para abordar este fallo de sincronización, los cambios más recientes introducen un mecanismo de rastreo más robusto para la memoria de imágenes. Se ha añadido un nuevo indicador de estado, designado como Collected, al sistema de gestión de imágenes para señalar cuándo una textura está siendo sometida a recolección de basura. El núcleo de la solución implica diferir el desrastreo de las ubicaciones de memoria hasta el último momento posible. Al implementar un bloqueo con ámbito en el mutex de la imagen, el motor ahora realiza una verificación crítica del indicador Dirty inmediatamente antes de escribir los datos de vuelta en la instancia de memoria. Si la CPU ha modificado la memoria mientras la textura estaba en cola, el sistema ahora puede detectar este cambio y evitar la corrupción de los datos subyacentes."
+    },
+    {
+      "type": "heading",
+      "text": "Mejora de la estabilidad visual en Bloodborne"
+    },
+    {
+      "type": "paragraph",
+      "text": "El principal beneficiario de este refinamiento arquitectónico es el título Bloodborne, que era propenso a la corrupción aleatoria de texturas tras las pantallas de carga. Debido a que las condiciones de carrera no son deterministas, estos fallos eran a menudo difíciles de reproducir de forma fiable, apareciendo como parpadeos o activos ambientales distorsionados. Al ajustar la lógica en torno a cómo se maneja la memoria de texturas durante las transiciones, los jugadores deberían experimentar una presentación visual más estable. La corrección asegura que el emulador respete correctamente la prioridad de las modificaciones de memoria del lado de la CPU, lo cual es esencial para los juegos que transmiten activos frecuentemente dentro y fuera de la memoria durante el juego activo y las transiciones de escena."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y gestión de memoria futura"
+    },
+    {
+      "type": "paragraph",
+      "text": "Aunque la lógica detrás de este cambio apunta específicamente a la corrupción reportada en Bloodborne, el desarrollador señaló que la solución requiere una verificación más amplia por parte de la comunidad debido a la naturaleza esquiva de las condiciones de carrera. Mover el proceso de desrastreo de memoria a una etapa posterior en el flujo de ejecución representa una simulación más precisa de cómo el hardware de PlayStation 4 gestiona su arquitectura de memoria unificada. A medida que shadPS4 continúa evolucionando, estos refinamientos de bajo nivel en el núcleo de video son vitales para lograr una alta compatibilidad. El desarrollo futuro probablemente continuará centrándose en estos casos extremos donde las operaciones de CPU multihilo se cruzan con la gestión de texturas impulsada por la GPU para garantizar la estabilidad a largo plazo en toda la biblioteca."
+    }
+  ]
+}

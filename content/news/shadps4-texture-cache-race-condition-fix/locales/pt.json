@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-texture-cache-race-condition-fix",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Resolvendo a Corrupção de Texturas Durante a Garbage Collection",
+  "summary": "Uma condição de corrida no cache de texturas do shadPS4 que causava corrupção gráfica aleatória em títulos como Bloodborne foi corrigida ao refinar a forma como a memória é rastreada durante a garbage collection.",
+  "heroAlt": "Um close-up do acabamento fosco e brilhante do console PlayStation 4 com o logotipo visível.",
+  "searchKeywords": [
+    "shadPS4",
+    "emulador de PlayStation 4",
+    "cache de texturas",
+    "garbage collection",
+    "coleta de lixo",
+    "Bloodborne",
+    "condição de corrida",
+    "gerenciamento de memória"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5820",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identificando Falhas de Sincronização no Cache de Texturas"
+    },
+    {
+      "type": "paragraph",
+      "text": "No ambiente complexo da emulação de PlayStation 4, manter a sincronização entre a CPU e a GPU é um desafio significativo. Os desenvolvedores identificaram uma condição de corrida específica ocorrendo dentro do cache de texturas do shadPS4 durante as rotinas de garbage collection. Quando o emulador se prepara para baixar a memória de textura da GPU de volta para o armazenamento de suporte do sistema, ele deve garantir que os dados permaneçam consistentes. Anteriormente, uma textura poderia ser colocada na fila para download enquanto parecia estar em um estado limpo, mas uma thread separada da CPU poderia escrever nessa mesma localização de memória antes que a operação de download fosse realmente concluída. Essa lacuna de tempo permitia a inconsistência de dados, onde novas gravações da CPU eram potencialmente sobrescritas por dados obsoletos durante o processo de write-back."
+    },
+    {
+      "type": "heading",
+      "text": "Implementando Verificação de Memória em Estágio Final"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para resolver essa falha de sincronização, as mudanças mais recentes introduzem um mecanismo de rastreamento mais robusto para a memória de imagem. Um novo sinalizador de estado, designado como Collected, foi adicionado ao sistema de gerenciamento de imagens para sinalizar quando uma textura está passando por garbage collection. O núcleo da correção envolve adiar o cancelamento do rastreamento de locais de memória até o último momento possível. Ao implementar um bloqueio de escopo no mutex da imagem, o motor agora realiza uma verificação crítica para o sinalizador Dirty imediatamente antes de gravar os dados de volta na instância de memória. Se a CPU tiver modificado a memória enquanto a textura estava na fila, o sistema agora pode detectar essa alteração e evitar a corrupção dos dados subjacentes."
+    },
+    {
+      "type": "heading",
+      "text": "Melhorando a Estabilidade Visual em Bloodborne"
+    },
+    {
+      "type": "paragraph",
+      "text": "O principal beneficiário deste refinamento arquitetural é o título Bloodborne, que estava propenso a corrupção aleatória de texturas após telas de carregamento. Como condições de corrida não são determinísticas, essas falhas eram frequentemente difíceis de reproduzir de forma confiável, aparecendo como cintilação ou distorção de elementos do cenário. Ao tornar mais rigorosa a lógica em torno de como a memória de textura é tratada durante transições, os jogadores devem experimentar uma apresentação visual mais estável. A correção garante que o emulador respeite corretamente a prioridade das modificações de memória do lado da CPU, o que é essencial para jogos que frequentemente transmitem elementos para dentro e para fora da memória durante a jogabilidade ativa e transições de cena."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e Futuro Gerenciamento de Memória"
+    },
+    {
+      "type": "paragraph",
+      "text": "Embora a lógica por trás desta mudança vise especificamente a corrupção relatada em Bloodborne, o desenvolvedor observou que a correção requer uma verificação mais ampla da comunidade devido à natureza elusiva das condições de corrida. Mover o processo de cancelamento de rastreamento de memória para um estágio posterior no fluxo de execução representa uma simulação mais precisa de como o hardware do PlayStation 4 gerencia sua arquitetura de memória unificada. À medida que o shadPS4 continua a evoluir, esses refinamentos de baixo nível no núcleo de vídeo são vitais para alcançar alta compatibilidade. O desenvolvimento futuro provavelmente continuará a focar nesses casos extremos onde operações de CPU multithread cruzam com o gerenciamento de texturas orientado pela GPU para garantir estabilidade a longo prazo em toda a biblioteca."
+    }
+  ]
+}

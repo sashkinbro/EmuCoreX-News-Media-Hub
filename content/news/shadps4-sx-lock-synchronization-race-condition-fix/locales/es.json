@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-sx-lock-synchronization-race-condition-fix",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Solución de interbloqueos de sincronización de hilos en los bloqueos del kernel de shadPS4",
+  "summary": "Una corrección crítica para la primitiva de sincronización SxLock resuelve una condición de carrera que causaba bloqueos aleatorios en títulos como God of War, asegurando que los hilos en espera sean notificados correctamente cuando se liberan los bloqueos.",
+  "heroAlt": "Un primer plano del elegante acabado negro mate y el diseño angular de una consola PlayStation 4.",
+  "searchKeywords": [
+    "shadPS4",
+    "emulador de PlayStation 4",
+    "sx_lock",
+    "sincronización de hilos",
+    "condición de carrera",
+    "bloqueo en God of War",
+    "emulación de kernel"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "core": "Núcleo"
+  },
+  "sourceLabels": {
+    "change": "Pull request #5821 de shadPS4",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identificación del interbloqueo de sincronización"
+    },
+    {
+      "type": "paragraph",
+      "text": "Durante la emulación de God of War (CUSA07410), específicamente durante la secuencia de caza del ciervo, los desarrolladores observaron un cuelgue recurrente donde la salida de video se congelaba mientras el audio continuaba reproduciéndose en segundo plano. La depuración reveló que el hilo principal estaba esperando un trabajo cuyo hilo trabajador había entrado en un estado de suspensión permanente. Este trabajador estaba atrapado dentro de la función Rasterizer::MapMemory mientras intentaba adquirir un mapped_ranges_mutex. Curiosamente, la palabra de bloqueo asociada con este mutex estaba establecida en un valor que indicaba que estaba desbloqueado, sin embargo, el hilo permanecía dormido, lo que sugería un fallo en el mecanismo de señalización entre hilos."
+    },
+    {
+      "type": "heading",
+      "text": "Análisis de la condición de carrera en SxLock"
+    },
+    {
+      "type": "paragraph",
+      "text": "El problema se rastreó hasta la primitiva de sincronización SxLock, específicamente dentro de las funciones xlock_hard y slock_hard. Cuando un hilo no lograba adquirir un bloqueo inmediatamente, establecía una bandera de espera —ya sea ExclusiveWaiters o SharedWaiters— utilizando una operación atómica de comparación e intercambio. Sin embargo, el código procedía entonces a esperar sobre el valor original que había leído antes de que se estableciera la bandera. Si otros hilos modificaban el bloqueo y lo devolvían a ese valor original, el hilo en espera entraba en un estado de suspensión. Debido a que los hilos que desbloqueaban no veían la bandera de espera en el estado actual, tomaban una salida de vía rápida sin notificar ni despertar al hilo en espera."
+    },
+    {
+      "type": "heading",
+      "text": "Implementación de la corrección de la bandera de espera"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para resolver esta condición de carrera, la lógica se actualizó para asegurar que el hilo espere sobre el valor de la palabra de bloqueo solo después de que la bandera de espera haya sido aplicada localmente a la variable de comparación. Al actualizar la variable local para incluir la bandera ExclusiveWaiters o SharedWaiters inmediatamente después de que la operación atómica tiene éxito, el hilo monitorea correctamente el estado que incluye su propia intención de esperar. Esto asegura que la llamada al sistema subyacente utilizada para el bloqueo de hilos sea consciente de la bandera, evitando que el hilo caiga en una suspensión irrecuperable cuando otros hilos realizan operaciones de desbloqueo que, de otro modo, omitirían la fase de notificación."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y mejoras de estabilidad"
+    },
+    {
+      "type": "paragraph",
+      "text": "La efectividad de este cambio fue verificada a través de una prueba de estrés sintética dirigida a la implementación de sx_lock. En un escenario con un hilo lector y un hilo escritor, el código original resultó en un cuelgue en 20 de 20 ejecuciones de prueba. Con la corrección aplicada, la tasa de cuelgues cayó a cero en el mismo número de intentos. Para los jugadores, esto se traduce en una estabilidad significativamente mejorada en God of War y potencialmente en otros títulos que dependen en gran medida del mapeo de memoria multihilo. Aunque las condiciones de carrera son a menudo aleatorias y difíciles de reproducir, esta corrección fundamental en la capa de emulación del kernel proporciona una base más robusta para la gestión de recursos del emulador."
+    }
+  ]
+}

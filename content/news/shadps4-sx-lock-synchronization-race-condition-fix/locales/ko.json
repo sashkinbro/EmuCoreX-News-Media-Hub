@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-sx-lock-synchronization-race-condition-fix",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "shadPS4 커널 락(Kernel Locks)의 스레드 동기화 데드락 수정",
+  "summary": "SxLock 동기화 프리미티브에 대한 중요한 수정 사항으로, 락이 해제될 때 대기 중인 스레드에 올바르게 알림을 보내도록 하여 God of War와 같은 타이틀에서 발생하는 무작위 멈춤 현상을 유발하던 경쟁 상태(race condition)를 해결했습니다.",
+  "heroAlt": "매끄러운 무광 블랙 마감과 각진 디자인이 돋보이는 PlayStation 4 콘솔의 근접 촬영 사진.",
+  "searchKeywords": [
+    "shadPS4",
+    "PlayStation 4 에뮬레이터",
+    "sx_lock",
+    "스레드 동기화",
+    "경쟁 상태",
+    "race condition",
+    "God of War 멈춤",
+    "커널 에뮬레이션"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "core": "코어"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5821",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "동기화 데드락 식별"
+    },
+    {
+      "type": "paragraph",
+      "text": "God of War(CUSA07410) 에뮬레이션 중, 특히 사슴 사냥 시퀀스에서 개발자들은 오디오는 배경에서 계속 재생되지만 비디오 출력이 멈추는 반복적인 행(hang) 현상을 관찰했습니다. 디버깅 결과, 메인 스레드가 작업자 스레드가 영구적인 수면 상태에 빠진 작업(job)을 기다리고 있음이 밝혀졌습니다. 이 작업자 스레드는 mapped_ranges_mutex를 획득하려던 중 Rasterizer::MapMemory 함수 내에서 멈춰 있었습니다. 흥미롭게도 이 뮤텍스와 관련된 락 워드(lock word)는 잠금 해제 상태를 나타내는 값으로 설정되어 있었으나 스레드는 여전히 수면 상태였으며, 이는 스레드 간 신호 전달 메커니즘에 오류가 있음을 시사했습니다."
+    },
+    {
+      "type": "heading",
+      "text": "SxLock 경쟁 상태 분석"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 문제는 SxLock 동기화 프리미티브, 특히 xlock_hard 및 slock_hard 함수 내에서 발생한 것으로 추적되었습니다. 스레드가 락을 즉시 획득하지 못하면, 원자적 비교-교환(atomic compare-and-exchange) 연산을 사용하여 ExclusiveWaiters 또는 SharedWaiters와 같은 대기자 플래그를 설정합니다. 그러나 코드는 플래그가 설정되기 전에 읽었던 원래 값을 기준으로 대기를 진행했습니다. 다른 스레드가 락을 수정하여 원래 값으로 되돌리면, 대기 중인 스레드는 수면 상태에 빠지게 됩니다. 락을 해제하는 스레드들은 현재 상태에서 대기자 플래그를 확인하지 못했기 때문에, 대기 중인 스레드에 알림을 보내거나 깨우지 않고 빠른 경로(fast-path)로 종료하게 됩니다."
+    },
+    {
+      "type": "heading",
+      "text": "대기자 플래그 수정 구현"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 경쟁 상태를 해결하기 위해, 스레드가 비교 변수에 대기자 플래그가 로컬로 적용된 후에만 락 워드 값을 기다리도록 로직이 업데이트되었습니다. 원자적 연산이 성공한 직후 로컬 변수를 업데이트하여 ExclusiveWaiters 또는 SharedWaiters 플래그를 포함시킴으로써, 스레드는 자신의 대기 의도를 포함한 상태를 올바르게 모니터링합니다. 이를 통해 스레드 차단에 사용되는 기본 시스템 호출이 플래그를 인식하게 되어, 다른 스레드가 알림 단계를 우회하는 락 해제 작업을 수행하더라도 스레드가 복구 불가능한 수면 상태에 빠지는 것을 방지합니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 안정성 개선"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 변경 사항의 효과는 sx_lock 구현을 대상으로 한 합성 스트레스 테스트를 통해 검증되었습니다. 1개의 읽기 스레드와 1개의 쓰기 스레드가 있는 시나리오에서, 기존 코드는 20번의 테스트 실행 중 20번 모두 행 현상이 발생했습니다. 수정 사항을 적용한 후, 동일한 횟수의 시도에서 행 발생률은 0으로 떨어졌습니다. 사용자 입장에서는 God of War 및 멀티 스레드 메모리 매핑에 크게 의존하는 다른 타이틀에서 안정성이 크게 향상됨을 의미합니다. 경쟁 상태는 종종 무작위적이고 재현하기 어렵지만, 커널 에뮬레이션 계층에 대한 이 근본적인 수정은 에뮬레이터의 리소스 관리를 위한 더 강력한 기반을 제공합니다."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-texture-cache-race-condition-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Řešení poškození textur během garbage collection",
+  "summary": "Stav závodu (race condition) v mezipaměti textur shadPS4, který způsoboval náhodné grafické poškození v titulech jako Bloodborne, byl vyřešen zpřesněním způsobu sledování paměti během garbage collection.",
+  "heroAlt": "Detail matného a lesklého povrchu konzole PlayStation 4 s viditelným logem.",
+  "searchKeywords": [
+    "shadPS4",
+    "emulátor PlayStation 4",
+    "mezipaměť textur",
+    "texture cache",
+    "garbage collection",
+    "sběr odpadků",
+    "Bloodborne",
+    "stav závodu",
+    "race condition",
+    "správa paměti"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5820",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identifikace selhání synchronizace v mezipaměti textur"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ve složitém prostředí emulace PlayStation 4 je udržování synchronizace mezi CPU a GPU významnou výzvou. Vývojáři identifikovali specifický stav závodu (race condition) vyskytující se v mezipaměti textur shadPS4 během rutin garbage collection. Když se emulátor připravuje na stažení texturové paměti z GPU zpět do záložního úložiště systému, musí zajistit, aby data zůstala konzistentní. Dříve mohla být textura zařazena do fronty ke stažení, zatímco se zdála být v čistém stavu, ale samostatné vlákno CPU mohlo do stejného umístění v paměti zapisovat ještě předtím, než byla operace stahování skutečně dokončena. Tato časová prodleva umožňovala nekonzistenci dat, kdy byly čerstvé zápisy CPU potenciálně přepsány zastaralými daty během procesu zpětného zápisu."
+    },
+    {
+      "type": "heading",
+      "text": "Implementace verifikace paměti v pozdní fázi"
+    },
+    {
+      "type": "paragraph",
+      "text": "K vyřešení této chyby synchronizace zavádějí nejnovější změny robustnější mechanismus sledování paměti obrazu. Do systému správy obrazu byl přidán nový stavový příznak označený jako Collected, který signalizuje, kdy textura prochází procesem garbage collection. Jádro opravy spočívá v odložení zrušení sledování umístění v paměti na poslední možný okamžik. Implementací vymezeného zámku (scoped lock) na mutex obrazu nyní engine provádí kritickou kontrolu příznaku Dirty bezprostředně před zápisem dat zpět do instance paměti. Pokud CPU upravilo paměť v době, kdy byla textura ve frontě, systém nyní dokáže tuto změnu detekovat a zabránit poškození podkladových dat."
+    },
+    {
+      "type": "heading",
+      "text": "Zlepšení vizuální stability ve hře Bloodborne"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hlavním přínosem tohoto architektonického vylepšení je titul Bloodborne, který byl náchylný k náhodnému poškození textur po načítacích obrazovkách. Protože stavy závodu jsou nedeterministické, bylo často obtížné tyto chyby spolehlivě reprodukovat, přičemž se projevovaly jako blikání nebo zkreslení prvků prostředí. Zpřísněním logiky nakládání s texturovou pamětí během přechodů by hráči měli zaznamenat stabilnější vizuální prezentaci. Oprava zajišťuje, že emulátor správně respektuje prioritu úprav paměti na straně CPU, což je nezbytné pro hry, které během aktivního hraní a přechodů mezi scénami často streamují prostředky do paměti a z ní."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikace a budoucí správa paměti"
+    },
+    {
+      "type": "paragraph",
+      "text": "Zatímco logika za touto změnou se konkrétně zaměřuje na nahlášené poškození ve hře Bloodborne, vývojář poznamenal, že oprava vyžaduje širší komunitní ověření kvůli nepolapitelné povaze stavů závodu. Přesun procesu zrušení sledování paměti do pozdější fáze toku provádění představuje přesnější simulaci toho, jak hardware PlayStation 4 spravuje svou sjednocenou architekturu paměti. Jak se shadPS4 neustále vyvíjí, jsou tato nízkoúrovňová vylepšení video jádra zásadní pro dosažení vysoké kompatibility. Budoucí vývoj se pravděpodobně bude i nadále zaměřovat na tyto okrajové případy, kde se vícevláknové operace CPU protínají se správou textur řízenou GPU, aby byla zajištěna dlouhodobá stabilita v celé knihovně."
+    }
+  ]
+}

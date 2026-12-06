@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-texture-cache-race-condition-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "解决垃圾回收期间的纹理损坏问题",
+  "summary": "shadPS4 纹理缓存中存在的一个竞态条件曾导致《Bloodborne》等游戏出现随机的图形损坏，目前该问题已通过优化垃圾回收期间的内存跟踪方式得到解决。",
+  "heroAlt": "PlayStation 4 主机磨砂与亮面质感特写，可见其标志。",
+  "searchKeywords": [
+    "shadPS4",
+    "PlayStation 4 emulator",
+    "PlayStation 4 模拟器",
+    "texture cache",
+    "纹理缓存",
+    "garbage collection",
+    "垃圾回收",
+    "Bloodborne",
+    "血源诅咒",
+    "race condition"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 PR #5820",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "识别纹理缓存中的同步故障"
+    },
+    {
+      "type": "paragraph",
+      "text": "在 PlayStation 4 模拟的复杂环境中，保持 CPU 和 GPU 之间的同步是一项重大挑战。开发人员在 shadPS4 纹理缓存的垃圾回收例程中发现了一个特定的竞态条件。当模拟器准备将纹理内存从 GPU 下载回系统的后备存储时，必须确保数据保持一致。此前，纹理可能在处于“干净”状态时被排入下载队列，但另一个 CPU 线程可能会在下载操作实际完成之前写入同一内存位置。这种时间差导致了数据不一致，即在回写过程中，新的 CPU 写入内容可能会被陈旧的数据覆盖。"
+    },
+    {
+      "type": "heading",
+      "text": "实施后期内存验证"
+    },
+    {
+      "type": "paragraph",
+      "text": "为了解决这一同步缺陷，最新的更改引入了一种更稳健的图像内存跟踪机制。图像管理系统中新增了一个名为 Collected 的状态标志，用于指示纹理何时正在进行垃圾回收。修复的核心在于将内存位置的取消跟踪推迟到最后一刻。通过对图像互斥锁实施作用域锁定，引擎现在会在将数据写回内存实例之前，立即对 Dirty 标志进行关键检查。如果 CPU 在纹理排队期间修改了内存，系统现在可以检测到此更改并防止底层数据损坏。"
+    },
+    {
+      "type": "heading",
+      "text": "提升《Bloodborne》的视觉稳定性"
+    },
+    {
+      "type": "paragraph",
+      "text": "此架构改进的主要受益者是《Bloodborne》，该游戏在加载界面后容易出现随机的纹理损坏。由于竞态条件具有非确定性，这些故障通常难以可靠地复现，表现为环境资源的闪烁或扭曲。通过加强处理转换期间纹理内存的逻辑，玩家应该能体验到更稳定的视觉表现。该修复确保了模拟器能够正确尊重 CPU 端内存修改的优先级，这对于在活跃游戏过程和场景转换期间频繁进行资源流式传输的游戏至关重要。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与未来的内存管理"
+    },
+    {
+      "type": "paragraph",
+      "text": "虽然此更改背后的逻辑专门针对《Bloodborne》中报告的损坏问题，但开发人员指出，由于竞态条件的隐蔽性，该修复仍需要更广泛的社区验证。将内存取消跟踪过程移动到执行流程的后期，更准确地模拟了 PlayStation 4 硬件管理其统一内存架构的方式。随着 shadPS4 的不断发展，这些对视频核心的底层改进对于实现高兼容性至关重要。未来的开发可能会继续关注这些多线程 CPU 操作与 GPU 驱动的纹理管理相交汇的边缘情况，以确保整个游戏库的长期稳定性。"
+    }
+  ]
+}

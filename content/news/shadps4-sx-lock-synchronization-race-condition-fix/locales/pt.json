@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-sx-lock-synchronization-race-condition-fix",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Corrigindo Deadlocks de Sincronização de Threads nos Locks do Kernel do shadPS4",
+  "summary": "Uma correção crítica para a primitiva de sincronização SxLock resolve uma condição de corrida que causava travamentos aleatórios em títulos como God of War, garantindo que as threads em espera sejam notificadas corretamente quando os locks são liberados.",
+  "heroAlt": "Um close-up do acabamento fosco preto elegante e do design angular de um console PlayStation 4.",
+  "searchKeywords": [
+    "shadPS4",
+    "emulador de PlayStation 4",
+    "sx_lock",
+    "sincronização de threads",
+    "condição de corrida",
+    "travamento no God of War",
+    "emulação de kernel"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5821",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identificando o Deadlock de Sincronização"
+    },
+    {
+      "type": "paragraph",
+      "text": "Durante a emulação de God of War (CUSA07410), especificamente durante a sequência de caça ao cervo, os desenvolvedores observaram um travamento recorrente onde a saída de vídeo congelava enquanto o áudio continuava a ser reproduzido em segundo plano. A depuração revelou que a thread principal estava aguardando por um trabalho cuja thread de processamento (worker thread) havia entrado em um estado de suspensão permanente. Esse worker estava preso dentro da função Rasterizer::MapMemory enquanto tentava adquirir um mapped_ranges_mutex. Curiosamente, a palavra de lock associada a esse mutex estava definida com um valor indicando que estava desbloqueado, mas a thread permanecia em suspensão, sugerindo uma falha no mecanismo de sinalização entre as threads."
+    },
+    {
+      "type": "heading",
+      "text": "Analisando a Condição de Corrida do SxLock"
+    },
+    {
+      "type": "paragraph",
+      "text": "O problema foi rastreado até a primitiva de sincronização SxLock, especificamente dentro das funções xlock_hard e slock_hard. Quando uma thread falhava ao adquirir um lock imediatamente, ela definia uma flag de espera — ExclusiveWaiters ou SharedWaiters — usando uma operação atômica de comparação e troca (compare-and-exchange). No entanto, o código prosseguia aguardando pelo valor original que havia lido antes da flag ser definida. Se outras threads modificassem o lock e o retornassem para aquele valor original, a thread em espera entraria em um estado de suspensão. Como as threads que realizavam o desbloqueio não viam a flag de espera no estado atual, elas seguiam por um caminho rápido (fast-path) de saída sem notificar ou despertar a thread que estava em suspensão."
+    },
+    {
+      "type": "heading",
+      "text": "Implementando a Correção da Flag de Espera"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para resolver essa condição de corrida, a lógica foi atualizada para garantir que a thread aguarde pelo valor da palavra de lock apenas após a flag de espera ter sido aplicada localmente à variável de comparação. Ao atualizar a variável local para incluir a flag ExclusiveWaiters ou SharedWaiters imediatamente após o sucesso da operação atômica, a thread monitora corretamente o estado que inclui sua própria intenção de esperar. Isso garante que a chamada de sistema subjacente usada para o bloqueio de threads esteja ciente da flag, impedindo que a thread caia em uma suspensão irrecuperável quando outras threads realizam operações de desbloqueio que, de outra forma, ignorariam a fase de notificação."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e Melhorias de Estabilidade"
+    },
+    {
+      "type": "paragraph",
+      "text": "A eficácia dessa mudança foi verificada por meio de um teste de estresse sintético direcionado à implementação do sx_lock. Em um cenário com uma thread de leitura e uma thread de escrita, o código original resultou em um travamento em 20 de 20 execuções de teste. Com a correção aplicada, a taxa de travamento caiu para zero no mesmo número de tentativas. Para os jogadores, isso se traduz em uma estabilidade significativamente melhorada em God of War e, potencialmente, em outros títulos que dependem fortemente do mapeamento de memória multithread. Embora condições de corrida sejam frequentemente aleatórias e difíceis de reproduzir, essa correção fundamental na camada de emulação do kernel fornece uma base mais robusta para o gerenciamento de recursos do emulador."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-texture-cache-race-condition-fix",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Résoudre la corruption de textures lors du ramasse-miettes",
+  "summary": "Une condition de concurrence dans le cache de textures de shadPS4, causant des corruptions graphiques aléatoires dans des titres comme Bloodborne, a été corrigée en affinant la manière dont la mémoire est suivie lors du ramasse-miettes (garbage collection).",
+  "heroAlt": "Un gros plan sur la finition mate et brillante de la console PlayStation 4 avec le logo visible.",
+  "searchKeywords": [
+    "shadPS4",
+    "PlayStation 4 emulator",
+    "émulateur PlayStation 4",
+    "texture cache",
+    "cache de textures",
+    "garbage collection",
+    "ramasse-miettes",
+    "Bloodborne",
+    "race condition",
+    "condition de concurrence"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5820",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identifier les échecs de synchronisation dans le cache de textures"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dans l'environnement complexe de l'émulation PlayStation 4, maintenir la synchronisation entre le CPU et le GPU constitue un défi majeur. Les développeurs ont identifié une condition de concurrence spécifique se produisant au sein du cache de textures de shadPS4 lors des routines de ramasse-miettes. Lorsque l'émulateur se prépare à télécharger la mémoire de texture depuis le GPU vers le stockage de sauvegarde du système, il doit s'assurer que les données restent cohérentes. Auparavant, une texture pouvait être mise en file d'attente pour un téléchargement tout en semblant être dans un état propre, mais un thread CPU distinct pouvait écrire à ce même emplacement mémoire avant que l'opération de téléchargement ne soit réellement terminée. Cet écart temporel permettait une incohérence des données, où de nouvelles écritures CPU étaient potentiellement écrasées par des données obsolètes lors du processus de réécriture."
+    },
+    {
+      "type": "heading",
+      "text": "Implémenter une vérification de la mémoire en fin de processus"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour remédier à cette faille de synchronisation, les derniers changements introduisent un mécanisme de suivi plus robuste pour la mémoire des images. Un nouveau drapeau d'état, désigné comme Collected, a été ajouté au système de gestion des images pour signaler lorsqu'une texture est en cours de ramasse-miettes. Le cœur de la correction consiste à différer le désuivi (untracking) des emplacements mémoire jusqu'au dernier moment possible. En implémentant un verrouillage limité (scoped lock) sur le mutex de l'image, le moteur effectue désormais une vérification critique du drapeau Dirty immédiatement avant d'écrire les données dans l'instance mémoire. Si le CPU a modifié la mémoire pendant que la texture était en file d'attente, le système peut désormais détecter ce changement et empêcher la corruption des données sous-jacentes."
+    },
+    {
+      "type": "heading",
+      "text": "Améliorer la stabilité visuelle dans Bloodborne"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le principal bénéficiaire de cet affinement architectural est le titre Bloodborne, qui était sujet à des corruptions de textures aléatoires après les écrans de chargement. Comme les conditions de concurrence sont non déterministes, ces bugs étaient souvent difficiles à reproduire de manière fiable, apparaissant sous forme de scintillements ou d'éléments environnementaux déformés. En resserrant la logique entourant la manière dont la mémoire de texture est gérée lors des transitions, les joueurs devraient bénéficier d'une présentation visuelle plus stable. Le correctif garantit que l'émulateur respecte correctement la priorité des modifications mémoire côté CPU, ce qui est essentiel pour les jeux qui diffusent fréquemment des éléments en mémoire pendant le gameplay actif et les transitions de scènes."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et future gestion de la mémoire"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bien que la logique derrière ce changement cible spécifiquement la corruption signalée dans Bloodborne, le développeur a noté que le correctif nécessite une vérification plus large par la communauté en raison de la nature insaisissable des conditions de concurrence. Déplacer le processus de désuivi de la mémoire vers une étape ultérieure du flux d'exécution représente une simulation plus précise de la façon dont le matériel de la PlayStation 4 gère son architecture de mémoire unifiée. À mesure que shadPS4 continue d'évoluer, ces raffinements de bas niveau du cœur vidéo sont vitaux pour atteindre une compatibilité élevée. Le développement futur continuera probablement à se concentrer sur ces cas limites où les opérations CPU multi-threadées croisent la gestion des textures pilotée par le GPU pour assurer une stabilité à long terme sur l'ensemble de la bibliothèque."
+    }
+  ]
+}

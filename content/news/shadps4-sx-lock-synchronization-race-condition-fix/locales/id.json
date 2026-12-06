@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-sx-lock-synchronization-race-condition-fix",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Memperbaiki Deadlock Sinkronisasi Thread pada Kernel Locks shadPS4",
+  "summary": "Perbaikan kritis untuk primitif sinkronisasi SxLock mengatasi race condition yang menyebabkan pembekuan acak pada judul seperti God of War dengan memastikan thread yang menunggu diberi tahu dengan benar saat kunci dilepaskan.",
+  "heroAlt": "Tampilan jarak dekat dari lapisan matte hitam yang ramping dan desain sudut konsol PlayStation 4.",
+  "searchKeywords": [
+    "shadPS4",
+    "emulator PlayStation 4",
+    "sx_lock",
+    "sinkronisasi thread",
+    "race condition",
+    "God of War freeze",
+    "emulasi kernel"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "core": "Inti"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5821",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mengidentifikasi Deadlock Sinkronisasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Selama emulasi God of War (CUSA07410), khususnya pada urutan berburu rusa, pengembang mengamati hang berulang di mana output video akan membeku sementara audio terus diputar di latar belakang. Debugging mengungkapkan bahwa thread utama sedang menunggu pekerjaan yang thread pekerjanya telah memasuki status tidur permanen. Pekerja ini terjebak di dalam fungsi Rasterizer::MapMemory saat mencoba memperoleh mapped_ranges_mutex. Anehnya, kata kunci yang terkait dengan mutex ini diatur ke nilai yang menunjukkan bahwa kunci tersebut tidak terkunci, namun thread tetap tertidur, yang menunjukkan kegagalan dalam mekanisme pensinyalan antar thread."
+    },
+    {
+      "type": "heading",
+      "text": "Menganalisis Race Condition SxLock"
+    },
+    {
+      "type": "paragraph",
+      "text": "Masalah ini dilacak ke primitif sinkronisasi SxLock, khususnya dalam fungsi xlock_hard dan slock_hard. Ketika sebuah thread gagal memperoleh kunci secara langsung, ia akan mengatur flag penunggu—baik ExclusiveWaiters atau SharedWaiters—menggunakan operasi atomic compare-and-exchange. Namun, kode tersebut kemudian melanjutkan untuk menunggu nilai asli yang telah dibacanya sebelum flag diatur. Jika thread lain memodifikasi kunci dan mengembalikannya ke nilai asli tersebut, thread yang menunggu akan memasuki status tidur. Karena thread yang membuka kunci tidak melihat flag penunggu dalam status saat ini, mereka akan mengambil jalur keluar cepat (fast-path) tanpa memberi tahu atau membangunkan penunggu yang sedang tidur."
+    },
+    {
+      "type": "heading",
+      "text": "Menerapkan Koreksi Flag Penunggu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Untuk mengatasi race condition ini, logika diperbarui untuk memastikan bahwa thread menunggu nilai kata kunci hanya setelah flag penunggu diterapkan secara lokal ke variabel perbandingan. Dengan memperbarui variabel lokal untuk menyertakan flag ExclusiveWaiters atau SharedWaiters segera setelah operasi atomik berhasil, thread memantau status yang menyertakan niatnya sendiri untuk menunggu dengan benar. Hal ini memastikan bahwa panggilan sistem yang mendasari yang digunakan untuk pemblokiran thread mengetahui flag tersebut, mencegah thread jatuh ke dalam tidur yang tidak dapat dipulihkan ketika thread lain melakukan operasi pembukaan kunci yang seharusnya melewati fase pemberitahuan."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Peningkatan Stabilitas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Efektivitas perubahan ini diverifikasi melalui uji stres sintetis yang menargetkan implementasi sx_lock. Dalam skenario dengan satu thread pembaca dan satu thread penulis, kode asli mengakibatkan hang dalam 20 dari 20 kali pengujian. Dengan perbaikan yang diterapkan, tingkat hang turun menjadi nol dalam jumlah percobaan yang sama. Bagi pemain, ini berarti peningkatan stabilitas yang signifikan dalam God of War dan berpotensi pada judul lain yang sangat bergantung pada pemetaan memori multi-thread. Meskipun race condition sering kali acak dan sulit untuk direproduksi, perbaikan mendasar pada lapisan emulasi kernel ini memberikan fondasi yang lebih kuat untuk manajemen sumber daya emulator."
+    }
+  ]
+}

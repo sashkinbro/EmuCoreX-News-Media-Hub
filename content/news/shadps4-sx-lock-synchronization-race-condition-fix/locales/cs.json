@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-sx-lock-synchronization-race-condition-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Oprava deadlocků synchronizace vláken v zámcích jádra shadPS4",
+  "summary": "Kritická oprava synchronizačního primitiva SxLock řeší stav závodu (race condition), který způsoboval náhodné zamrzání v titulech jako God of War, a to zajištěním, že čekající vlákna jsou správně informována při uvolnění zámků.",
+  "heroAlt": "Detail elegantního černého matného povrchu a hranatého designu konzole PlayStation 4.",
+  "searchKeywords": [
+    "shadPS4",
+    "emulátor PlayStation 4",
+    "sx_lock",
+    "synchronizace vláken",
+    "stav závodu",
+    "race condition",
+    "zamrzání God of War",
+    "emulace jádra"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "core": "Jádro"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5821",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identifikace deadlocku synchronizace"
+    },
+    {
+      "type": "paragraph",
+      "text": "Během emulace hry God of War (CUSA07410), konkrétně během sekvence lovu jelena, vývojáři pozorovali opakující se zamrznutí, kdy obraz zamrzl, zatímco zvuk na pozadí pokračoval v přehrávání. Ladění odhalilo, že hlavní vlákno čekalo na úlohu, jejíž pracovní vlákno přešlo do stavu trvalého spánku. Toto pracovní vlákno uvízlo ve funkci Rasterizer::MapMemory při pokusu o získání mutexu mapped_ranges_mutex. Zvláštní bylo, že zámek spojený s tímto mutexem byl nastaven na hodnotu indikující, že je odemčen, přesto vlákno zůstalo spát, což naznačovalo selhání signalizačního mechanismu mezi vlákny."
+    },
+    {
+      "type": "heading",
+      "text": "Analýza stavu závodu SxLock"
+    },
+    {
+      "type": "paragraph",
+      "text": "Problém byl vystopován k synchronizačnímu primitivu SxLock, konkrétně k funkcím xlock_hard a slock_hard. Když se vláknu nepodařilo okamžitě získat zámek, nastavilo příznak čekatele – buď ExclusiveWaiters nebo SharedWaiters – pomocí atomické operace porovnání a výměny (compare-and-exchange). Kód však následně pokračoval v čekání na původní hodnotu, kterou načetl před nastavením příznaku. Pokud ostatní vlákna zámek upravila a vrátila jej na tuto původní hodnotu, čekající vlákno přešlo do stavu spánku. Protože odemykající vlákna v aktuálním stavu příznak čekatele neviděla, zvolila rychlou cestu ukončení (fast-path) bez upozornění nebo probuzení spícího čekatele."
+    },
+    {
+      "type": "heading",
+      "text": "Implementace opravy příznaku čekatele"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pro vyřešení tohoto stavu závodu byla logika aktualizována tak, aby vlákno čekalo na hodnotu zámku až poté, co byl příznak čekatele lokálně aplikován na porovnávací proměnnou. Aktualizací lokální proměnné tak, aby obsahovala příznak ExclusiveWaiters nebo SharedWaiters ihned po úspěšné atomické operaci, vlákno správně monitoruje stav, který zahrnuje jeho vlastní záměr čekat. To zajišťuje, že základní systémové volání použité pro blokování vlákna o příznaku ví, což zabraňuje vláknu upadnout do neobnovitelného spánku v situacích, kdy ostatní vlákna provádějí operace odemknutí, které by jinak fázi upozornění obešly."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a vylepšení stability"
+    },
+    {
+      "type": "paragraph",
+      "text": "Účinnost této změny byla ověřena pomocí syntetického zátěžového testu zaměřeného na implementaci sx_lock. Ve scénáři s jedním vláknem čtenáře a jedním vláknem zapisovatele vedl původní kód k zamrznutí ve 20 z 20 testovacích běhů. S aplikovanou opravou klesla míra zamrznutí na nulu napříč stejným počtem pokusů. Pro hráče to znamená výrazně lepší stabilitu ve hře God of War a potenciálně i v dalších titulech, které jsou silně závislé na vícevláknovém mapování paměti. Ačkoliv jsou stavy závodu často náhodné a obtížně reprodukovatelné, tato základní oprava vrstvy emulace jádra poskytuje robustnější základ pro správu prostředků emulátoru."
+    }
+  ]
+}

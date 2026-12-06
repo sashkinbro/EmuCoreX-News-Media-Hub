@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-sx-lock-synchronization-race-condition-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Fixing Thread Synchronization Deadlocks in shadPS4 Kernel Locks",
+  "summary": "A critical fix for the SxLock synchronization primitive resolves a race condition that caused random freezes in titles like God of War by ensuring waiting threads are correctly notified when locks are released.",
+  "heroAlt": "A close-up of the sleek black matte finish and angular design of a PlayStation 4 console.",
+  "searchKeywords": [
+    "shadPS4",
+    "PlayStation 4 emulator",
+    "sx_lock",
+    "thread synchronization",
+    "race condition",
+    "God of War freeze",
+    "kernel emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5821",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identifying the Synchronization Deadlock"
+    },
+    {
+      "type": "paragraph",
+      "text": "During the emulation of God of War (CUSA07410), specifically during the deer hunt sequence, developers observed a recurring hang where the video output would freeze while the audio continued to play in the background. Debugging revealed that the main thread was waiting on a job whose worker thread had entered a permanent sleep state. This worker was stuck within the Rasterizer::MapMemory function while attempting to acquire a mapped_ranges_mutex. Curiously, the lock word associated with this mutex was set to a value indicating it was unlocked, yet the thread remained asleep, suggesting a failure in the signaling mechanism between threads."
+    },
+    {
+      "type": "heading",
+      "text": "Analyzing the SxLock Race Condition"
+    },
+    {
+      "type": "paragraph",
+      "text": "The issue was traced to the SxLock synchronization primitive, specifically within the xlock_hard and slock_hard functions. When a thread failed to acquire a lock immediately, it would set a waiter flag—either ExclusiveWaiters or SharedWaiters—using an atomic compare-and-exchange operation. However, the code then proceeded to wait on the original value it had read before the flag was set. If other threads modified the lock and returned it to that original value, the waiting thread would enter a sleep state. Because the unlocking threads did not see the waiter flag in the current state, they would take a fast-path exit without notifying or waking the sleeping waiter."
+    },
+    {
+      "type": "heading",
+      "text": "Implementing the Waiter Flag Correction"
+    },
+    {
+      "type": "paragraph",
+      "text": "To resolve this race condition, the logic was updated to ensure that the thread waits on the lock word value only after the waiter flag has been locally applied to the comparison variable. By updating the local variable to include the ExclusiveWaiters or SharedWaiters flag immediately after the atomic operation succeeds, the thread correctly monitors the state that includes its own intent to wait. This ensures that the underlying system call used for thread blocking is aware of the flag, preventing the thread from falling into an unrecoverable sleep when other threads perform unlock operations that would otherwise bypass the notification phase."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and Stability Improvements"
+    },
+    {
+      "type": "paragraph",
+      "text": "The effectiveness of this change was verified through a synthetic stress test targeting the sx_lock implementation. In a scenario with one reader and one writer thread, the original code resulted in a hang in 20 out of 20 test runs. With the fix applied, the hang rate dropped to zero across the same number of trials. For players, this translates to significantly improved stability in God of War and potentially other titles that rely heavily on multi-threaded memory mapping. While race conditions are often random and difficult to reproduce, this fundamental fix to the kernel emulation layer provides a more robust foundation for the emulator's resource management."
+    }
+  ]
+}

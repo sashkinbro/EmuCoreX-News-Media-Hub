@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-sx-lock-synchronization-race-condition-fix",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Behebung von Thread-Synchronisations-Deadlocks in shadPS4 Kernel-Locks",
+  "summary": "Ein kritischer Fix für das SxLock-Synchronisations-Primitiv behebt eine Race Condition, die in Titeln wie God of War zu zufälligen Freezes führte, indem sichergestellt wird, dass wartende Threads korrekt benachrichtigt werden, wenn Locks freigegeben werden.",
+  "heroAlt": "Eine Nahaufnahme der eleganten mattschwarzen Oberfläche und des kantigen Designs einer PlayStation 4-Konsole.",
+  "searchKeywords": [
+    "shadPS4",
+    "PlayStation 4 Emulator",
+    "sx_lock",
+    "Thread-Synchronisation",
+    "Race Condition",
+    "God of War Freeze",
+    "Kernel-Emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 Pull Request #5821",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identifizierung des Synchronisations-Deadlocks"
+    },
+    {
+      "type": "paragraph",
+      "text": "Während der Emulation von God of War (CUSA07410), speziell während der Hirschjagd-Sequenz, beobachteten Entwickler einen wiederkehrenden Hänger, bei dem die Videoausgabe einfror, während der Ton im Hintergrund weiterlief. Das Debugging ergab, dass der Haupt-Thread auf einen Job wartete, dessen Worker-Thread in einen permanenten Schlafzustand übergegangen war. Dieser Worker steckte innerhalb der Funktion Rasterizer::MapMemory fest, während er versuchte, ein mapped_ranges_mutex zu erwerben. Seltsamerweise war das mit diesem Mutex verknüpfte Lock-Wort auf einen Wert gesetzt, der anzeigte, dass es entsperrt war, doch der Thread blieb im Schlafzustand, was auf einen Fehler im Signalisierungsmechanismus zwischen den Threads hindeutete."
+    },
+    {
+      "type": "heading",
+      "text": "Analyse der SxLock Race Condition"
+    },
+    {
+      "type": "paragraph",
+      "text": "Das Problem wurde auf das SxLock-Synchronisations-Primitiv zurückgeführt, speziell innerhalb der Funktionen xlock_hard und slock_hard. Wenn ein Thread es nicht schaffte, ein Lock sofort zu erwerben, setzte er ein Waiter-Flag – entweder ExclusiveWaiters oder SharedWaiters – mittels einer atomaren Compare-and-Exchange-Operation. Der Code fuhr jedoch fort, auf den ursprünglichen Wert zu warten, den er gelesen hatte, bevor das Flag gesetzt wurde. Wenn andere Threads das Lock modifizierten und es auf diesen ursprünglichen Wert zurücksetzten, ging der wartende Thread in einen Schlafzustand über. Da die entsperrenden Threads das Waiter-Flag im aktuellen Zustand nicht sahen, nahmen sie einen Fast-Path-Ausgang, ohne den schlafenden Wartenden zu benachrichtigen oder aufzuwecken."
+    },
+    {
+      "type": "heading",
+      "text": "Implementierung der Korrektur des Waiter-Flags"
+    },
+    {
+      "type": "paragraph",
+      "text": "Um diese Race Condition zu beheben, wurde die Logik aktualisiert, um sicherzustellen, dass der Thread nur dann auf den Lock-Wort-Wert wartet, nachdem das Waiter-Flag lokal auf die Vergleichsvariable angewendet wurde. Durch die Aktualisierung der lokalen Variable, um das ExclusiveWaiters- oder SharedWaiters-Flag unmittelbar nach dem Erfolg der atomaren Operation einzuschließen, überwacht der Thread korrekt den Zustand, der seine eigene Absicht zu warten beinhaltet. Dies stellt sicher, dass der zugrunde liegende Systemaufruf, der für das Blockieren von Threads verwendet wird, sich des Flags bewusst ist, was verhindert, dass der Thread in einen nicht wiederherstellbaren Schlafzustand fällt, wenn andere Threads Entsperrungsoperationen durchführen, die andernfalls die Benachrichtigungsphase umgehen würden."
+    },
+    {
+      "type": "heading",
+      "text": "Verifizierung und Stabilitätsverbesserungen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Wirksamkeit dieser Änderung wurde durch einen synthetischen Stresstest verifiziert, der auf die sx_lock-Implementierung abzielte. In einem Szenario mit einem Lese- und einem Schreib-Thread führte der ursprüngliche Code in 20 von 20 Testläufen zu einem Hänger. Mit dem angewendeten Fix sank die Hänger-Rate über die gleiche Anzahl an Versuchen auf null. Für Spieler bedeutet dies eine deutlich verbesserte Stabilität in God of War und potenziell anderen Titeln, die stark auf Multi-Threaded-Speicher-Mapping angewiesen sind. Während Race Conditions oft zufällig und schwer zu reproduzieren sind, bietet dieser grundlegende Fix für die Kernel-Emulationsschicht ein robusteres Fundament für das Ressourcenmanagement des Emulators."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-sx-lock-synchronization-race-condition-fix",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Correction des blocages de synchronisation des threads dans les verrous du noyau de shadPS4",
+  "summary": "Un correctif critique pour la primitive de synchronisation SxLock résout une condition de concurrence qui provoquait des gels aléatoires dans des titres comme God of War en garantissant que les threads en attente sont correctement notifiés lorsque les verrous sont libérés.",
+  "heroAlt": "Un gros plan sur la finition noire mate élégante et le design angulaire d'une console PlayStation 4.",
+  "searchKeywords": [
+    "shadPS4",
+    "PlayStation 4 emulator",
+    "émulateur PlayStation 4",
+    "sx_lock",
+    "thread synchronization",
+    "synchronisation des threads",
+    "race condition",
+    "condition de concurrence",
+    "God of War freeze",
+    "gel de God of War"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "core": "Noyau"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5821",
+    "implementation": "Correctif et revue"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identification du blocage de synchronisation"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pendant l'émulation de God of War (CUSA07410), plus précisément lors de la séquence de chasse au cerf, les développeurs ont observé un plantage récurrent où la sortie vidéo se figeait tandis que l'audio continuait de jouer en arrière-plan. Le débogage a révélé que le thread principal attendait une tâche dont le thread de travail était entré dans un état de sommeil permanent. Ce thread de travail était bloqué dans la fonction Rasterizer::MapMemory alors qu'il tentait d'acquérir un mapped_ranges_mutex. Curieusement, le mot de verrouillage associé à ce mutex était réglé sur une valeur indiquant qu'il était déverrouillé, pourtant le thread restait endormi, suggérant une défaillance dans le mécanisme de signalisation entre les threads."
+    },
+    {
+      "type": "heading",
+      "text": "Analyse de la condition de concurrence SxLock"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le problème a été retracé jusqu'à la primitive de synchronisation SxLock, plus précisément dans les fonctions xlock_hard et slock_hard. Lorsqu'un thread ne parvenait pas à acquérir un verrou immédiatement, il définissait un indicateur d'attente — soit ExclusiveWaiters, soit SharedWaiters — en utilisant une opération atomique de comparaison et d'échange. Cependant, le code procédait ensuite à une attente sur la valeur originale qu'il avait lue avant que l'indicateur ne soit défini. Si d'autres threads modifiaient le verrou et le remettaient à cette valeur originale, le thread en attente entrait dans un état de sommeil. Comme les threads de déverrouillage ne voyaient pas l'indicateur d'attente dans l'état actuel, ils empruntaient un chemin rapide de sortie sans notifier ni réveiller le thread en attente endormi."
+    },
+    {
+      "type": "heading",
+      "text": "Mise en œuvre de la correction de l'indicateur d'attente"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour résoudre cette condition de concurrence, la logique a été mise à jour afin de garantir que le thread n'attende la valeur du mot de verrouillage qu'après que l'indicateur d'attente a été localement appliqué à la variable de comparaison. En mettant à jour la variable locale pour inclure l'indicateur ExclusiveWaiters ou SharedWaiters immédiatement après le succès de l'opération atomique, le thread surveille correctement l'état qui inclut sa propre intention d'attendre. Cela garantit que l'appel système sous-jacent utilisé pour le blocage des threads est conscient de l'indicateur, empêchant le thread de tomber dans un sommeil irrécupérable lorsque d'autres threads effectuent des opérations de déverrouillage qui contourneraient autrement la phase de notification."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et améliorations de la stabilité"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'efficacité de ce changement a été vérifiée par un test de contrainte synthétique ciblant l'implémentation de sx_lock. Dans un scénario avec un thread lecteur et un thread écrivain, le code original entraînait un blocage dans 20 cas sur 20. Avec le correctif appliqué, le taux de blocage est tombé à zéro sur le même nombre d'essais. Pour les joueurs, cela se traduit par une stabilité nettement améliorée dans God of War et potentiellement dans d'autres titres qui reposent fortement sur le mappage mémoire multi-threadé. Bien que les conditions de concurrence soient souvent aléatoires et difficiles à reproduire, ce correctif fondamental apporté à la couche d'émulation du noyau fournit une base plus robuste pour la gestion des ressources de l'émulateur."
+    }
+  ]
+}

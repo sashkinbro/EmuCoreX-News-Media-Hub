@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-texture-cache-race-condition-fix",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Behebung von Texturfehlern während der Garbage Collection",
+  "summary": "Eine Race Condition im shadPS4-Textur-Cache, die in Titeln wie Bloodborne zu zufälligen Grafikfehlern führte, wurde durch eine präzisere Speicherverwaltung während der Garbage Collection behoben.",
+  "heroAlt": "Eine Nahaufnahme der matten und glänzenden Oberfläche der PlayStation 4-Konsole mit sichtbarem Logo.",
+  "searchKeywords": [
+    "shadPS4",
+    "PlayStation 4 Emulator",
+    "Textur-Cache",
+    "Garbage Collection",
+    "Speicherbereinigung",
+    "Bloodborne",
+    "Race Condition",
+    "Wettlaufsituation",
+    "Speicherverwaltung",
+    "memory management"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5820",
+    "implementation": "Patch und Überprüfung"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identifizierung von Synchronisationsfehlern im Textur-Cache"
+    },
+    {
+      "type": "paragraph",
+      "text": "In der komplexen Umgebung der PlayStation 4-Emulation ist die Aufrechterhaltung der Synchronisation zwischen CPU und GPU eine erhebliche Herausforderung. Entwickler identifizierten eine spezifische Race Condition, die innerhalb des shadPS4-Textur-Cache während der Garbage-Collection-Routinen auftrat. Wenn der Emulator sich darauf vorbereitet, Texturspeicher von der GPU zurück in den Backing Store des Systems herunterzuladen, muss er sicherstellen, dass die Daten konsistent bleiben. Zuvor konnte eine Textur für den Download in die Warteschlange gestellt werden, während sie als sauber markiert war, aber ein separater CPU-Thread konnte in denselben Speicherbereich schreiben, bevor der Download-Vorgang tatsächlich abgeschlossen war. Diese zeitliche Lücke ermöglichte Dateninkonsistenzen, bei denen frische CPU-Schreibvorgänge während des Rückschreibeprozesses potenziell durch veraltete Daten überschrieben wurden."
+    },
+    {
+      "type": "heading",
+      "text": "Implementierung einer Speicherüberprüfung in der späten Phase"
+    },
+    {
+      "type": "paragraph",
+      "text": "Um diesen Synchronisationsfehler zu beheben, führen die neuesten Änderungen einen robusteren Tracking-Mechanismus für Bildspeicher ein. Ein neues Zustands-Flag, bezeichnet als Collected, wurde dem Bildverwaltungssystem hinzugefügt, um zu signalisieren, wenn eine Textur gerade der Garbage Collection unterzogen wird. Der Kern der Fehlerbehebung besteht darin, das Untracking von Speicherbereichen bis zum letztmöglichen Moment hinauszuzögern. Durch die Implementierung eines Scoped Lock auf dem Image-Mutex führt die Engine nun unmittelbar vor dem Zurückschreiben der Daten in die Speicherinstanz eine kritische Prüfung des Dirty-Flags durch. Wenn die CPU den Speicher modifiziert hat, während die Textur in der Warteschlange stand, kann das System diese Änderung nun erkennen und die Beschädigung der zugrunde liegenden Daten verhindern."
+    },
+    {
+      "type": "heading",
+      "text": "Verbesserung der visuellen Stabilität in Bloodborne"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Hauptnutznießer dieser architektonischen Verfeinerung ist der Titel Bloodborne, der nach Ladebildschirmen anfällig für zufällige Texturfehler war. Da Race Conditions nicht-deterministisch sind, waren diese Störungen oft schwer zuverlässig zu reproduzieren und äußerten sich als flackernde oder verzerrte Umgebungsobjekte. Durch die Verschärfung der Logik, wie Texturspeicher bei Übergängen gehandhabt wird, sollten Spieler eine stabilere visuelle Darstellung erleben. Die Fehlerbehebung stellt sicher, dass der Emulator die Priorität von CPU-seitigen Speichermodifikationen korrekt respektiert, was für Spiele unerlässlich ist, die während des aktiven Gameplays und bei Szenenübergängen häufig Assets in den Speicher laden und wieder entfernen."
+    },
+    {
+      "type": "heading",
+      "text": "Überprüfung und zukünftige Speicherverwaltung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Während die Logik hinter dieser Änderung speziell auf die gemeldete Beschädigung in Bloodborne abzielt, merkte der Entwickler an, dass die Fehlerbehebung aufgrund der schwer fassbaren Natur von Race Conditions eine breitere Überprüfung durch die Community erfordert. Die Verlagerung des Speicher-Untracking-Prozesses in eine spätere Phase des Ausführungsablaufs stellt eine genauere Simulation dar, wie die PlayStation 4-Hardware ihre vereinheitlichte Speicherarchitektur verwaltet. Während sich shadPS4 weiterentwickelt, sind diese Low-Level-Verfeinerungen am Videokern entscheidend für das Erreichen einer hohen Kompatibilität. Die zukünftige Entwicklung wird sich wahrscheinlich weiterhin auf diese Grenzfälle konzentrieren, in denen sich Multi-Threaded-CPU-Operationen mit GPU-gesteuerter Texturverwaltung überschneiden, um eine langfristige Stabilität über die gesamte Bibliothek hinweg zu gewährleisten."
+    }
+  ]
+}

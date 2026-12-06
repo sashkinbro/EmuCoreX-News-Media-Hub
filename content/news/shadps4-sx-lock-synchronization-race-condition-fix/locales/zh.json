@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-sx-lock-synchronization-race-condition-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "修复 shadPS4 内核锁中的线程同步死锁",
+  "summary": "针对 SxLock 同步原语的一项关键修复解决了导致《战神》等游戏随机卡死的竞态条件，该修复确保了在锁释放时能够正确通知等待中的线程。",
+  "heroAlt": "PlayStation 4 主机哑光黑色外观与棱角分明设计的特写。",
+  "searchKeywords": [
+    "shadPS4",
+    "PlayStation 4 模拟器",
+    "sx_lock",
+    "线程同步",
+    "竞态条件",
+    "God of War 卡死",
+    "内核模拟"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "core": "核心"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5821",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "识别同步死锁"
+    },
+    {
+      "type": "paragraph",
+      "text": "在模拟《战神》（CUSA07410）的过程中，特别是在猎鹿场景中，开发者观察到一种反复出现的挂起现象：视频输出会冻结，而音频则在后台继续播放。调试显示，主线程正在等待一个工作线程的任务，而该工作线程已进入永久睡眠状态。该工作线程在尝试获取 mapped_ranges_mutex 时卡在了 Rasterizer::MapMemory 函数中。奇怪的是，与此互斥锁关联的锁字（lock word）被设置为指示其已解锁的值，但线程仍然处于睡眠状态，这表明线程间的信号通知机制存在故障。"
+    },
+    {
+      "type": "heading",
+      "text": "分析 SxLock 竞态条件"
+    },
+    {
+      "type": "paragraph",
+      "text": "该问题被追溯到 SxLock 同步原语，具体是在 xlock_hard 和 slock_hard 函数中。当线程无法立即获取锁时，它会使用原子比较并交换（atomic compare-and-exchange）操作设置一个等待标志（ExclusiveWaiters 或 SharedWaiters）。然而，代码随后继续等待它在设置标志之前读取的原始值。如果其他线程修改了锁并将其恢复为该原始值，等待线程就会进入睡眠状态。由于解锁线程在当前状态下没有看到等待标志，它们会采取快速路径退出，而不会通知或唤醒正在睡眠的等待线程。"
+    },
+    {
+      "type": "heading",
+      "text": "实施等待标志修正"
+    },
+    {
+      "type": "paragraph",
+      "text": "为了解决这一竞态条件，逻辑已更新，以确保线程仅在等待标志被本地应用于比较变量后，才对锁字值进行等待。通过在原子操作成功后立即更新本地变量以包含 ExclusiveWaiters 或 SharedWaiters 标志，线程能够正确监控包含其自身等待意图的状态。这确保了用于线程阻塞的底层系统调用能够感知到该标志，从而防止线程在其他线程执行解锁操作（否则会绕过通知阶段）时陷入无法恢复的睡眠。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与稳定性改进"
+    },
+    {
+      "type": "paragraph",
+      "text": "此更改的有效性已通过针对 sx_lock 实现的合成压力测试得到验证。在包含一个读取线程和一个写入线程的场景中，原始代码在 20 次测试运行中全部挂起。应用修复后，在相同次数的试验中，挂起率为零。对于玩家而言，这意味着《战神》以及其他严重依赖多线程内存映射的游戏的稳定性得到了显著提升。虽然竞态条件通常是随机且难以重现的，但这一对内核模拟层的根本性修复为模拟器的资源管理提供了更稳固的基础。"
+    }
+  ]
+}
