@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-deferred-uniform-allocation-persistence",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Corrigindo o Gerenciamento de Uniform Buffers em Listas de Comandos Diferidos do Vita3K",
+  "summary": "O Vita3K agora preserva os cursores de alocação de uniformes entre listas de comandos diferidos, evitando sobrescritas de dados que causavam corrupção gráfica em títulos como Monster Hunter Frontier Z.",
+  "heroAlt": "Um close-up do console portátil PlayStation Vita mostrando sua tela e botões de controle.",
+  "searchKeywords": [
+    "Vita3K",
+    "emulador de PlayStation Vita",
+    "GXM",
+    "uniform buffers",
+    "buffers de uniforme",
+    "Monster Hunter Frontier Z",
+    "renderização gráfica",
+    "listas de comandos"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Pull request #4527 do Vita3K",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "O Problema com a Sobrescrita de Dados de Uniformes"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na API gráfica GXM do PlayStation Vita, as listas de comandos diferidos permitem que os jogos gravem instruções de renderização para execução posterior. Anteriormente, a implementação do Vita3K da função responsável por iniciar essas listas redefinia automaticamente os cursores de alocação para os ring buffers de uniformes de vértice e fragmento para zero. Esse comportamento pressupunha que cada nova lista de comandos começava com um estado de memória limpo. No entanto, como essas listas são diferidas, a GPU pode não ter processado a lista anterior antes que a próxima comece a ser gravada. Quando o emulador redefinia esses cursores prematuramente, as listas de comandos subsequentes sobrescreviam as matrizes e constantes usadas pelas listas anteriores, levando a erros de renderização significativos."
+    },
+    {
+      "type": "heading",
+      "text": "Implementando Cursores de Alocação Persistentes"
+    },
+    {
+      "type": "paragraph",
+      "text": "A correção técnica envolve preservar os contadores de uso dos ring buffers de fragmento e vértice durante o início de novas listas de comandos. Ao remover a redefinição forçada do início do ciclo de vida da lista de comandos, o emulador agora continua alocando memória a partir de onde a lista anterior terminou. A lógica de redefinição foi movida para as funções explícitas de vinculação de buffer, como aquelas que lidam com buffers de fragmento e vértice de contexto diferido. Essa mudança garante que o ring buffer seja limpo apenas quando o aplicativo solicita especificamente um novo buffer ou quando os callbacks internos de gerenciamento de memória acionam uma atualização devido ao esgotamento do buffer, mantendo a integridade dos dados."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto em Monster Hunter Frontier Z"
+    },
+    {
+      "type": "paragraph",
+      "text": "Este refinamento arquitetural aborda diretamente a corrupção gráfica severa em Monster Hunter Frontier Z. Neste título, o jogo grava múltiplas listas de comandos que dependem de intervalos específicos de uniformes de vértice para definir posições de objetos e transformações de geometria. Antes desta atualização, as alocações de memória sobrepostas faziam com que a GPU lesse dados de matriz incorretos, resultando em geometria explodida e triângulos massivos e cintilantes que obscureciam o mundo do jogo. Testes confirmaram que, em uma captura ao vivo da área da praça do jogo, mais de 1.500 intervalos de uniformes de vértice foram preservados corretamente sem uma única sobrescrita, permitindo que o ambiente fosse renderizado com a precisão e estabilidade pretendidas pela primeira vez."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e Estabilidade Futura"
+    },
+    {
+      "type": "paragraph",
+      "text": "A validação desta mudança foi conduzida através de um sistema de emulação de alto nível (High-Level Emulation) especializado, em vez de apenas inspeção visual. Este sistema verificou que listas de comandos consecutivas preservam com sucesso seus intervalos de uniformes e que a revinculação explícita reinicia corretamente o processo de alocação. Além disso, o sistema foi testado para garantir que, se um buffer for esgotado sem um callback fornecido, o emulador falhe de forma segura em vez de sobrescrever dados existentes. Embora esta correção vise especificamente a lógica de alocação de uniformes dentro do módulo GXM, ela representa uma melhoria mais ampla na forma como o Vita3K lida com a sincronização complexa entre a gravação de comandos no lado da CPU e a execução no lado da GPU, o que é fundamental para uma emulação de alta fidelidade."
+    }
+  ]
+}

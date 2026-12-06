@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-deferred-uniform-allocation-persistence",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Korrektur der Uniform-Buffer-Verwaltung in Vita3K Deferred Command Lists",
+  "summary": "Vita3K behält nun Uniform-Allokations-Cursor über Deferred Command Lists hinweg bei, was Datenüberschreibungen verhindert, die in Titeln wie Monster Hunter Frontier Z zu Grafikfehlern führten.",
+  "heroAlt": "Eine Nahaufnahme der PlayStation Vita Handheld-Konsole, die ihren Bildschirm und die Steuerungstasten zeigt.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita Emulator",
+    "GXM",
+    "Uniform-Buffer",
+    "Monster Hunter Frontier Z",
+    "Grafik-Rendering",
+    "Command Lists",
+    "Grafikdarstellung",
+    "Befehlslisten"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Vita3K Pull Request #4527",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Das Problem mit dem Überschreiben von Uniform-Daten"
+    },
+    {
+      "type": "paragraph",
+      "text": "In der GXM-Grafik-API der PlayStation Vita ermöglichen Deferred Command Lists es Spielen, Rendering-Anweisungen für eine spätere Ausführung aufzuzeichnen. Zuvor setzte die Vita3K-Implementierung der Funktion, die für den Beginn dieser Listen verantwortlich ist, die Allokations-Cursor für Vertex- und Fragment-Uniform-Ring-Buffer automatisch auf Null zurück. Dieses Verhalten ging davon aus, dass jede neue Command List mit einem frischen Speicherzustand beginnt. Da diese Listen jedoch verzögert (deferred) sind, hat die GPU die vorherige Liste möglicherweise noch nicht verarbeitet, bevor die nächste mit der Aufzeichnung beginnt. Wenn der Emulator diese Cursor vorzeitig zurücksetzte, überschrieben nachfolgende Command Lists die Matrizen und Konstanten, die von früheren Listen verwendet wurden, was zu erheblichen Rendering-Fehlern führte."
+    },
+    {
+      "type": "heading",
+      "text": "Implementierung persistenter Allokations-Cursor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die technische Korrektur beinhaltet die Beibehaltung der Fragment- und Vertex-Ring-Buffer-Nutzungszähler über den Start neuer Command Lists hinweg. Durch das Entfernen des harten Resets vom Beginn des Command-List-Lebenszyklus setzt der Emulator die Speicherallokation nun dort fort, wo die vorherige Liste endete. Die Reset-Logik wurde in die expliziten Buffer-Binding-Funktionen verschoben, wie etwa jene, die Deferred-Context-Fragment- und Vertex-Buffer verarbeiten. Diese Änderung stellt sicher, dass der Ring-Buffer nur dann gelöscht wird, wenn die Anwendung explizit einen neuen Buffer anfordert oder wenn die internen Speicherverwaltungs-Callbacks aufgrund einer Buffer-Erschöpfung eine Aktualisierung auslösen, wodurch die Datenintegrität gewahrt bleibt."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Monster Hunter Frontier Z"
+    },
+    {
+      "type": "paragraph",
+      "text": "Diese architektonische Verfeinerung behebt direkt schwerwiegende Grafikfehler in Monster Hunter Frontier Z. In diesem Titel zeichnet das Spiel mehrere Command Lists auf, die auf spezifischen Vertex-Uniform-Bereichen basieren, um Objektpositionen und Geometrietransformationen zu definieren. Vor diesem Update führten die überlappenden Speicherallokationen dazu, dass die GPU falsche Matrixdaten las, was in explodierender Geometrie und massiven, flackernden Dreiecken resultierte, die die Spielwelt verdeckten. Tests bestätigten, dass in einer Live-Aufnahme des Plaza-Bereichs des Spiels über 1.500 Vertex-Uniform-Bereiche korrekt beibehalten wurden, ohne dass eine einzige Überschreibung auftrat, wodurch die Umgebung erstmals mit der beabsichtigten Präzision und Stabilität gerendert werden konnte."
+    },
+    {
+      "type": "heading",
+      "text": "Verifizierung und zukünftige Stabilität"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Validierung dieser Änderung wurde durch ein spezialisiertes High-Level-Emulation-Harness anstelle einer rein visuellen Inspektion durchgeführt. Dieses Harness verifizierte, dass aufeinanderfolgende Command Lists ihre Uniform-Bereiche erfolgreich beibehalten und dass ein explizites Rebinding den Allokationsprozess korrekt neu startet. Darüber hinaus wurde das System getestet, um sicherzustellen, dass der Emulator bei einer Buffer-Erschöpfung ohne bereitgestelltes Callback sicher fehlschlägt, anstatt vorhandene Daten zu überschreiben. Während dieser Fix spezifisch auf die Uniform-Allokationslogik innerhalb des GXM-Moduls abzielt, stellt er eine umfassendere Verbesserung der Art und Weise dar, wie Vita3K die komplexe Synchronisation zwischen CPU-seitiger Befehlsaufzeichnung und GPU-seitiger Ausführung handhabt, was für eine High-Fidelity-Emulation entscheidend ist."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-deferred-uniform-allocation-persistence",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Naprawa zarządzania buforami uniform w odroczonych listach poleceń Vita3K",
+  "summary": "Vita3K zachowuje teraz kursory alokacji uniform w odroczonych listach poleceń, zapobiegając nadpisywaniu danych, które powodowało błędy graficzne w tytułach takich jak Monster Hunter Frontier Z.",
+  "heroAlt": "Zbliżenie na konsolę przenośną PlayStation Vita, pokazujące jej ekran i przyciski sterujące.",
+  "searchKeywords": [
+    "Vita3K",
+    "emulator PlayStation Vita",
+    "GXM",
+    "uniform buffers",
+    "bufory uniform",
+    "Monster Hunter Frontier Z",
+    "graphics rendering",
+    "renderowanie grafiki",
+    "command lists",
+    "listy poleceń"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4527",
+    "implementation": "Poprawka i weryfikacja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Problem z nadpisywaniem danych uniform"
+    },
+    {
+      "type": "paragraph",
+      "text": "W API graficznym GXM konsoli PlayStation Vita, odroczone listy poleceń pozwalają grom na zapisywanie instrukcji renderowania w celu ich późniejszego wykonania. Wcześniej implementacja funkcji odpowiedzialnej za rozpoczynanie tych list w Vita3K automatycznie resetowała kursory alokacji dla pierścieniowych buforów uniform wierzchołków i fragmentów do zera. Takie zachowanie zakładało, że każda nowa lista poleceń rozpoczyna się ze świeżym stanem pamięci. Jednak ponieważ listy te są odroczone, GPU mogło nie przetworzyć poprzedniej listy, zanim kolejna zaczęła rejestrowanie. Gdy emulator przedwcześnie resetował te kursory, kolejne listy poleceń nadpisywały macierze i stałe używane przez wcześniejsze listy, co prowadziło do znaczących błędów renderowania."
+    },
+    {
+      "type": "heading",
+      "text": "Wdrożenie trwałych kursorów alokacji"
+    },
+    {
+      "type": "paragraph",
+      "text": "Korekta techniczna polega na zachowaniu liczników użycia pierścieniowych buforów fragmentów i wierzchołków podczas rozpoczynania nowych list poleceń. Dzięki usunięciu twardego resetu z początku cyklu życia listy poleceń, emulator kontynuuje teraz alokację pamięci od miejsca, w którym zakończyła się poprzednia lista. Logika resetowania została przeniesiona do funkcji jawnego wiązania buforów, takich jak te obsługujące odroczone bufory fragmentów i wierzchołków kontekstu. Ta zmiana zapewnia, że bufor pierścieniowy jest czyszczony tylko wtedy, gdy aplikacja wyraźnie zażąda nowego bufora lub gdy wewnętrzne wywołania zwrotne zarządzania pamięcią wyzwolą odświeżenie z powodu wyczerpania bufora, co pozwala zachować integralność danych."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na Monster Hunter Frontier Z"
+    },
+    {
+      "type": "paragraph",
+      "text": "To udoskonalenie architektury bezpośrednio rozwiązuje problem poważnych błędów graficznych w Monster Hunter Frontier Z. W tym tytule gra rejestruje wiele list poleceń, które polegają na określonych zakresach uniform wierzchołków w celu zdefiniowania pozycji obiektów i transformacji geometrii. Przed tą aktualizacją nakładające się alokacje pamięci powodowały, że GPU odczytywało nieprawidłowe dane macierzy, co skutkowało „eksplodującą” geometrią i ogromnymi, migoczącymi trójkątami, które zasłaniały świat gry. Testy potwierdziły, że w trakcie przechwytywania na żywo obszaru placu w grze, ponad 1500 zakresów uniform wierzchołków zostało poprawnie zachowanych bez ani jednego nadpisania, co pozwoliło na renderowanie środowiska z zamierzoną precyzją i stabilnością po raz pierwszy."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i przyszła stabilność"
+    },
+    {
+      "type": "paragraph",
+      "text": "Walidacja tej zmiany została przeprowadzona za pomocą specjalistycznego mechanizmu emulacji wysokiego poziomu (High-Level Emulation), a nie tylko poprzez inspekcję wizualną. Mechanizm ten zweryfikował, czy kolejne listy poleceń skutecznie zachowują swoje zakresy uniform oraz czy jawne ponowne wiązanie poprawnie restartuje proces alokacji. Ponadto system został przetestowany pod kątem zapewnienia, że w przypadku wyczerpania bufora bez dostarczonego wywołania zwrotnego, emulator kończy działanie w sposób bezpieczny, zamiast nadpisywać istniejące dane. Choć ta poprawka dotyczy konkretnie logiki alokacji uniform w module GXM, stanowi ona szersze ulepszenie sposobu, w jaki Vita3K obsługuje złożoną synchronizację między rejestrowaniem poleceń po stronie CPU a wykonywaniem ich po stronie GPU, co jest kluczowe dla emulacji wysokiej wierności."
+    }
+  ]
+}

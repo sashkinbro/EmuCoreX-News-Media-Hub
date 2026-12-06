@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-deferred-uniform-allocation-persistence",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Oprava správy uniformních bufferů v odložených seznamech příkazů Vita3K",
+  "summary": "Vita3K nyní zachovává kurzory alokace uniformních dat napříč odloženými seznamy příkazů, čímž předchází přepisování dat, které způsobovalo grafické chyby v titulech jako Monster Hunter Frontier Z.",
+  "heroAlt": "Detailní záběr na kapesní konzoli PlayStation Vita zobrazující její obrazovku a ovládací tlačítka.",
+  "searchKeywords": [
+    "Vita3K",
+    "emulátor PlayStation Vita",
+    "GXM",
+    "uniformní buffery",
+    "Monster Hunter Frontier Z",
+    "grafické vykreslování",
+    "seznamy příkazů",
+    "uniform buffers",
+    "graphics rendering",
+    "command lists"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4527",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Problém s přepisováním uniformních dat"
+    },
+    {
+      "type": "paragraph",
+      "text": "V grafickém API GXM konzole PlayStation Vita umožňují odložené seznamy příkazů hrám zaznamenávat vykreslovací instrukce pro pozdější provedení. Dříve implementace funkce ve Vita3K, která je zodpovědná za zahájení těchto seznamů, automaticky resetovala kurzory alokace pro kruhové buffery vertexových a fragmentových uniformních dat na nulu. Toto chování předpokládalo, že každý nový seznam příkazů začíná s čistým stavem paměti. Protože jsou však tyto seznamy odložené, GPU nemuselo zpracovat předchozí seznam dříve, než začne záznam dalšího. Když emulátor tyto kurzory předčasně resetoval, následující seznamy příkazů přepsaly matice a konstanty používané dřívějšími seznamy, což vedlo k významným chybám ve vykreslování."
+    },
+    {
+      "type": "heading",
+      "text": "Implementace trvalých alokačních kurzorů"
+    },
+    {
+      "type": "paragraph",
+      "text": "Technická oprava zahrnuje zachování čítačů využití fragmentových a vertexových kruhových bufferů napříč začátky nových seznamů příkazů. Odstraněním vynuceného resetu ze začátku životního cyklu seznamu příkazů nyní emulátor pokračuje v alokaci paměti tam, kde předchozí seznam skončil. Logika resetu byla přesunuta do funkcí explicitní vazby bufferů, jako jsou ty, které obsluhují fragmentové a vertexové buffery odloženého kontextu. Tato změna zajišťuje, že kruhový buffer je vymazán pouze tehdy, když aplikace specificky požádá o nový buffer nebo když interní zpětná volání správy paměti vyvolají obnovení kvůli vyčerpání bufferu, čímž je zachována integrita dat."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na Monster Hunter Frontier Z"
+    },
+    {
+      "type": "paragraph",
+      "text": "Toto architektonické vylepšení přímo řeší závažné grafické poškození ve hře Monster Hunter Frontier Z. V tomto titulu hra zaznamenává několik seznamů příkazů, které spoléhají na specifické rozsahy vertexových uniformních dat pro definování pozic objektů a geometrických transformací. Před touto aktualizací způsobovaly překrývající se alokace paměti, že GPU četlo nesprávná data matic, což vedlo k rozpadu geometrie a masivním blikajícím trojúhelníkům, které zakrývaly herní svět. Testování potvrdilo, že při živém záznamu herní oblasti náměstí bylo více než 1 500 rozsahů vertexových uniformních dat správně zachováno bez jediného přepsání, což umožnilo vykreslit prostředí s požadovanou přesností a stabilitou poprvé."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a budoucí stabilita"
+    },
+    {
+      "type": "paragraph",
+      "text": "Validace této změny byla provedena prostřednictvím specializovaného nástroje pro emulaci na vysoké úrovni (High-Level Emulation), nikoliv pouze vizuální kontrolou. Tento nástroj ověřil, že po sobě jdoucí seznamy příkazů úspěšně zachovávají své uniformní rozsahy a že explicitní opětovné navázání správně restartuje proces alokace. Dále byl systém testován, aby se zajistilo, že pokud je buffer vyčerpán bez poskytnutého zpětného volání, emulátor bezpečně selže namísto přepsání existujících dat. Ačkoliv se tato oprava specificky zaměřuje na logiku alokace uniformních dat v modulu GXM, představuje širší zlepšení v tom, jak Vita3K zvládá komplexní synchronizaci mezi záznamem příkazů na straně CPU a prováděním na straně GPU, což je kritické pro vysoce věrnou emulaci."
+    }
+  ]
+}

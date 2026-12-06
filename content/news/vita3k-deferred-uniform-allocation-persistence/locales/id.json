@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-deferred-uniform-allocation-persistence",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Memperbaiki Manajemen Uniform Buffer pada Deferred Command Lists Vita3K",
+  "summary": "Vita3K kini mempertahankan kursor alokasi uniform di seluruh deferred command lists, mencegah penimpaan data yang menyebabkan kerusakan grafis pada judul seperti Monster Hunter Frontier Z.",
+  "heroAlt": "Tampilan jarak dekat konsol genggam PlayStation Vita yang memperlihatkan layar dan tombol kontrolnya.",
+  "searchKeywords": [
+    "Vita3K",
+    "emulator PlayStation Vita",
+    "GXM",
+    "uniform buffers",
+    "buffer uniform",
+    "Monster Hunter Frontier Z",
+    "graphics rendering",
+    "rendering grafis",
+    "command lists",
+    "daftar perintah"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4527",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Masalah dengan Penimpaan Data Uniform"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dalam API grafis GXM PlayStation Vita, deferred command lists memungkinkan game untuk merekam instruksi rendering untuk dieksekusi nanti. Sebelumnya, implementasi Vita3K untuk fungsi yang bertanggung jawab memulai daftar ini secara otomatis mereset kursor alokasi untuk ring buffer uniform vertex dan fragment ke nol. Perilaku ini mengasumsikan bahwa setiap command list baru dimulai dengan status memori yang baru. Namun, karena daftar ini bersifat deferred, GPU mungkin belum memproses daftar sebelumnya sebelum daftar berikutnya mulai merekam. Ketika emulator mereset kursor ini terlalu dini, command lists berikutnya akan menimpa matriks dan konstanta yang digunakan oleh daftar sebelumnya, yang menyebabkan kesalahan rendering yang signifikan."
+    },
+    {
+      "type": "heading",
+      "text": "Mengimplementasikan Kursor Alokasi Persisten"
+    },
+    {
+      "type": "paragraph",
+      "text": "Koreksi teknis ini melibatkan pelestarian penghitung penggunaan ring buffer fragment dan vertex di seluruh awal command lists yang baru. Dengan menghapus reset paksa dari awal siklus hidup command list, emulator kini terus mengalokasikan memori dari tempat daftar sebelumnya berakhir. Logika reset telah dipindahkan ke fungsi pengikatan buffer eksplisit, seperti fungsi yang menangani buffer fragment dan vertex konteks deferred. Perubahan ini memastikan bahwa ring buffer hanya dibersihkan ketika aplikasi secara khusus meminta buffer baru atau ketika callback manajemen memori internal memicu penyegaran karena kehabisan buffer, sehingga menjaga integritas data."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada Monster Hunter Frontier Z"
+    },
+    {
+      "type": "paragraph",
+      "text": "Penyempurnaan arsitektur ini secara langsung mengatasi kerusakan grafis yang parah pada Monster Hunter Frontier Z. Dalam judul ini, game merekam beberapa command lists yang mengandalkan rentang uniform vertex tertentu untuk menentukan posisi objek dan transformasi geometri. Sebelum pembaruan ini, alokasi memori yang tumpang tindih menyebabkan GPU membaca data matriks yang salah, yang mengakibatkan geometri yang meledak dan segitiga besar yang berkedip-kedip yang menutupi dunia game. Pengujian mengonfirmasi bahwa dalam pengambilan langsung area plaza game, lebih dari 1.500 rentang uniform vertex dipertahankan dengan benar tanpa satu pun penimpaan, memungkinkan lingkungan untuk dirender dengan presisi dan stabilitas yang diinginkan untuk pertama kalinya."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Stabilitas Masa Depan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Validasi perubahan ini dilakukan melalui harness High-Level Emulation khusus alih-alih hanya inspeksi visual. Harness ini memverifikasi bahwa command lists yang berurutan berhasil mempertahankan rentang uniform mereka dan bahwa pengikatan ulang eksplisit memulai kembali proses alokasi dengan benar. Selain itu, sistem diuji untuk memastikan bahwa jika buffer habis tanpa callback yang disediakan, emulator gagal dengan aman alih-alih menimpa data yang ada. Meskipun perbaikan ini secara khusus menargetkan logika alokasi uniform dalam modul GXM, ini mewakili peningkatan yang lebih luas dalam cara Vita3K menangani sinkronisasi kompleks antara perekaman perintah sisi CPU dan eksekusi sisi GPU, yang sangat penting untuk emulasi dengan fidelitas tinggi."
+    }
+  ]
+}

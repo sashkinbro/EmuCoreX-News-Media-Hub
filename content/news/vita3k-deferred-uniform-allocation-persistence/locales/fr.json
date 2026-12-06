@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-deferred-uniform-allocation-persistence",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Correction de la gestion des uniform buffers dans les listes de commandes différées de Vita3K",
+  "summary": "Vita3K conserve désormais les curseurs d'allocation d'uniformes à travers les listes de commandes différées, empêchant ainsi les écrasements de données qui provoquaient des corruptions graphiques dans des titres comme Monster Hunter Frontier Z.",
+  "heroAlt": "Un gros plan de la console portable PlayStation Vita montrant son écran et ses boutons de contrôle.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "émulateur PlayStation Vita",
+    "GXM",
+    "uniform buffers",
+    "tampons uniformes",
+    "Monster Hunter Frontier Z",
+    "graphics rendering",
+    "rendu graphique",
+    "command lists"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4527",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Le problème de l'écrasement des données uniformes"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dans l'API graphique GXM de la PlayStation Vita, les listes de commandes différées permettent aux jeux d'enregistrer des instructions de rendu pour une exécution ultérieure. Auparavant, l'implémentation dans Vita3K de la fonction responsable du démarrage de ces listes réinitialisait automatiquement à zéro les curseurs d'allocation des ring buffers d'uniformes de sommets (vertex) et de fragments. Ce comportement supposait que chaque nouvelle liste de commandes commençait avec un état mémoire vierge. Cependant, comme ces listes sont différées, le GPU peut ne pas avoir traité la liste précédente avant que la suivante ne commence son enregistrement. Lorsque l'émulateur réinitialisait ces curseurs prématurément, les listes de commandes suivantes écrasaient les matrices et les constantes utilisées par les listes précédentes, entraînant des erreurs de rendu significatives."
+    },
+    {
+      "type": "heading",
+      "text": "Mise en œuvre de curseurs d'allocation persistants"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correction technique consiste à préserver les compteurs d'utilisation des ring buffers de fragments et de sommets lors du démarrage de nouvelles listes de commandes. En supprimant la réinitialisation forcée au début du cycle de vie de la liste de commandes, l'émulateur continue désormais d'allouer de la mémoire là où la liste précédente s'est arrêtée. La logique de réinitialisation a été déplacée vers les fonctions explicites de liaison de tampons, telles que celles gérant les tampons de fragments et de sommets du contexte différé. Ce changement garantit que le ring buffer n'est effacé que lorsque l'application demande spécifiquement un nouveau tampon ou lorsque les rappels internes de gestion de la mémoire déclenchent un rafraîchissement dû à l'épuisement du tampon, maintenant ainsi l'intégrité des données."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur Monster Hunter Frontier Z"
+    },
+    {
+      "type": "paragraph",
+      "text": "Cette amélioration architecturale résout directement une corruption graphique sévère dans Monster Hunter Frontier Z. Dans ce titre, le jeu enregistre plusieurs listes de commandes qui s'appuient sur des plages d'uniformes de sommets spécifiques pour définir les positions des objets et les transformations géométriques. Avant cette mise à jour, les allocations mémoire chevauchantes amenaient le GPU à lire des données matricielles incorrectes, provoquant une géométrie éclatée et des triangles massifs et clignotants qui obscurcissaient le monde du jeu. Les tests ont confirmé que dans une capture en direct de la zone de la place du jeu, plus de 1 500 plages d'uniformes de sommets ont été correctement préservées sans un seul écrasement, permettant à l'environnement d'être rendu avec la précision et la stabilité voulues pour la première fois."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et stabilité future"
+    },
+    {
+      "type": "paragraph",
+      "text": "La validation de ce changement a été effectuée via un harnais d'émulation de haut niveau (High-Level Emulation) spécialisé plutôt que par une simple inspection visuelle. Ce harnais a vérifié que les listes de commandes consécutives préservent correctement leurs plages d'uniformes et que la liaison explicite redémarre correctement le processus d'allocation. De plus, le système a été testé pour garantir que si un tampon est épuisé sans rappel fourni, l'émulateur échoue en toute sécurité au lieu d'écraser les données existantes. Bien que ce correctif cible spécifiquement la logique d'allocation d'uniformes au sein du module GXM, il représente une amélioration plus large de la manière dont Vita3K gère la synchronisation complexe entre l'enregistrement des commandes côté CPU et l'exécution côté GPU, ce qui est essentiel pour une émulation haute fidélité."
+    }
+  ]
+}
