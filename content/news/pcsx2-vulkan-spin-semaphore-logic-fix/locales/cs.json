@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-vulkan-spin-semaphore-logic-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vulkan renderer opravuje pád během zpětného čtení GPU spin",
+  "summary": "Oprava logiky v Vulkan rendereru PCSX2 zabraňuje pádům, když GPU spin fronta a grafická fronta sdílejí stejné hardwarové prostředky.",
+  "heroAlt": "Detailní pohled na základní desku PlayStation 2 se zaměřením na čipy Graphics Synthesizer a Emotion Engine.",
+  "searchKeywords": [
+    "PCSX2",
+    "Vulkan",
+    "GPU spinning",
+    "readbacks",
+    "zpětné čtení",
+    "graphics queue",
+    "grafická fronta",
+    "semaphore",
+    "semafor",
+    "emulation accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15276",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Výzva spojená se zpětným čtením GPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "Graphics Synthesizer konzole PlayStation 2 často vyžaduje komplexní synchronizaci mezi CPU a GPU, zejména během operací zpětného čtení (readback), kdy emulátor musí získat data z video paměti, aby je CPU mohlo zpracovat. Pro optimalizaci této specifické interakce obsahuje PCSX2 pokročilou funkci nazvanou Spin GPU During Readbacks, která udržuje grafický procesor aktivní, aby se minimalizovala latence a zlepšila přesnost časování. V logice Vulkan rendereru však existovala chyba při zacházení se synchronizačními primitivy. Na hardwarových konfiguracích, kde emulátor využívá stejnou příkazovou frontu pro spinning i standardní vykreslovací operace, se systém pokoušel signalizovat semafor, který nebyl správně inicializován. Toto přehlédnutí vedlo k okamžitým pádům aplikace nebo k významným chybám validace ovladače během náročných grafických úloh."
+    },
+    {
+      "type": "heading",
+      "text": "Zpřesnění synchronizace Vulkan fronty"
+    },
+    {
+      "type": "paragraph",
+      "text": "Technické řešení zahrnuje specifickou kontrolu v rámci implementace Vulkan zařízení, která určí, zda jsou spin fronta a grafická fronta identické. V API Vulkan jsou semafory nezbytnými nástroji pro koordinaci pořadí provádění mezi různými hardwarovými frontami. Pokud jsou tyto fronty oddělené, semafor zajistí, že spin operace skončí dříve, než začne další grafický příkaz. Pokud však hardware poskytuje pro obě úlohy pouze jednu frontu, je synchronizace implicitní a semafor zůstává neinicializován. Úpravou logiky odesílání ve Vulkan rendereru nyní emulátor obchází signalizaci těchto semaforů, když je detekována sjednocená fronta, čímž brání ovladači v přístupu k neplatným adresám paměti nebo nealokovaným prostředkům."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na stabilitu a hardwarovou kompatibilitu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pro běžného hráče se tato změna projevuje především zlepšenou stabilitou při používání nastavení vysoké přesnosti. Možnost Spin GPU During Readbacks se často používá k vyřešení vizuálních chyb nebo problémů s časováním u titulů, které silně spoléhají na schopnost Graphics Synthesizeru zapisovat zpět do systémové paměti. Dříve mohli uživatelé na určitém hardwaru—zejména ti se specifickými integrovanými grafickými kartami nebo mobilními čipsety, které neposkytují více nezávislých front—shledat tuto funkci nepoužitelnou kvůli nestabilitě. S touto opravou již pořizování GS dumpů pro ladění, vytváření screenshotů ve vysokém rozlišení nebo prosté hraní her, které spouštějí časté zpětné čtení, nebude riskovat pád emulátoru kvůli vnitřním nesouladům v synchronizaci."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a budoucí robustnost"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pro ověření, že oprava funguje správně, mohou uživatelé přejít do pokročilého nastavení grafiky a povolit jak funkci GPU spinning, tak možnost debug device. Pokud systém funguje tak, jak má, emulátor by měl udržovat stabilní snímkovou frekvenci, aniž by v protokolech generoval validační chyby nebo padal při vysokém zatížení GPU. Je důležité poznamenat, že tato úprava nemění základní výkonnostní charakteristiky samotné spin operace; jde čistě o opravu robustnosti navrženou pro zvládnutí různorodých hardwarových prostředí. Do budoucna to zajišťuje, že Vulkan backend zůstane co nejvíce kompatibilní napříč širokou škálou moderních grafických ovladačů a hardwarových architektur, čímž se zachovává zaměření projektu na přesnost a stabilitu."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-vulkan-spin-semaphore-logic-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vulkan 渲染器修复 GPU Spin Readbacks 期间的崩溃问题",
+  "summary": "PCSX2 Vulkan 渲染器中的一项逻辑修正，防止了当 GPU spin 队列与图形队列共享同一硬件资源时发生的崩溃。",
+  "heroAlt": "PlayStation 2 主板特写，聚焦于 Graphics Synthesizer 和 Emotion Engine 芯片。",
+  "searchKeywords": [
+    "PCSX2",
+    "Vulkan",
+    "GPU spinning",
+    "GPU 旋转",
+    "readbacks",
+    "回读",
+    "graphics queue",
+    "图形队列",
+    "semaphore",
+    "信号量"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15276",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "GPU 回读的挑战"
+    },
+    {
+      "type": "paragraph",
+      "text": "PlayStation 2 的 Graphics Synthesizer 通常需要在 CPU 和 GPU 之间进行复杂的同步，特别是在回读操作期间，模拟器必须从显存中检索数据供 CPU 处理。为了优化这种特定的交互，PCSX2 包含了一项名为 Spin GPU During Readbacks 的高级功能，它能保持图形处理器处于活跃状态，以最大限度地减少延迟并提高时序精度。然而，Vulkan 渲染器在处理同步原语时存在逻辑错误。在模拟器对旋转操作和标准绘图操作使用相同命令队列的硬件配置上，系统会尝试向一个未正确初始化的信号量发送信号。这一疏忽导致应用程序在执行密集图形任务时立即崩溃或产生严重的驱动程序验证错误。"
+    },
+    {
+      "type": "heading",
+      "text": "优化 Vulkan 队列同步"
+    },
+    {
+      "type": "paragraph",
+      "text": "该技术解决方案涉及在 Vulkan 设备实现中进行特定检查，以确定 spin 队列和图形队列是否相同。在 Vulkan API 中，信号量是协调不同硬件队列之间执行顺序的重要工具。当这些队列是独立的时，信号量可确保旋转操作在下一个图形命令开始前完成。然而，如果硬件仅为这两项任务提供单个队列，则同步是隐式的，信号量将保持未初始化状态。通过修改 Vulkan 渲染器中的提交逻辑，模拟器现在可以在检测到统一队列时跳过这些信号量的发送，从而防止驱动程序访问无效内存地址或未分配的资源。"
+    },
+    {
+      "type": "heading",
+      "text": "对稳定性和硬件兼容性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "对于普通玩家而言，此更改主要意味着在使用高精度设置时稳定性得到提升。Spin GPU During Readbacks 选项经常被用于解决那些严重依赖 Graphics Synthesizer 回写系统内存能力的标题中的视觉故障或与时序相关的错误。此前，某些硬件上的用户——特别是那些不提供多个独立队列的特定集成显卡或移动芯片组的用户——可能会因为不稳定而无法使用此功能。通过此修复，捕获用于调试的 GS dumps、截取高分辨率屏幕截图，或仅仅是游玩频繁触发回读的游戏，将不再因内部同步不匹配而导致模拟器崩溃。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与未来稳健性"
+    },
+    {
+      "type": "paragraph",
+      "text": "为了验证修复是否正常工作，用户可以导航至高级图形设置并同时启用 GPU spinning 功能和调试设备选项。如果系统按预期工作，模拟器应能保持稳定的帧率，且不会在日志中产生验证错误或在高 GPU 负载下崩溃。需要注意的是，此修改不会改变旋转操作本身的底层性能特征；它纯粹是一个旨在处理多样化硬件环境的稳健性修复。展望未来，这将确保 Vulkan 后端在广泛的现代图形驱动程序和硬件架构中保持尽可能高的兼容性，从而维持项目对精度和稳定性的关注。"
+    }
+  ]
+}

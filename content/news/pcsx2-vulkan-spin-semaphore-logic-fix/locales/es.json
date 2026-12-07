@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-vulkan-spin-semaphore-logic-fix",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "El renderizador Vulkan corrige un bloqueo durante las lecturas de GPU spin",
+  "summary": "Una corrección lógica en el renderizador Vulkan de PCSX2 evita bloqueos cuando la cola de GPU spin y la cola de gráficos comparten los mismos recursos de hardware.",
+  "heroAlt": "Una vista de cerca de la placa base de PlayStation 2 centrada en los chips Graphics Synthesizer y Emotion Engine.",
+  "searchKeywords": [
+    "PCSX2",
+    "Vulkan",
+    "GPU spinning",
+    "lecturas",
+    "readbacks",
+    "cola de gráficos",
+    "graphics queue",
+    "semáforo",
+    "semaphore",
+    "precisión de emulación"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15276",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "El desafío de las lecturas de GPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "El Graphics Synthesizer de PlayStation 2 a menudo requiere una sincronización compleja entre la CPU y la GPU, particularmente durante las operaciones de lectura (readback) donde el emulador debe recuperar datos de la memoria de video para que la CPU los procese. Para optimizar esta interacción específica, PCSX2 incluye una función avanzada llamada Spin GPU During Readbacks, que mantiene activo el procesador gráfico para minimizar la latencia y mejorar la precisión de la sincronización. Sin embargo, existía un error lógico en el manejo de las primitivas de sincronización del renderizador Vulkan. En configuraciones de hardware donde el emulador utiliza la misma cola de comandos tanto para las operaciones de giro (spin) como para las de dibujo estándar, el sistema intentaba señalar un semáforo que no había sido inicializado correctamente. Este descuido provocaba bloqueos inmediatos de la aplicación o errores significativos de validación del controlador durante tareas gráficas intensivas."
+    },
+    {
+      "type": "heading",
+      "text": "Refinamiento de la sincronización de colas en Vulkan"
+    },
+    {
+      "type": "paragraph",
+      "text": "La resolución técnica implica una verificación específica dentro de la implementación del dispositivo Vulkan para determinar si la cola de giro (spin queue) y la cola de gráficos son idénticas. En la API Vulkan, los semáforos son herramientas esenciales para coordinar el orden de ejecución entre diferentes colas de hardware. Cuando estas colas están separadas, el semáforo asegura que la operación de giro se complete antes de que comience el siguiente comando gráfico. Sin embargo, si el hardware solo proporciona una única cola para ambas tareas, la sincronización es implícita y el semáforo permanece sin inicializar. Al modificar la lógica de envío en el renderizador Vulkan, el emulador ahora omite la señalización de estos semáforos cuando se detecta una cola unificada, evitando que el controlador acceda a direcciones de memoria no válidas o recursos no asignados."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en la estabilidad y compatibilidad de hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para el jugador promedio, este cambio se traduce principalmente en una mayor estabilidad al utilizar configuraciones de alta precisión. La opción Spin GPU During Readbacks se emplea frecuentemente para resolver fallos visuales o errores relacionados con la sincronización en títulos que dependen en gran medida de la capacidad del Graphics Synthesizer para escribir de vuelta en la memoria del sistema. Anteriormente, los usuarios con cierto hardware, particularmente aquellos con gráficos integrados específicos o chipsets móviles que no exponen múltiples colas independientes, podrían haber encontrado esta función inutilizable debido a la inestabilidad. Con esta corrección, capturar GS dumps para depuración, tomar capturas de pantalla de alta resolución o simplemente jugar títulos que activan lecturas frecuentes ya no supondrá el riesgo de bloquear el emulador debido a discrepancias internas de sincronización."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y robustez futura"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para verificar que la corrección funciona correctamente, los usuarios pueden navegar a la configuración de gráficos avanzada y habilitar tanto la función de GPU spinning como la opción de dispositivo de depuración. Si el sistema funciona según lo previsto, el emulador debería mantener una tasa de fotogramas estable sin generar errores de validación en los registros ni bloquearse durante una carga pesada de la GPU. Es importante señalar que esta modificación no altera las características de rendimiento subyacentes de la operación de giro en sí; es estrictamente una corrección de robustez diseñada para manejar diversos entornos de hardware. De cara al futuro, esto asegura que el backend de Vulkan permanezca lo más compatible posible en una amplia gama de controladores gráficos y arquitecturas de hardware modernos, manteniendo el enfoque del proyecto en la precisión y la estabilidad."
+    }
+  ]
+}

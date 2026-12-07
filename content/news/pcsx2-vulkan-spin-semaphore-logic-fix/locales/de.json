@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-vulkan-spin-semaphore-logic-fix",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vulkan-Renderer behebt Absturz bei GPU-Spin-Readbacks",
+  "summary": "Eine Logikkorrektur im PCSX2 Vulkan-Renderer verhindert Abstürze, wenn die GPU-Spin-Queue und die Grafik-Queue dieselben Hardwareressourcen nutzen.",
+  "heroAlt": "Eine Nahaufnahme des PlayStation 2-Mainboards mit Fokus auf die Graphics Synthesizer- und Emotion Engine-Chips.",
+  "searchKeywords": [
+    "PCSX2",
+    "Vulkan",
+    "GPU spinning",
+    "GPU-Spinning",
+    "readbacks",
+    "Rücklesevorgänge",
+    "graphics queue",
+    "Grafik-Queue",
+    "semaphore",
+    "Semaphor"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 Pull Request #15276",
+    "implementation": "Patch und Überprüfung"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Die Herausforderung bei GPU-Readbacks"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Graphics Synthesizer der PlayStation 2 erfordert oft eine komplexe Synchronisation zwischen CPU und GPU, insbesondere bei Readback-Vorgängen, bei denen der Emulator Daten aus dem Videospeicher abrufen muss, damit die CPU sie verarbeiten kann. Um diese spezifische Interaktion zu optimieren, enthält PCSX2 eine erweiterte Funktion namens Spin GPU During Readbacks, die den Grafikprozessor aktiv hält, um die Latenz zu minimieren und die Timing-Genauigkeit zu verbessern. Es gab jedoch einen Logikfehler in der Handhabung von Synchronisationsprimitiven im Vulkan-Renderer. Auf Hardwarekonfigurationen, bei denen der Emulator dieselbe Befehlswarteschlange (Command Queue) sowohl für das Spinning als auch für Standard-Zeichenoperationen verwendet, versuchte das System, ein Semaphor zu signalisieren, das nicht ordnungsgemäß initialisiert worden war. Dieses Versehen führte bei grafikintensiven Aufgaben zu sofortigen Anwendungsabstürzen oder schwerwiegenden Fehlern bei der Treibervalidierung."
+    },
+    {
+      "type": "heading",
+      "text": "Verfeinerung der Vulkan-Queue-Synchronisation"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die technische Lösung umfasst eine spezifische Überprüfung innerhalb der Vulkan-Geräteimplementierung, um festzustellen, ob die Spin-Queue und die Grafik-Queue identisch sind. In der Vulkan API sind Semaphoren wesentliche Werkzeuge zur Koordinierung der Ausführungsreihenfolge zwischen verschiedenen Hardware-Queues. Wenn diese Queues getrennt sind, stellt das Semaphor sicher, dass der Spin-Vorgang abgeschlossen ist, bevor der nächste Grafikbefehl beginnt. Wenn die Hardware jedoch nur eine einzige Queue für beide Aufgaben bereitstellt, ist die Synchronisation implizit und das Semaphor bleibt uninitialisiert. Durch die Änderung der Übermittlungslogik im Vulkan-Renderer umgeht der Emulator nun die Signalisierung dieser Semaphoren, wenn eine vereinheitlichte Queue erkannt wird, wodurch verhindert wird, dass der Treiber auf ungültige Speicheradressen oder nicht zugewiesene Ressourcen zugreift."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Stabilität und Hardwarekompatibilität"
+    },
+    {
+      "type": "paragraph",
+      "text": "Für den durchschnittlichen Spieler bedeutet diese Änderung vor allem eine verbesserte Stabilität bei der Verwendung von High-End-Genauigkeitseinstellungen. Die Option Spin GPU During Readbacks wird häufig eingesetzt, um visuelle Fehler oder Timing-bedingte Bugs in Titeln zu beheben, die stark auf die Fähigkeit des Graphics Synthesizers angewiesen sind, Daten in den Systemspeicher zurückzuschreiben. Zuvor fanden Benutzer auf bestimmter Hardware – insbesondere solche mit spezifischen integrierten Grafikkarten oder mobilen Chipsätzen, die keine mehreren unabhängigen Queues bereitstellen – diese Funktion aufgrund von Instabilität möglicherweise unbrauchbar. Mit diesem Fix führt das Erstellen von GS-Dumps für das Debugging, das Aufnehmen von hochauflösenden Screenshots oder einfach das Spielen von Titeln, die häufige Readbacks auslösen, nicht mehr zu einem Absturz des Emulators aufgrund interner Synchronisationskonflikte."
+    },
+    {
+      "type": "heading",
+      "text": "Verifizierung und zukünftige Robustheit"
+    },
+    {
+      "type": "paragraph",
+      "text": "Um zu überprüfen, ob der Fix korrekt funktioniert, können Benutzer zu den erweiterten Grafikeinstellungen navigieren und sowohl die GPU-Spinning-Funktion als auch die Debug-Geräteoption aktivieren. Wenn das System wie vorgesehen arbeitet, sollte der Emulator eine stabile Bildrate beibehalten, ohne Validierungsfehler in den Protokollen zu erzeugen oder bei hoher GPU-Last abzustürzen. Es ist wichtig zu beachten, dass diese Änderung die grundlegenden Leistungsmerkmale des Spin-Vorgangs selbst nicht verändert; es handelt sich rein um einen Robustheits-Fix, der für den Umgang mit unterschiedlichen Hardwareumgebungen konzipiert ist. Dies stellt sicher, dass das Vulkan-Backend auch in Zukunft über eine breite Palette moderner Grafiktreiber und Hardwarearchitekturen hinweg so kompatibel wie möglich bleibt und der Fokus des Projekts auf Genauigkeit und Stabilität gewahrt bleibt."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-vulkan-spin-semaphore-logic-fix",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Le rendu Vulkan corrige un plantage lors des lectures GPU (GPU spin readbacks)",
+  "summary": "Une correction logique dans le rendu Vulkan de PCSX2 empêche les plantages lorsque la file d'attente GPU (GPU spin queue) et la file d'attente graphique partagent les mêmes ressources matérielles.",
+  "heroAlt": "Une vue rapprochée de la carte mère de la PlayStation 2, se concentrant sur les puces Graphics Synthesizer et Emotion Engine.",
+  "searchKeywords": [
+    "PCSX2",
+    "Vulkan",
+    "GPU spinning",
+    "GPU spinning (rotation GPU)",
+    "readbacks",
+    "lectures GPU",
+    "graphics queue",
+    "file d'attente graphique",
+    "semaphore",
+    "sémaphore"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15276",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Le défi des lectures GPU (GPU readbacks)"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le Graphics Synthesizer de la PlayStation 2 nécessite souvent une synchronisation complexe entre le CPU et le GPU, particulièrement lors des opérations de lecture où l'émulateur doit récupérer des données de la mémoire vidéo pour que le CPU puisse les traiter. Pour optimiser cette interaction spécifique, PCSX2 inclut une fonctionnalité avancée appelée Spin GPU During Readbacks, qui maintient le processeur graphique actif afin de minimiser la latence et d'améliorer la précision du timing. Cependant, une erreur logique existait dans la gestion des primitives de synchronisation du rendu Vulkan. Sur les configurations matérielles où l'émulateur utilise la même file d'attente de commandes pour les opérations de rotation (spinning) et les opérations de dessin standard, le système tentait de signaler un sémaphore qui n'avait pas été correctement initialisé. Cet oubli entraînait des plantages immédiats de l'application ou des erreurs de validation de pilote significatives lors de tâches graphiques intensives."
+    },
+    {
+      "type": "heading",
+      "text": "Affinement de la synchronisation des files d'attente Vulkan"
+    },
+    {
+      "type": "paragraph",
+      "text": "La résolution technique implique une vérification spécifique au sein de l'implémentation du périphérique Vulkan pour déterminer si la file d'attente de rotation (spin queue) et la file d'attente graphique sont identiques. Dans l'API Vulkan, les sémaphores sont des outils essentiels pour coordonner l'ordre d'exécution entre différentes files d'attente matérielles. Lorsque ces files d'attente sont distinctes, le sémaphore garantit que l'opération de rotation se termine avant que la commande graphique suivante ne commence. Cependant, si le matériel ne fournit qu'une seule file d'attente pour les deux tâches, la synchronisation est implicite et le sémaphore reste non initialisé. En modifiant la logique de soumission dans le rendu Vulkan, l'émulateur contourne désormais la signalisation de ces sémaphores lorsqu'une file d'attente unifiée est détectée, empêchant ainsi le pilote d'accéder à des adresses mémoire invalides ou à des ressources non allouées."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur la stabilité et la compatibilité matérielle"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour l'utilisateur moyen, ce changement se traduit principalement par une stabilité améliorée lors de l'utilisation des paramètres de précision élevés. L'option Spin GPU During Readbacks est fréquemment utilisée pour résoudre des problèmes visuels ou des bugs liés au timing dans les titres qui dépendent fortement de la capacité du Graphics Synthesizer à réécrire dans la mémoire système. Auparavant, les utilisateurs disposant de certains matériels—particulièrement ceux avec des graphismes intégrés spécifiques ou des chipsets mobiles qui n'exposent pas plusieurs files d'attente indépendantes—pouvaient trouver cette fonctionnalité inutilisable en raison de l'instabilité. Avec ce correctif, la capture de GS dumps pour le débogage, la prise de captures d'écran haute résolution ou simplement le fait de jouer à des jeux déclenchant des lectures fréquentes ne risqueront plus de faire planter l'émulateur en raison de discordances de synchronisation internes."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et robustesse future"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour vérifier que le correctif fonctionne correctement, les utilisateurs peuvent accéder aux paramètres graphiques avancés et activer à la fois la fonctionnalité de rotation GPU (GPU spinning) et l'option de périphérique de débogage. Si le système fonctionne comme prévu, l'émulateur devrait maintenir une fréquence d'images stable sans générer d'erreurs de validation dans les journaux ou planter lors d'une charge GPU importante. Il est important de noter que cette modification ne modifie pas les caractéristiques de performance sous-jacentes de l'opération de rotation elle-même ; il s'agit strictement d'un correctif de robustesse conçu pour gérer divers environnements matériels. À l'avenir, cela garantit que le backend Vulkan reste aussi compatible que possible avec une large gamme de pilotes graphiques et d'architectures matérielles modernes, tout en maintenant l'accent mis par le projet sur la précision et la stabilité."
+    }
+  ]
+}
