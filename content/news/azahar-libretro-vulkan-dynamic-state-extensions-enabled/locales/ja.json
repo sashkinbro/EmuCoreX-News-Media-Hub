@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-libretro-vulkan-dynamic-state-extensions-enabled",
+  "locale": "ja",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Libretro、動的状態拡張を有効化してVulkanクラッシュを修正",
+  "summary": "libretroコアは、デバイス作成時にVK_EXT_extended_dynamic_state3とVK_EXT_vertex_input_dynamic_stateを有効化するようになり、NVIDIAドライバーでのヌルポインタクラッシュを防止し、QualcommおよびARM GPUでのスタンドアロン版との動作を一致させました。",
+  "heroAlt": "デュアルスクリーンを表示するNintendo 3DS携帯ゲーム機。上画面に3Dゲームシーン、下画面にタッチコントロールが表示されています。",
+  "searchKeywords": [
+    "Azahar",
+    "libretro",
+    "Vulkan",
+    "動的状態",
+    "NVIDIAクラッシュ",
+    "3DSエミュレーター",
+    "拡張動的状態"
+  ],
+  "categoryLabels": {
+    "emulation": "エミュレーション",
+    "graphics": "グラフィックス"
+  },
+  "sourceLabels": {
+    "change": "Azaharプルリクエスト #2948",
+    "implementation": "パッチとレビュー"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "不足している拡張機能がNVIDIAで即座のクラッシュを引き起こす"
+    },
+    {
+      "type": "paragraph",
+      "text": "メインレンダラーがプルリクエスト #2918 で VK_EXT_extended_dynamic_state3 と VK_EXT_vertex_input_dynamic_state を採用した後も、libretro フロントエンドはそれらの拡張機能を要求せずに Vulkan デバイスを作成し続けていました。NVIDIA ドライバーでは関数ポインタ vkCmdSetColorBlendEquationEXT が null のままであり、最初の描画呼び出しでそれがデリファレンスされ、コアがクラッシュしました。この問題は libretro ビルドに限定されていました。なぜなら、スタンドアロン版のコードパスでは、物理デバイスがサポートをアドバタイズしている場合に既にこれらの拡張機能を有効化していたからです。"
+    },
+    {
+      "type": "heading",
+      "text": "デバイス作成時に必要な拡張機能を要求および検証するようになった"
+    },
+    {
+      "type": "paragraph",
+      "text": "LibRetro::CreateVulkanDevice() は、物理デバイスに利用可能な拡張機能を問い合わせ、2 つの動的状態拡張機能が存在する場合は有効リストに追加し、最終的な有効セットをモジュールレベルのベクターに記録するようになりました。ヘルパー関数は、レンダラーが動的状態のエントリーポイントを使用しようとする前にそのベクターをチェックし、拡張機能が欠けている場合は対応する動的状態を自動的に無効化します。これは #2918 で導入されたスタンドアロン版のロジックを反映しており、Qualcomm および ARM のプロプライエタリドライバーで VK_EXT_extended_dynamic_state を強制的に無効化していた古い回避策も削除されました。"
+    },
+    {
+      "type": "heading",
+      "text": "プレイヤーは NVIDIA での安定した起動と、GPU 全体での一貫した動作を実感"
+    },
+    {
+      "type": "paragraph",
+      "text": "NVIDIA 570.133 ドライバーでのテストでは、master ブランチが最初のフレームでセグメンテーションフォルトを起こすのに対し、この変更を適用したビルドは正常に動作しました。同じビルドは、Turnip ドライバーを使用する AYN Thor デバイスでも動作します。Qualcomm と ARM のブロックリストが削除されたため、これらのプラットフォームのユーザーは、スタンドアロン版ユーザーが #2918 以降享受していた動的状態によるドライバーオーバーヘッドの削減と同じ恩恵を受けられるようになり、起動時のクラッシュの一種が解消され、libretro コアとスタンドアロン版エミュレーターのパフォーマンス特性が統一されました。"
+    },
+    {
+      "type": "heading",
+      "text": "CreateVulkanDevice をバイパスするフロントエンドは動的状態を失う"
+    },
+    {
+      "type": "paragraph",
+      "text": "libretro フロントエンドが CreateVulkanDevice() を呼び出さずに自ら Vulkan デバイスを作成する場合、拡張機能リストは空のままとなり、レンダラーはそれらの拡張機能に依存するすべての動的状態機能を無効化します。コア開発者は、自分のフロントエンドが提供されているコールバックを使用するか、または手動で VK_EXT_extended_dynamic_state3 と VK_EXT_vertex_input_dynamic_state を有効化するかを確認する必要があります。他の検証は行われないため、ターゲットハードウェアでのテストが動的状態パスがアクティブかどうかを確認する唯一の手段となります。"
+    }
+  ]
+}

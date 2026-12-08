@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-libretro-vulkan-dynamic-state-extensions-enabled",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Libretro naprawia awarię Vulkan poprzez włączenie rozszerzeń stanów dynamicznych",
+  "summary": "Rdzeń libretro teraz włącza VK_EXT_extended_dynamic_state3 i VK_EXT_vertex_input_dynamic_state podczas tworzenia urządzenia, zapobiegając awariom wskaźnika null na sterownikach NVIDIA i dopasowując zachowanie autonomiczne na procesorach GPU Qualcomm i ARM.",
+  "heroAlt": "Konsola przenośna Nintendo 3DS pokazująca swoje dwa ekrany, z górnym ekranem wyświetlającym trójwymiarową scenę gry a dolnym ekranem pokazującym sterowanie dotykowe.",
+  "searchKeywords": [
+    "Azahar",
+    "libretro",
+    "Vulkan",
+    "stan dynamiczny",
+    "awaria NVIDIA",
+    "emulator 3DS",
+    "rozszerzony stan dynamiczny"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2948",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Brakujące rozszerzenia powodowały natychmiastowe awarie na NVIDIA"
+    },
+    {
+      "type": "paragraph",
+      "text": "Po tym, gdy główny renderer przyjął VK_EXT_extended_dynamic_state3 i VK_EXT_vertex_input_dynamic_state w pull request #2918, frontend libretro kontynuował tworzenie swojego urządzenia Vulkan bez żądania tych rozszerzeń. Na sterownikach NVIDIA wskaźnik funkcji vkCmdSetColorBlendEquationEXT pozostał nullem, więc pierwsze wywołanie rysowania dereferencyjowało go i powodowało awarię rdzenia. Problem był izolowany do budowania libretro, ponieważ ścieżka kodu autonomiczna już włączała rozszerzenia, gdy urządzenie fizyczne ogłaszało wsparcie."
+    },
+    {
+      "type": "heading",
+      "text": "Tworzenie urządzenia teraz żąda i weryfikuje wymagane rozszerzenia"
+    },
+    {
+      "type": "paragraph",
+      "text": "LibRetro::CreateVulkanDevice() teraz zapytuje urządzenie fizyczne o dostępne rozszerzenia, dodaje dwa rozszerzenia stanów dynamicznych do listy włączonych, gdy są obecne, i zapisuje ostateczny zestaw włączonych w wektorze na poziomie modułu. Funkcja pomocnicza sprawdza ten wektor zanim renderer spróbuje użyć jakiegokolwiek punktu wejścia stanu dynamicznego; jeśli rozszerzenie brakuje, odpowiedni stan dynamiczny jest cicho wyłączane. To odzwierciedla logikę autonomiczną wprowadzoną w #2918 i usuwa też stare obejście, które zmuszało do wyłączenia VK_EXT_extended_dynamic_state na sterownikach własnościowych Qualcomm i ARM."
+    },
+    {
+      "type": "heading",
+      "text": "Gracze widzą stabilne uruchamianie na NVIDIA i spójne zachowanie na różnych GPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "Testy na sterowniku NVIDIA 570.133 wykazały, że gałąź master powodowała segfault na pierwszej klatce, podczas gdy ta zmiana działa normalnie. Ta sama kompilacja działa również na urządzeniu AYN Thor używającym sterownika Turnip. Ponieważ lista blokowa Qualcomm i ARM zniknęła, użytkownicy na tych platformach otrzymują teraz ten sam zmniejszony narzut sterownika ze stanów dynamicznych, który użytkownicy autonomiczni mieli od #2918, eliminując klasę awarii przy starcie i sprawiając, że charakterystyka wydajności jest jednolita między rdzeniem libretro a emulatorem autonomicznym."
+    },
+    {
+      "type": "heading",
+      "text": "Frontendy omijające CreateVulkanDevice tracą stan dynamiczny"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jeśli frontend libretro sam tworzy urządzenie Vulkan zamiast wywoływać CreateVulkanDevice(), lista rozszerzeń pozostaje pusta, a renderer wyłączy wszystkie funkcje stanów dynamicznych zależne od tych rozszerzeń. Programiści rdzenia powinni zweryfikować, że ich frontend albo używa dostarczonego callbacku, albo ręcznie włącza VK_EXT_extended_dynamic_state3 i VK_EXT_vertex_input_dynamic_state. Żadna inna walidacja nie jest wykonywana, więc testowanie na docelowym sprzęcie pozostaje jedynym sposobem na potwierdzenie, że ścieżka stanów dynamicznych jest aktywna."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-reworking-lighting-attenuation-shader-logic",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar affine la logique d'atténuation de l'éclairage pour une meilleure efficacité des shaders",
+  "summary": "Une nouvelle refonte du système d'éclairage d'Azahar déplace les activations d'atténuation vers des constantes de shader, permettant une meilleure optimisation du GPU et un comportement cohérent entre GLSL et SPIR-V.",
+  "heroAlt": "Un gros plan d'un système Nintendo 3DS montrant les deux écrans et le pavé directionnel circulaire distinctif.",
+  "searchKeywords": [
+    "Azahar",
+    "émulateur 3DS",
+    "atténuation de l'éclairage",
+    "GLSL",
+    "SPIR-V",
+    "optimisation de shader",
+    "Pica200"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2923",
+    "implementation": "Patch et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Optimisation des calculs d'éclairage redondants"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'implémentation précédente de l'atténuation de l'éclairage dans les fragment shaders d'Azahar reposait sur des opérateurs ternaires et des vérifications basées sur des uniforms pour déterminer si des effets d'éclairage spécifiques étaient actifs. Bien que fonctionnelle, cette approche forçait souvent le GPU à évaluer la logique pour des fonctionnalités d'éclairage qui n'étaient pas réellement utilisées dans une scène donnée. Plus précisément, l'atténuation de distance était gérée comme un uniform, ce qui empêchait le compilateur de shader d'optimiser statiquement les chemins de code inutilisés. De plus, les générateurs de code GLSL et SPIR-V étaient incohérents dans la manière dont ils émettaient ces recherches, entraînant des écarts de performance potentiels et un branchement moins efficace sur certaines architectures matérielles où les opérations ternaires ne correspondent pas toujours à un code machine optimal."
+    },
+    {
+      "type": "heading",
+      "text": "Transition vers des constantes de shader statiques"
+    },
+    {
+      "type": "paragraph",
+      "text": "Cette refonte déplace les activations d'atténuation de distance des uniforms dynamiques vers des constantes de shader au sein de la structure FSConfig. En intégrant ces valeurs à la configuration statique du shader, l'émulateur peut générer un code plus spécialisé qui omet complètement la logique d'atténuation de distance lorsqu'elle est désactivée par le logiciel émulé. Pour l'atténuation de spot, bien que les activations de lumières individuelles restent des uniforms, elles sont désormais filtrées par un bit de configuration global. Si aucun spot n'est présent dans une scène, le shader ignore entièrement l'embranchement et normalise la Look-Up Table associée. De plus, le générateur GLSL utilise désormais des blocs if explicites pour ces recherches, alignant son comportement sur celui du générateur SPIR-V pour garantir une exécution cohérente sur les différentes API graphiques."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur le rendu et la génération de pipelines"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour les joueurs, ces changements se traduisent par une utilisation plus efficace du GPU et une précision de rendu améliorée. En permettant au compilateur de shader de supprimer les branches inutiles, l'émulateur réduit la charge des calculs d'éclairage complexes dans les jeux qui utilisent des fonctionnalités d'éclairage spécifiques du Pica200. Bien que cette spécialisation entraîne une légère augmentation du nombre total de pipelines de shaders mis en cache — environ 3,3 % dans les scénarios testés — l'impact est localisé sur des titres spécifiques utilisant divers états d'éclairage, tels que Batman: Arkham Origins Blackgate et Luigi's Mansion: Dark Moon. Le résultat est un pipeline de rendu plus fluide qui maintient une parité de pixels parfaite avec les versions précédentes tout en jetant les bases d'une meilleure performance sur le matériel graphique mobile et intégré."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et compatibilité matérielle future"
+    },
+    {
+      "type": "paragraph",
+      "text": "La vérification de ce changement a impliqué des tests de régression rigoureux sur 76 états de rendu différents sur du matériel NVIDIA, confirmant que la nouvelle logique produit une sortie visuelle identique à l'implémentation précédente. Bien que la refonte améliore l'efficacité des shaders, l'augmentation des permutations de pipelines signifie que les utilisateurs pourraient remarquer une légère hausse de la compilation des shaders lors des premières sessions de jeu dans les titres concernés. Les développeurs continueront de surveiller la manière dont ces changements interagissent avec les différentes piles de pilotes, en particulier sur les plateformes non-NVIDIA où le comportement de branchement peut varier considérablement. Les futures mises à jour pourraient affiner davantage la gestion d'autres paramètres d'éclairage, tels que les échelles de la Texture Environment Unit et de la Look-Up Table, afin de poursuivre la tendance vers des configurations de shaders plus statiques et optimisables."
+    }
+  ]
+}

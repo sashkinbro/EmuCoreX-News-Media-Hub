@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-reworking-lighting-attenuation-shader-logic",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Menyempurnakan Logika Lighting Attenuation untuk Efisiensi Shader yang Lebih Baik",
+  "summary": "Pengerjaan ulang baru pada sistem pencahayaan Azahar memindahkan pengaktifan atenuasi ke konstanta shader, memungkinkan optimasi GPU yang lebih baik dan perilaku yang konsisten di seluruh GLSL dan SPIR-V.",
+  "heroAlt": "Tampilan dekat sistem Nintendo 3DS yang menunjukkan layar ganda dan directional pad melingkar yang khas.",
+  "searchKeywords": [
+    "Azahar",
+    "emulator 3DS",
+    "lighting attenuation",
+    "GLSL",
+    "SPIR-V",
+    "optimasi shader",
+    "Pica200"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2923",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mengoptimalkan Kalkulasi Pencahayaan yang Redundan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Implementasi lighting attenuation sebelumnya dalam fragment shader Azahar mengandalkan operator ternary dan pemeriksaan berbasis uniform untuk menentukan apakah efek pencahayaan tertentu aktif. Meskipun berfungsi, pendekatan ini sering kali memaksa GPU untuk mengevaluasi logika fitur pencahayaan yang sebenarnya tidak digunakan dalam adegan tertentu. Secara khusus, distance attenuation ditangani sebagai uniform, yang mencegah compiler shader untuk mengoptimalkan jalur kode yang tidak terpakai secara statis. Selain itu, generator kode GLSL dan SPIR-V tidak konsisten dalam cara mereka memancarkan lookup ini, yang menyebabkan potensi perbedaan performa dan percabangan yang kurang efisien pada arsitektur hardware tertentu di mana operasi ternary tidak selalu dipetakan ke kode mesin yang optimal."
+    },
+    {
+      "type": "heading",
+      "text": "Beralih ke Konstanta Shader Statis"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pengerjaan ulang ini memindahkan pengaktifan distance attenuation dari uniform dinamis ke dalam konstanta shader di dalam struktur FSConfig. Dengan menjadikan nilai-nilai ini sebagai bagian dari konfigurasi statis shader, emulator dapat menghasilkan kode yang lebih terspesialisasi yang sepenuhnya menghilangkan logika distance attenuation saat dinonaktifkan oleh software yang diemulasi. Untuk spot attenuation, meskipun pengaktifan cahaya individual tetap berupa uniform, mereka sekarang dibatasi oleh bit konfigurasi global. Jika tidak ada spot light dalam sebuah adegan, shader akan melewati percabangan sepenuhnya dan menormalisasi Look-Up Table terkait. Selain itu, generator GLSL sekarang menggunakan blok if eksplisit untuk lookup ini, menyelaraskan perilakunya dengan generator SPIR-V untuk memastikan eksekusi yang konsisten di berbagai API grafis."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada Rendering dan Pembuatan Pipeline"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bagi pemain, perubahan ini berarti pemanfaatan GPU yang lebih efisien dan akurasi rendering yang lebih baik. Dengan membiarkan compiler shader memangkas percabangan yang tidak perlu, emulator mengurangi overhead kalkulasi pencahayaan yang kompleks dalam game yang menggunakan fitur pencahayaan Pica200 tertentu. Meskipun spesialisasi ini menyebabkan sedikit peningkatan dalam jumlah total pipeline shader yang di-cache—sekitar 3,3 persen dalam skenario yang diuji—dampaknya terlokalisasi pada judul-judul tertentu yang menggunakan status pencahayaan yang beragam, seperti Batman: Arkham Origins Blackgate dan Luigi's Mansion: Dark Moon. Hasilnya adalah pipeline rendering yang lebih efisien yang mempertahankan paritas piksel sempurna dengan versi sebelumnya sambil meletakkan dasar untuk performa yang lebih baik pada hardware grafis seluler dan terintegrasi."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Kompatibilitas Hardware di Masa Depan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Verifikasi perubahan ini melibatkan pengujian regresi yang ketat di 76 status rendering yang berbeda pada hardware NVIDIA, mengonfirmasi bahwa logika baru menghasilkan output visual yang identik dengan implementasi sebelumnya. Meskipun pengerjaan ulang ini meningkatkan efisiensi shader, peningkatan permutasi pipeline berarti pengguna mungkin melihat sedikit kenaikan dalam kompilasi shader selama gameplay awal pada judul-judul yang terdampak. Pengembang akan terus memantau bagaimana perubahan ini berinteraksi dengan tumpukan driver yang berbeda, terutama pada platform non-NVIDIA di mana perilaku percabangan dapat bervariasi secara signifikan. Pembaruan di masa mendatang mungkin akan lebih menyempurnakan bagaimana parameter pencahayaan lainnya, seperti skala Texture Environment Unit dan Look-Up Table, ditangani untuk melanjutkan tren menuju konfigurasi shader yang lebih statis dan dapat dioptimalkan."
+    }
+  ]
+}

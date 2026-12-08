@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-reworking-lighting-attenuation-shader-logic",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar verfeinert die Logik der Lichtabschwächung für verbesserte Shader-Effizienz",
+  "summary": "Eine neue Überarbeitung des Beleuchtungssystems von Azahar verschiebt die Aktivierung der Lichtabschwächung in Shader-Konstanten, was eine bessere GPU-Optimierung und ein konsistentes Verhalten unter GLSL und SPIR-V ermöglicht.",
+  "heroAlt": "Eine Nahaufnahme eines Nintendo 3DS-Systems, die die beiden Bildschirme und das markante kreisförmige Steuerkreuz zeigt.",
+  "searchKeywords": [
+    "Azahar",
+    "3DS-Emulator",
+    "Lichtabschwächung",
+    "GLSL",
+    "SPIR-V",
+    "Shader-Optimierung",
+    "Pica200",
+    "Beleuchtung"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Azahar Pull-Request #2923",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Optimierung redundanter Beleuchtungsberechnungen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die bisherige Implementierung der Lichtabschwächung in den Fragment-Shadern von Azahar stützte sich auf ternäre Operatoren und Uniform-basierte Prüfungen, um festzustellen, ob bestimmte Beleuchtungseffekte aktiv waren. Obwohl dieser Ansatz funktionierte, zwang er die GPU oft dazu, die Logik für Beleuchtungsfunktionen auszuwerten, die in einer bestimmten Szene gar nicht genutzt wurden. Konkret wurde die Distanzabschwächung als Uniform behandelt, was den Shader-Compiler daran hinderte, ungenutzte Codepfade statisch herauszuoptimieren. Darüber hinaus waren die GLSL- und SPIR-V-Codegeneratoren inkonsistent darin, wie sie diese Lookups ausgaben, was zu potenziellen Leistungsunterschieden und weniger effizientem Branching auf bestimmten Hardware-Architekturen führte, bei denen ternäre Operationen nicht immer optimalem Maschinencode entsprechen."
+    },
+    {
+      "type": "heading",
+      "text": "Übergang zu statischen Shader-Konstanten"
+    },
+    {
+      "type": "paragraph",
+      "text": "Diese Überarbeitung verschiebt die Aktivierung der Distanzabschwächung von dynamischen Uniforms in Shader-Konstanten innerhalb der FSConfig-Struktur. Indem diese Werte Teil der statischen Konfiguration des Shaders werden, kann der Emulator spezialisierteren Code generieren, der die Logik der Distanzabschwächung vollständig weglässt, wenn sie von der emulierten Software deaktiviert wurde. Bei der Spot-Abschwächung bleiben die Aktivierungen einzelner Lichter zwar Uniforms, werden nun aber durch ein globales Konfigurationsbit gesteuert. Wenn in einer Szene keine Spot-Lichter vorhanden sind, überspringt der Shader den Branch vollständig und normalisiert die zugehörige Look-Up Table weg. Zusätzlich verwendet der GLSL-Generator nun explizite if-Blöcke für diese Lookups und gleicht sein Verhalten an den SPIR-V-Generator an, um eine konsistente Ausführung über verschiedene Grafik-APIs hinweg zu gewährleisten."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Rendering und Pipeline-Generierung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Für Spieler bedeuten diese Änderungen eine effizientere GPU-Auslastung und eine verbesserte Rendering-Genauigkeit. Indem der Shader-Compiler unnötige Branches entfernen kann, reduziert der Emulator den Overhead komplexer Beleuchtungsberechnungen in Spielen, die spezifische Pica200-Beleuchtungsfunktionen nutzen. Obwohl diese Spezialisierung zu einem leichten Anstieg der Gesamtzahl der zwischengespeicherten Shader-Pipelines führt – etwa 3,3 Prozent in getesteten Szenarien –, beschränkt sich die Auswirkung auf spezifische Titel, die vielfältige Beleuchtungszustände nutzen, wie Batman: Arkham Origins Blackgate und Luigi's Mansion: Dark Moon. Das Ergebnis ist eine optimierte Rendering-Pipeline, die eine perfekte Pixel-Parität mit früheren Versionen beibehält und gleichzeitig die Grundlage für eine bessere Leistung auf mobiler und integrierter Grafikhardware legt."
+    },
+    {
+      "type": "heading",
+      "text": "Verifizierung und zukünftige Hardware-Kompatibilität"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Verifizierung dieser Änderung umfasste strenge Regressionstests über 76 verschiedene Rendering-Zustände auf NVIDIA-Hardware, was bestätigte, dass die neue Logik eine identische visuelle Ausgabe wie die vorherige Implementierung erzeugt. Während die Überarbeitung die Shader-Effizienz verbessert, bedeutet die Zunahme der Pipeline-Permutationen, dass Benutzer einen geringfügigen Anstieg der Shader-Kompilierung während des ersten Gameplays in betroffenen Titeln bemerken könnten. Die Entwickler werden weiterhin beobachten, wie diese Änderungen mit verschiedenen Treiber-Stacks interagieren, insbesondere auf Nicht-NVIDIA-Plattformen, wo das Branching-Verhalten erheblich variieren kann. Zukünftige Updates könnten die Handhabung anderer Beleuchtungsparameter, wie Texture Environment Unit und Look-Up Table-Skalierungen, weiter verfeinern, um den Trend hin zu statischeren, optimierbaren Shader-Konfigurationen fortzusetzen."
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-vulkan-renderer-shadow-logic-fix",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Refinamiento de la lógica de renderizado de sombras en el backend de Vulkan",
+  "summary": "Una corrección para el renderizador de Vulkan soluciona la identificación incorrecta de texturas de sombra, evitando bloqueos en varias configuraciones de hardware mediante la implementación de una validación más estricta para los bits de iluminación y sombra.",
+  "heroAlt": "Un primer plano de una consola Nintendo 3DS que muestra las pantallas duales y la cruceta.",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS",
+    "Vulkan",
+    "Shadow Rendering",
+    "Renderizado de sombras",
+    "GPU Emulation",
+    "Emulación de GPU",
+    "Intel iGPU",
+    "3DBrew"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2968",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identificación de errores lógicos en la determinación de sombras"
+    },
+    {
+      "type": "paragraph",
+      "text": "El renderizador de Vulkan en Azahar sufría anteriormente un error lógico relacionado con la forma en que determinaba cuándo el renderizado de sombras estaba activo. En la función SyncUtilityTextures, el emulador sobreindexaba su determinación del uso de sombras. Esto significaba que el renderizador intentaba ocasionalmente tratar texturas estándar, que no eran de sombra, como si fueran parte de un pase de sombreado. Para muchos usuarios, particularmente aquellos con gráficos integrados Intel Meteor Lake, esta discrepancia entre los tipos de textura esperados y los datos reales provocaba bloqueos inmediatos de la aplicación. La falta de comprobaciones granulares significaba que el emulador no podía distinguir entre una textura destinada a cálculos de iluminación y una destinada al renderizado general, lo que causaba que el backend de Vulkan fallara al procesar llamadas de dibujo específicas."
+    },
+    {
+      "type": "heading",
+      "text": "Implementación de criterios de validación más estrictos"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para resolver esto, los desarrolladores implementaron un proceso de validación más riguroso para los estados de renderizado de sombras. La lógica actualizada ahora tiene en cuenta varios criterios adicionales antes de marcar una textura para el uso de sombras. Primero, verifica que la iluminación de fragmentos esté habilitada globalmente. Segundo, itera a través de todas las luces activas para confirmar que al menos una fuente de luz tenga el sombreado habilitado. Fundamentalmente, la actualización también introduce un bit de sombra que faltaba anteriormente para la ranura de textura 0, un detalle documentado en la wiki técnica de 3DBrew. Al verificar este bit de registro de hardware específico, el emulador ahora puede identificar con precisión las texturas que el software invitado ha marcado explícitamente para el renderizado de sombras, asegurando que la tubería de Vulkan reciba los tipos de datos correctos durante la ejecución."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en la estabilidad y la precisión del renderizado"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para el jugador promedio, este cambio se traduce directamente en una mayor estabilidad y menos bloqueos en títulos que utilizan las funciones de iluminación del hardware de la 3DS. Los usuarios de iGPU de Intel, que se vieron afectados de manera desproporcionada por este error de renderizado específico, deberían ver una resolución inmediata a los bloqueos que anteriormente impedían el juego. Más allá de simplemente evitar bloqueos, este refinamiento mejora la precisión general de la emulación. Al identificar correctamente las texturas de sombra, el renderizador evita los artefactos visuales o las penalizaciones de rendimiento que ocurren cuando la GPU intenta procesar datos de textura incompatibles. Esto asegura que los efectos de iluminación y sombreado previstos por los desarrolladores originales se representen con mayor fidelidad dentro del backend de renderizado de Vulkan."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y alineación futura con el hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "La verificación de esta corrección se realizó probando software que anteriormente activaba el error de sobreindexación. Los desarrolladores confirmaron que, con estos cambios, solo se utilizan para el renderizado de sombras aquellas texturas con el bit de sombra apropiado establecido por la aplicación invitada. Esta alineación con el comportamiento documentado del hardware proporciona una base más sólida para el renderizador de Vulkan. Si bien esta actualización específica se centra en la estabilidad y la identificación correcta, la inclusión del registro de bits de sombra puede resultar útil para futuras optimizaciones o funciones relacionadas con el manejo de texturas. Los jugadores pueden verificar la corrección ejecutando juegos que anteriormente se bloqueaban en Vulkan y observando la estabilidad mejorada durante escenas con iluminación compleja y mapeo de sombras."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-libretro-vulkan-dynamic-state-extensions-enabled",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Libretro corrige el fallo de Vulkan habilitando extensiones de estado dinámico",
+  "summary": "El núcleo libretro ahora habilita VK_EXT_extended_dynamic_state3 y VK_EXT_vertex_input_dynamic_state durante la creación del dispositivo, evitando fallos por puntero nulo en controladores NVIDIA e igualando el comportamiento independiente en GPU Qualcomm y ARM.",
+  "heroAlt": "Una consola portátil Nintendo 3DS que muestra sus dos pantallas, con la pantalla superior mostrando una escena de juego en 3D y la pantalla inferior mostrando controles táctiles.",
+  "searchKeywords": [
+    "Azahar",
+    "libretro",
+    "Vulkan",
+    "estado dinámico",
+    "fallo NVIDIA",
+    "emulador 3DS",
+    "estado dinámico extendido"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Solicitud de extracción #2948 de Azahar",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Las extensiones faltantes causaron fallos inmediatos en NVIDIA"
+    },
+    {
+      "type": "paragraph",
+      "text": "Después de que el renderizador principal adoptara VK_EXT_extended_dynamic_state3 y VK_EXT_vertex_input_dynamic_state en la solicitud de extracción #2918, el frontend libretro continuó creando su dispositivo Vulkan sin solicitar esas extensiones. En los controladores NVIDIA, el puntero de función vkCmdSetColorBlendEquationEXT permaneció nulo, por lo que la primera llamada de dibujo lo desreferenció y provocó el fallo del núcleo. El problema se aisló a las compilaciones libretro porque la ruta de código independiente ya habilitaba las extensiones cuando el dispositivo físico anunciaba soporte."
+    },
+    {
+      "type": "heading",
+      "text": "La creación del dispositivo ahora solicita y valida las extensiones requeridas"
+    },
+    {
+      "type": "paragraph",
+      "text": "LibRetro::CreateVulkanDevice() ahora consulta el dispositivo físico para conocer las extensiones disponibles, agrega las dos extensiones de estado dinámico a la lista de habilitadas cuando están presentes y registra el conjunto final habilitado en un vector a nivel de módulo. Una función auxiliar verifica ese vector antes de que el renderizador intente usar cualquier punto de entrada de estado dinámico; si falta una extensión, el estado dinámico correspondiente se deshabilita silenciosamente. Esto refleja la lógica independiente introducida en #2918 y también elimina la solución alternativa anterior que deshabilitaba forzosamente VK_EXT_extended_dynamic_state en controladores propietarios de Qualcomm y ARM."
+    },
+    {
+      "type": "heading",
+      "text": "Los jugadores ven un inicio estable en NVIDIA y un comportamiento consistente en todas las GPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "Las pruebas con un controlador NVIDIA 570.133 mostraron que la rama master provocaba una violación de segmento en el primer fotograma, mientras que este cambio funciona normalmente. La misma compilación también funciona en un dispositivo AYN Thor usando el controlador Turnip. Como la lista de bloqueo de Qualcomm y ARM se ha eliminado, los usuarios en esas plataformas ahora obtienen la misma reducción de la sobrecarga del controlador gracias al estado dinámico que los usuarios independientes tienen desde #2918, eliminando una clase de fallos al iniciar y haciendo que las características de rendimiento sean uniformes entre el núcleo libretro y el emulador independiente."
+    },
+    {
+      "type": "heading",
+      "text": "Los frontends que omiten CreateVulkanDevice pierden el estado dinámico"
+    },
+    {
+      "type": "paragraph",
+      "text": "Si un frontend libretro crea el dispositivo Vulkan por sí mismo en lugar de llamar a CreateVulkanDevice(), la lista de extensiones permanece vacía y el renderizador deshabilitará todas las funciones de estado dinámico que dependan de esas extensiones. Los desarrolladores del núcleo deben verificar que su frontend use la devolución de llamada proporcionada o habilite manualmente VK_EXT_extended_dynamic_state3 y VK_EXT_vertex_input_dynamic_state. No se realiza ninguna otra validación, por lo que las pruebas en el hardware de destino siguen siendo la única forma de confirmar que la ruta de estado dinámico está activa."
+    }
+  ]
+}

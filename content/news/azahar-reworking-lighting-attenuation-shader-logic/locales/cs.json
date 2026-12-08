@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-reworking-lighting-attenuation-shader-logic",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar vylepšuje logiku útlumu osvětlení pro vyšší efektivitu shaderů",
+  "summary": "Nové přepracování systému osvětlení v Azahar přesouvá povolení útlumu do konstant shaderu, což umožňuje lepší optimalizaci GPU a konzistentní chování napříč GLSL a SPIR-V.",
+  "heroAlt": "Detailní záběr na systém Nintendo 3DS ukazující dvě obrazovky a charakteristický kruhový směrový ovladač.",
+  "searchKeywords": [
+    "Azahar",
+    "3DS emulátor",
+    "útlum osvětlení",
+    "GLSL",
+    "SPIR-V",
+    "optimalizace shaderů",
+    "Pica200"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2923",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Optimalizace redundantních výpočtů osvětlení"
+    },
+    {
+      "type": "paragraph",
+      "text": "Předchozí implementace útlumu osvětlení ve fragment shaderech Azahar spoléhala na ternární operátory a kontroly založené na uniformách, aby určila, zda jsou aktivní specifické světelné efekty. I když byl tento přístup funkční, často nutil GPU vyhodnocovat logiku pro funkce osvětlení, které nebyly v dané scéně skutečně využity. Konkrétně byl útlum vzdálenosti (distance attenuation) zpracováván jako uniforma, což bránilo kompilátoru shaderů staticky optimalizovat nevyužité cesty kódu. Navíc generátory kódu GLSL a SPIR-V nebyly konzistentní v tom, jak tyto dotazy emitovaly, což vedlo k potenciálním rozdílům ve výkonu a méně efektivnímu větvení na určitých hardwarových architekturách, kde ternární operace ne vždy odpovídají optimálnímu strojovému kódu."
+    },
+    {
+      "type": "heading",
+      "text": "Přechod na statické konstanty shaderu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Toto přepracování přesouvá povolení útlumu vzdálenosti z dynamických uniforem do konstant shaderu v rámci struktury FSConfig. Tím, že se tyto hodnoty stanou součástí statické konfigurace shaderu, může emulátor generovat specializovanější kód, který zcela vynechá logiku útlumu vzdálenosti, pokud je emulovaným softwarem zakázána. U bodového útlumu (spot attenuation) sice povolení jednotlivých světel zůstávají uniformami, ale nyní jsou řízena globálním konfiguračním bitem. Pokud se ve scéně nevyskytují žádná bodová světla, shader větev zcela přeskočí a normalizuje přidruženou vyhledávací tabulku (Look-Up Table). Generátor GLSL navíc nyní pro tyto dotazy používá explicitní bloky if, čímž sjednocuje své chování s generátorem SPIR-V, aby zajistil konzistentní provádění napříč různými grafickými API."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na vykreslování a generování pipeline"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pro hráče tyto změny znamenají efektivnější využití GPU a lepší přesnost vykreslování. Tím, že kompilátor shaderů může odstranit nepotřebné větve, emulátor snižuje režii složitých výpočtů osvětlení ve hrách, které využívají specifické funkce osvětlení Pica200. Přestože tato specializace vede k mírnému nárůstu celkového počtu cachovaných shaderových pipeline – přibližně o 3,3 procenta v testovaných scénářích – dopad je omezen na konkrétní tituly využívající různé stavy osvětlení, jako jsou Batman: Arkham Origins Blackgate a Luigi's Mansion: Dark Moon. Výsledkem je efektivnější vykreslovací pipeline, která zachovává dokonalou pixelovou shodu s předchozími verzemi a zároveň pokládá základy pro lepší výkon na mobilním a integrovaném grafickém hardwaru."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a budoucí kompatibilita s hardwarem"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ověření této změny zahrnovalo přísné regresní testování napříč 76 různými stavy vykreslování na hardwaru NVIDIA, což potvrdilo, že nová logika produkuje vizuální výstup identický s předchozí implementací. I když přepracování zvyšuje efektivitu shaderů, nárůst permutací pipeline znamená, že si uživatelé mohou všimnout mírného zvýšení kompilace shaderů během počátečního hraní v ovlivněných titulech. Vývojáři budou i nadále sledovat, jak tyto změny interagují s různými sadami ovladačů, zejména na platformách jiných než NVIDIA, kde se chování větvení může výrazně lišit. Budoucí aktualizace mohou dále vylepšit způsob, jakým jsou zpracovávány další parametry osvětlení, jako jsou měřítka Texture Environment Unit a Look-Up Table, aby pokračoval trend směřování k více statickým a optimalizovatelným konfiguracím shaderů."
+    }
+  ]
+}

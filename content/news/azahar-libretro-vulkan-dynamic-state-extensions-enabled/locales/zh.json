@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-libretro-vulkan-dynamic-state-extensions-enabled",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Libretro 通过启用动态状态扩展修复 Vulkan 崩溃",
+  "summary": "Libretro 核心现在在设备创建期间启用 VK_EXT_extended_dynamic_state3 和 VK_EXT_vertex_input_dynamic_state，防止 NVIDIA 驱动上的空指针崩溃，并使高通和 ARM GPU 上的行为与独立版本一致。",
+  "heroAlt": "一台 Nintendo 3DS 手持游戏机显示其双屏幕，上屏显示 3D 游戏场景，下屏显示触摸控制。",
+  "searchKeywords": [
+    "Azahar",
+    "libretro",
+    "Vulkan",
+    "dynamic state",
+    "动态状态",
+    "NVIDIA crash",
+    "NVIDIA 崩溃",
+    "3DS emulator",
+    "3DS 模拟器",
+    "extended dynamic state"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "Azahar 拉取请求 #2948",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "缺失扩展导致 NVIDIA 上立即崩溃"
+    },
+    {
+      "type": "paragraph",
+      "text": "主渲染器在拉取请求 #2918 中采用 VK_EXT_extended_dynamic_state3 和 VK_EXT_vertex_input_dynamic_state 后，libretro 前端继续创建其 Vulkan 设备而不请求这些扩展。在 NVIDIA 驱动上，函数指针 vkCmdSetColorBlendEquationEXT 保持为空，因此首次绘制调用解引用它并导致核心崩溃。该问题仅限于 libretro 构建，因为独立代码路径在物理设备宣称支持时已启用这些扩展。"
+    },
+    {
+      "type": "heading",
+      "text": "设备创建现在请求并验证所需扩展"
+    },
+    {
+      "type": "paragraph",
+      "text": "LibRetro::CreateVulkanDevice() 现在查询物理设备的可用扩展，在存在时将这两个动态状态扩展添加到启用列表中，并将最终启用的集合记录在模块级向量中。辅助函数在渲染器尝试使用任何动态状态入口点前检查该向量；如果缺少扩展，则相应的动态状态会被静默禁用。这反映了 #2918 中引入的独立版本逻辑，并移除了在高通和 ARM 专有驱动上强制禁用 VK_EXT_extended_dynamic_state 的旧变通方法。"
+    },
+    {
+      "type": "heading",
+      "text": "玩家在 NVIDIA 上看到稳定启动，并在各 GPU 上获得一致行为"
+    },
+    {
+      "type": "paragraph",
+      "text": "在 NVIDIA 570.133 驱动上的测试显示，主分支在首帧发生段错误，而此更改可正常运行。同一构建也可在使用 Turnip 驱动的 AYN Thor 设备上工作。由于高通和 ARM 黑名单已移除，这些平台上的用户现在获得与独立版用户自 #2918 以来相同的动态状态带来的驱动开销降低，消除了一类启动崩溃，并使 libretro 核心与独立模拟器的性能特征保持一致。"
+    },
+    {
+      "type": "heading",
+      "text": "绕过 CreateVulkanDevice 的前端将失去动态状态"
+    },
+    {
+      "type": "paragraph",
+      "text": "如果 libretro 前端自行创建 Vulkan 设备而不调用 CreateVulkanDevice()，扩展列表将保持为空，渲染器将禁用所有依赖这些扩展的动态状态功能。核心开发者应验证其前端要么使用提供的回调，要么手动启用 VK_EXT_extended_dynamic_state3 和 VK_EXT_vertex_input_dynamic_state。不执行其他验证，因此在目标硬件上测试仍是确认动态状态路径处于激活状态的唯一方式。"
+    }
+  ]
+}

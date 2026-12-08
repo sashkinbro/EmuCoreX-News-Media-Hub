@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-libretro-vulkan-dynamic-state-extensions-enabled",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Libretro opravuje pád Vulkanu povolením rozšíření dynamického stavu",
+  "summary": "Jádro libretro nyní povoluje VK_EXT_extended_dynamic_state3 a VK_EXT_vertex_input_dynamic_state při vytváření zařízení, čímž zabraňuje pádom kvůli nulovým ukazatelům na ovladačích NVIDIA a shoduje se s chováním samostatné verze na GPU Qualcomm a ARM.",
+  "heroAlt": "Rukojmí konzole Nintendo 3DS zobrazující své dva displeje, kde horní displej ukazuje 3D herní scénu a spodní displej ovládání dotykovou obrazovkou.",
+  "searchKeywords": [
+    "Azahar",
+    "libretro",
+    "Vulkan",
+    "dynamický stav",
+    "pád NVIDIA",
+    "emulátor 3DS",
+    "rozšířený dynamický stav"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2948",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Chybějící rozšíření způsobila okamžité pády na NVIDIA"
+    },
+    {
+      "type": "paragraph",
+      "text": "Po tom, co hlavní renderer v pull requestu #2918 přijal VK_EXT_extended_dynamic_state3 a VK_EXT_vertex_input_dynamic_state, frontend libretro nadále vytvářel své Vulkanové zařízení bez požadavku na tato rozšíření. Na ovladačích NVIDIA zůstal ukazatel funkce vkCmdSetColorBlendEquationEXT nulový, takže první draw call ho dereferencoval a způsobil pád jádra. Problém se vyskytoval pouze u sestav libretro, protože samostatná cesta kódu již povolovala tato rozšíření, když fyzické zařízení hlásilo jejich podporu."
+    },
+    {
+      "type": "heading",
+      "text": "Vytváření zařízení nyní vyžaduje a ověřuje požadovaná rozšíření"
+    },
+    {
+      "type": "paragraph",
+      "text": "LibRetro::CreateVulkanDevice() nyní dotazuje fyzické zařízení na dostupná rozšíření, přidá obě dynamická-stavová rozšíření do seznamu povolených, pokud jsou k dispozici, a uloží finální sadu povolených do vektoru na úrovni modulu. Pomocná funkce zkontroluje tento vektor, než renderer pokusí použít jakýkoli vstupní bod dynamického stavu; pokud chybí rozšíření, odpovídající dynamický stav je tiše zakázán. To zrcadlí logiku samostatné verze zavedenou v #2918 a také odstraňuje staré obejití, které vynuceně zakazovalo VK_EXT_extended_dynamic_state na proprietárních ovladačích Qualcomm a ARM."
+    },
+    {
+      "type": "heading",
+      "text": "Hráči vidí stabilní spuštění na NVIDIA a konzistentní chování napříč GPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "Testování na ovladači NVIDIA 570.133 ukázalo, že větev master selhala segfaultem na prvním snímku, zatímco tato změna běží normálně. Stejná sestava také funguje na zařízení AYN Thor s ovladačem Turnip. Protože byl odstraněn bloklist pro Qualcomm a ARM, uživatelé na těchto platformách nyní získají stejnou sníženou režii ovladače z dynamického stavu, kterou měli uživatelé samostatné verze od #2918, čímž se eliminuje třída pádu při spuštění a charakteristiky výkonu se stávají jednotné mezi jádrem libretro a samostatným emulátorem."
+    },
+    {
+      "type": "heading",
+      "text": "Frontendy, které obejí CreateVulkanDevice, ztrácejí dynamický stav"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pokud frontend libretro sám vytvoří Vulkanové zařízení místo volání CreateVulkanDevice(), seznam rozšíření zůstane prázdný a renderer zakáže všechny funkce dynamického stavu, které na těchto rozšířeních závisí. Vývojáři jádra by měli ověřit, že jejich frontend buď používá poskytovanou callback funkci, nebo ručně povolí VK_EXT_extended_dynamic_state3 a VK_EXT_vertex_input_dynamic_state. Žádná další validace není provedena, takže testování na cílovém hardwaru zůstává jediným způsobem, jak potvrdit, že cesta dynamického stavu je aktivní."
+    }
+  ]
+}

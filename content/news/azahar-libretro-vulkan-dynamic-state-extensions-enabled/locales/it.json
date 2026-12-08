@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-libretro-vulkan-dynamic-state-extensions-enabled",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Libretro risolve il crash Vulkan abilitando le estensioni di stato dinamico",
+  "summary": "Il core libretro ora abilita VK_EXT_extended_dynamic_state3 e VK_EXT_vertex_input_dynamic_state durante la creazione del dispositivo, prevenendo crash per puntatore nullo sui driver NVIDIA e allineando il comportamento a quello standalone su GPU Qualcomm e ARM.",
+  "heroAlt": "Una console portatile Nintendo 3DS che mostra i suoi due schermi, con lo schermo superiore che visualizza una scena di gioco 3D e quello inferiore che mostra i controlli touch.",
+  "searchKeywords": [
+    "Azahar",
+    "libretro",
+    "Vulkan",
+    "stato dinamico",
+    "crash NVIDIA",
+    "emulatore 3DS",
+    "stato dinamico esteso"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "Pull request Azahar #2948",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Estensioni mancanti causavano crash immediati su NVIDIA"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dopo che il renderer principale ha adottato VK_EXT_extended_dynamic_state3 e VK_EXT_vertex_input_dynamic_state nella pull request #2918, il frontend libretro ha continuato a creare il proprio dispositivo Vulkan senza richiedere quelle estensioni. Sui driver NVIDIA il puntatore alla funzione vkCmdSetColorBlendEquationEXT rimaneva nullo, così la prima chiamata di disegno lo dereferenziava e faceva crashare il core. Il problema era isolato alle build libretro perché il percorso di codice standalone abilitava già le estensioni quando il dispositivo fisico ne pubblicizzava il supporto."
+    },
+    {
+      "type": "heading",
+      "text": "La creazione del dispositivo ora richiede e convalida le estensioni necessarie"
+    },
+    {
+      "type": "paragraph",
+      "text": "LibRetro::CreateVulkanDevice() ora interroga il dispositivo fisico per le estensioni disponibili, aggiunge le due estensioni di stato dinamico all'elenco di quelle abilitate quando presenti, e registra l'insieme finale abilitato in un vettore a livello di modulo. Una funzione ausiliaria controlla quel vettore prima che il renderer tenti di utilizzare qualsiasi entry point di stato dinamico; se un'estensione manca, lo stato dinamico corrispondente viene disabilitato silenziosamente. Questo rispecchia la logica standalone introdotta in #2918 e rimuove anche la vecchia soluzione alternativa che disabilitava forzatamente VK_EXT_extended_dynamic_state sui driver proprietari Qualcomm e ARM."
+    },
+    {
+      "type": "heading",
+      "text": "I giocatori vedono un avvio stabile su NVIDIA e un comportamento coerente su tutte le GPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "I test su un driver NVIDIA 570.133 hanno mostrato che il branch master andava in segfault al primo frame, mentre questa modifica funziona normalmente. Lo stesso build funziona anche su un dispositivo AYN Thor che utilizza il driver Turnip. Poiché la blocklist per Qualcomm e ARM è stata rimossa, gli utenti su quelle piattaforme ora ottengono la stessa riduzione dell'overhead del driver grazie allo stato dinamico che gli utenti standalone hanno avuto fin dalla #2918, eliminando una classe di crash all'avvio e rendendo le caratteristiche prestazionali uniformi tra il core libretro e l'emulatore standalone."
+    },
+    {
+      "type": "heading",
+      "text": "I frontend che bypassano CreateVulkanDevice perdono lo stato dinamico"
+    },
+    {
+      "type": "paragraph",
+      "text": "Se un frontend libretro crea il dispositivo Vulkan da solo invece di chiamare CreateVulkanDevice(), l'elenco delle estensioni rimane vuoto e il renderer disabiliterà tutte le funzionalità di stato dinamico che dipendono da quelle estensioni. Gli sviluppatori del core dovrebbero verificare che il loro frontend utilizzi la callback fornita o abiliti manualmente VK_EXT_extended_dynamic_state3 e VK_EXT_vertex_input_dynamic_state. Non viene eseguita altra convalida, quindi il test sull'hardware di destinazione rimane l'unico modo per confermare che il percorso di stato dinamico è attivo."
+    }
+  ]
+}

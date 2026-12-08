@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-libretro-vulkan-dynamic-state-extensions-enabled",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Libretro corrige le crash Vulkan en activant les extensions d'état dynamique",
+  "summary": "Le cœur libretro active désormais VK_EXT_extended_dynamic_state3 et VK_EXT_vertex_input_dynamic_state lors de la création du périphérique, évitant les crashes de pointeur nul sur les pilotes NVIDIA et alignant le comportement sur celui de la version autonome sur les GPU Qualcomm et ARM.",
+  "heroAlt": "Une console portable Nintendo 3DS affichant ses deux écrans, l'écran supérieur montrant une scène de jeu en 3D et l'écran inférieur affichant les contrôles tactiles.",
+  "searchKeywords": [
+    "Azahar",
+    "libretro",
+    "Vulkan",
+    "état dynamique",
+    "crash NVIDIA",
+    "émulateur 3DS",
+    "état dynamique étendu"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "Pull request Azahar #2948",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Les extensions manquantes provoquaient des crashes immédiats sur NVIDIA"
+    },
+    {
+      "type": "paragraph",
+      "text": "Après que le rendu principal a adopté VK_EXT_extended_dynamic_state3 et VK_EXT_vertex_input_dynamic_state dans la pull request #2918, le frontend libretro a continué à créer son périphérique Vulkan sans demander ces extensions. Sur les pilotes NVIDIA, le pointeur de fonction vkCmdSetColorBlendEquationEXT est resté nul, si bien que le premier appel de dessin l'a déréférencé et a fait planter le cœur. Le problème était isolé aux versions libretro car le chemin de code autonome activait déjà les extensions lorsque le périphérique physique en annonçait la prise en charge."
+    },
+    {
+      "type": "heading",
+      "text": "La création du périphérique demande et valide désormais les extensions requises"
+    },
+    {
+      "type": "paragraph",
+      "text": "LibRetro::CreateVulkanDevice() interroge désormais le périphérique physique pour connaître les extensions disponibles, ajoute les deux extensions d'état dynamique à la liste activée lorsqu'elles sont présentes, et enregistre l'ensemble final activé dans un vecteur au niveau du module. Une fonction auxiliaire vérifie ce vecteur avant que le rendu n'essaie d'utiliser un point d'entrée d'état dynamique ; si une extension est manquante, l'état dynamique correspondant est désactivé silencieusement. Cela reflète la logique autonome introduite dans #2918 et supprime également l'ancienne solution de contournement qui désactivait de force VK_EXT_extended_dynamic_state sur les pilotes propriétaires Qualcomm et ARM."
+    },
+    {
+      "type": "heading",
+      "text": "Les joueurs bénéficient d'un démarrage stable sur NVIDIA et d'un comportement cohérent sur tous les GPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les tests sur un pilote NVIDIA 570.133 ont montré que la branche master provoquait un segfault sur la première image, alors que ce changement fonctionne normalement. La même compilation fonctionne également sur un appareil AYN Thor utilisant le pilote Turnip. Comme la liste de blocage Qualcomm et ARM a été supprimée, les utilisateurs sur ces plateformes bénéficient désormais de la même réduction de la surcharge du pilote grâce à l'état dynamique que les utilisateurs de la version autonome depuis #2918, éliminant une classe de crashes au lancement et rendant les caractéristiques de performance uniformes entre le cœur libretro et l'émulateur autonome."
+    },
+    {
+      "type": "heading",
+      "text": "Les frontends qui contournent CreateVulkanDevice perdent l'état dynamique"
+    },
+    {
+      "type": "paragraph",
+      "text": "Si un frontend libretro crée lui-même le périphérique Vulkan au lieu d'appeler CreateVulkanDevice(), la liste des extensions reste vide et le rendu désactivera toutes les fonctionnalités d'état dynamique qui en dépendent. Les développeurs de cœurs devraient vérifier que leur frontend utilise soit le rappel fourni, soit active manuellement VK_EXT_extended_dynamic_state3 et VK_EXT_vertex_input_dynamic_state. Aucune autre validation n'est effectuée, donc les tests sur le matériel cible restent le seul moyen de confirmer que le chemin d'état dynamique est actif."
+    }
+  ]
+}

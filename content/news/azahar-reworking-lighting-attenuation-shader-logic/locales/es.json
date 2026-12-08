@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-reworking-lighting-attenuation-shader-logic",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar refina la lógica de atenuación de iluminación para mejorar la eficiencia de los shaders",
+  "summary": "Un nuevo rediseño del sistema de iluminación de Azahar traslada las habilitaciones de atenuación a constantes de shader, lo que permite una mejor optimización de la GPU y un comportamiento consistente en GLSL y SPIR-V.",
+  "heroAlt": "Un primer plano de un sistema Nintendo 3DS que muestra las pantallas duales y el distintivo pad direccional circular.",
+  "searchKeywords": [
+    "Azahar",
+    "emulador de 3DS",
+    "atenuación de iluminación",
+    "GLSL",
+    "SPIR-V",
+    "optimización de shaders",
+    "Pica200"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2923",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Optimización de cálculos de iluminación redundantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "La implementación anterior de la atenuación de iluminación en los fragment shaders de Azahar dependía de operadores ternarios y comprobaciones basadas en uniforms para determinar si efectos de iluminación específicos estaban activos. Aunque funcional, este enfoque a menudo obligaba a la GPU a evaluar la lógica de características de iluminación que no se utilizaban realmente en una escena determinada. Específicamente, la atenuación por distancia se manejaba como un uniform, lo que impedía que el compilador de shaders optimizara estáticamente las rutas de código no utilizadas. Además, los generadores de código GLSL y SPIR-V eran inconsistentes en la forma en que emitían estas búsquedas, lo que provocaba posibles discrepancias de rendimiento y una ramificación menos eficiente en ciertas arquitecturas de hardware donde las operaciones ternarias no siempre se mapean a un código de máquina óptimo."
+    },
+    {
+      "type": "heading",
+      "text": "Transición a constantes de shader estáticas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Este rediseño traslada las habilitaciones de atenuación por distancia de uniforms dinámicos a constantes de shader dentro de la estructura FSConfig. Al hacer que estos valores formen parte de la configuración estática del shader, el emulador puede generar un código más especializado que omite por completo la lógica de atenuación por distancia cuando el software emulado la desactiva. Para la atenuación de foco (spot attenuation), aunque las habilitaciones de luces individuales siguen siendo uniforms, ahora están controladas por un bit de configuración global. Si no hay luces de foco presentes en una escena, el shader omite la ramificación por completo y normaliza la Look-Up Table asociada. Además, el generador GLSL ahora utiliza bloques if explícitos para estas búsquedas, alineando su comportamiento con el generador SPIR-V para garantizar una ejecución consistente en diferentes API gráficas."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en el renderizado y la generación de pipelines"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para los jugadores, estos cambios se traducen en una utilización más eficiente de la GPU y una mayor precisión de renderizado. Al permitir que el compilador de shaders elimine ramas innecesarias, el emulador reduce la sobrecarga de los cálculos de iluminación complejos en juegos que utilizan características de iluminación específicas de Pica200. Aunque esta especialización conlleva un ligero aumento en el número total de pipelines de shader en caché (aproximadamente un 3,3 por ciento en los escenarios probados), el impacto se localiza en títulos específicos que utilizan diversos estados de iluminación, como Batman: Arkham Origins Blackgate y Luigi's Mansion: Dark Moon. El resultado es un pipeline de renderizado más optimizado que mantiene una paridad de píxeles perfecta con las versiones anteriores, al tiempo que sienta las bases para un mejor rendimiento en hardware de gráficos integrados y móviles."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y compatibilidad futura con el hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "La verificación de este cambio implicó rigurosas pruebas de regresión en 76 estados de renderizado diferentes en hardware NVIDIA, confirmando que la nueva lógica produce una salida visual idéntica a la implementación anterior. Si bien el rediseño mejora la eficiencia de los shaders, el aumento en las permutaciones de pipelines significa que los usuarios podrían notar un ligero incremento en la compilación de shaders durante el inicio del juego en los títulos afectados. Los desarrolladores continuarán monitoreando cómo interactúan estos cambios con diferentes pilas de controladores, particularmente en plataformas que no son NVIDIA, donde el comportamiento de las ramificaciones puede variar significativamente. Las actualizaciones futuras podrían refinar aún más cómo se manejan otros parámetros de iluminación, como las escalas de la Texture Environment Unit y la Look-Up Table, para continuar con la tendencia de avanzar hacia configuraciones de shader más estáticas y optimizables."
+    }
+  ]
+}

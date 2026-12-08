@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-libretro-vulkan-dynamic-state-extensions-enabled",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Libretro, 동적 상태 확장 활성화로 Vulkan 충돌 수정",
+  "summary": "libretro 코어가 이제 디바이스 생성 시 VK_EXT_extended_dynamic_state3와 VK_EXT_vertex_input_dynamic_state를 활성화하여 NVIDIA 드라이버에서의 널 포인터 충돌을 방지하고, Qualcomm 및 ARM GPU에서 독립 실행형 동작과 일치시킵니다.",
+  "heroAlt": "듀얼 스크린을 보여주는 Nintendo 3DS 휴대용 콘솔로, 상단 화면에는 3D 게임 장면이, 하단 화면에는 터치 컨트롤이 표시되어 있습니다.",
+  "searchKeywords": [
+    "Azahar",
+    "libretro",
+    "Vulkan",
+    "동적 상태",
+    "NVIDIA 충돌",
+    "3DS 에뮬레이터",
+    "확장된 동적 상태"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "graphics": "그래픽스"
+  },
+  "sourceLabels": {
+    "change": "Azahar 풀 리퀘스트 #2948",
+    "implementation": "패치 및 리뷰"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "누락된 확장으로 NVIDIA에서 즉시 충돌 발생"
+    },
+    {
+      "type": "paragraph",
+      "text": "메인 렌더러가 풀 리퀘스트 #2918에서 VK_EXT_extended_dynamic_state3와 VK_EXT_vertex_input_dynamic_state를 채택한 후, libretro 프론트엔드는 여전히 해당 확장을 요청하지 않고 Vulkan 디바이스를 생성했습니다. NVIDIA 드라이버에서 함수 포인터 vkCmdSetColorBlendEquationEXT가 널로 남아 있어, 첫 번째 드로우 콜이 이를 역참조하면서 코어가 충돌했습니다. 이 문제는 독립 실행형 코드 경로가 물리적 디바이스가 지원을 알릴 때 이미 확장을 활성화했기 때문에 libretro 빌드에서만 격리되었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "디바이스 생성 시 필수 확장 요청 및 검증"
+    },
+    {
+      "type": "paragraph",
+      "text": "LibRetro::CreateVulkanDevice()가 이제 물리적 디바이스에서 사용 가능한 확장을 쿼리하고, 두 동적 상태 확장이 존재할 때 활성화 목록에 추가하며, 최종 활성화 세트를 모듈 레벨 벡터에 기록합니다. 헬퍼 함수는 렌더러가 동적 상태 진입점을 사용하기 전에 해당 벡터를 확인하며, 확장이 누락된 경우 해당 동적 상태를 자동으로 비활성화합니다. 이는 #2918에서 도입된 독립 실행형 로직을 반영하며, Qualcomm 및 ARM 전용 드라이버에서 VK_EXT_extended_dynamic_state를 강제로 비활성화하던 기존 우회 방법도 제거합니다."
+    },
+    {
+      "type": "heading",
+      "text": "플레이어는 NVIDIA에서 안정적인 시작과 GPU 전반에서 일관된 동작을 경험"
+    },
+    {
+      "type": "paragraph",
+      "text": "NVIDIA 570.133 드라이버 테스트에서 마스터 브랜치는 첫 프레임에서 세그멘테이션 폴트가 발생했으나, 이 변경 사항으로는 정상적으로 실행됩니다. 동일한 빌드는 Turnip 드라이버를 사용하는 AYN Thor 기기에서도 작동합니다. Qualcomm 및 ARM 차단 목록이 제거됨에 따라, 해당 플랫폼의 사용자는 #2918 이후 독립 실행형 사용자가 누려온 동적 상태의 드라이버 오버헤드 감소 혜택을 동일하게 받게 되어, 런치 충돌의 한 종류를 제거하고 libretro 코어와 독립 실행형 에뮬레이터 간의 성능 특성을 통일시킵니다."
+    },
+    {
+      "type": "heading",
+      "text": "CreateVulkanDevice를 우회하는 프론트엔드는 동적 상태를 잃음"
+    },
+    {
+      "type": "paragraph",
+      "text": "libretro 프론트엔드가 CreateVulkanDevice()를 호출하는 대신 직접 Vulkan 디바이스를 생성하는 경우, 확장 목록은 비어 있게 되고 렌더러는 해당 확장에 의존하는 모든 동적 상태 기능을 비활성화합니다. 코어 개발자는 자신의 프론트엔드가 제공된 콜백을 사용하거나 VK_EXT_extended_dynamic_state3와 VK_EXT_vertex_input_dynamic_state를 수동으로 활성화하는지 확인해야 합니다. 다른 검증은 수행되지 않으므로, 대상 하드웨어에서의 테스트만이 동적 상태 경로가 활성화되었는지 확인하는 유일한 방법입니다."
+    }
+  ]
+}

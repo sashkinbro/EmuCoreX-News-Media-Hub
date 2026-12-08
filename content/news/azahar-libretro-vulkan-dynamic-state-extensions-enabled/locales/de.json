@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-libretro-vulkan-dynamic-state-extensions-enabled",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Libretro behebt Vulkan-Absturz durch Aktivierung von Dynamic-State-Erweiterungen",
+  "summary": "Der Libretro-Core aktiviert nun VK_EXT_extended_dynamic_state3 und VK_EXT_vertex_input_dynamic_state während der Geräteerstellung, wodurch Nullzeiger-Abstürze auf NVIDIA-Treibern verhindert und das Verhalten der Standalone-Version auf Qualcomm- und ARM-GPUs angeglichen wird.",
+  "heroAlt": "Eine Nintendo-3DS-Handheld-Konsole mit ihren zwei Bildschirmen, wobei der obere Bildschirm eine 3D-Spielszene und der untere Bildschirm Touch-Steuerung anzeigt.",
+  "searchKeywords": [
+    "Azahar",
+    "libretro",
+    "Vulkan",
+    "dynamic state",
+    "NVIDIA crash",
+    "3DS emulator",
+    "extended dynamic state",
+    "Dynamischer Zustand",
+    "NVIDIA-Absturz",
+    "3DS-Emulator"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Azahar Pull Request #2948",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Fehlende Erweiterungen verursachten sofortige Abstürze auf NVIDIA"
+    },
+    {
+      "type": "paragraph",
+      "text": "Nachdem der Haupt-Renderer in Pull Request #2918 VK_EXT_extended_dynamic_state3 und VK_EXT_vertex_input_dynamic_state übernommen hatte, erstellte das Libretro-Frontend weiterhin sein Vulkan-Gerät, ohne diese Erweiterungen anzufordern. Auf NVIDIA-Treibern blieb der Funktionszeiger vkCmdSetColorBlendEquationEXT null, sodass der erste Draw-Call ihn dereferenzierte und den Core abstürzen ließ. Das Problem trat nur bei Libretro-Builds auf, da der Standalone-Codepfad die Erweiterungen bereits aktivierte, wenn das physische Gerät Unterstützung signalisierte."
+    },
+    {
+      "type": "heading",
+      "text": "Geräteerstellung fordert nun erforderliche Erweiterungen an und validiert sie"
+    },
+    {
+      "type": "paragraph",
+      "text": "LibRetro::CreateVulkanDevice() fragt nun das physische Gerät nach verfügbaren Erweiterungen ab, fügt die beiden Dynamic-State-Erweiterungen der aktivierten Liste hinzu, sofern sie vorhanden sind, und speichert die endgültige aktivierte Menge in einem Modul-Vektor. Eine Hilfsfunktion prüft diesen Vektor, bevor der Renderer versucht, einen Dynamic-State-Einstiegspunkt zu verwenden; fehlt eine Erweiterung, wird der entsprechende Dynamic State stillschweigend deaktiviert. Dies spiegelt die in #2918 eingeführte Standalone-Logik wider und entfernt auch den alten Workaround, der VK_EXT_extended_dynamic_state auf proprietären Qualcomm- und ARM-Treibern gewaltsam deaktivierte."
+    },
+    {
+      "type": "heading",
+      "text": "Spieler erleben stabilen Start auf NVIDIA und konsistentes Verhalten über GPUs hinweg"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tests mit dem NVIDIA-Treiber 570.133 zeigten, dass der Master-Branch beim ersten Frame einen Segfault erlitt, während diese Änderung normal läuft. Derselbe Build funktioniert auch auf einem AYN Thor-Gerät mit dem Turnip-Treiber. Da die Qualcomm- und ARM-Blockliste entfernt wurde, erhalten Nutzer auf diesen Plattformen nun die gleiche reduzierte Treiber-Overhead durch Dynamic State, die Standalone-Nutzer seit #2918 hatten, was eine Klasse von Startabstürzen beseitigt und die Leistungsmerkmale zwischen dem Libretro-Core und dem Standalone-Emulator vereinheitlicht."
+    },
+    {
+      "type": "heading",
+      "text": "Frontends, die CreateVulkanDevice umgehen, verlieren Dynamic State"
+    },
+    {
+      "type": "paragraph",
+      "text": "Wenn ein Libretro-Frontend das Vulkan-Gerät selbst erstellt, anstatt CreateVulkanDevice() aufzurufen, bleibt die Erweiterungsliste leer und der Renderer deaktiviert alle Dynamic-State-Features, die von diesen Erweiterungen abhängen. Core-Entwickler sollten prüfen, ob ihr Frontend entweder den bereitgestellten Callback verwendet oder VK_EXT_extended_dynamic_state3 und VK_EXT_vertex_input_dynamic_state manuell aktiviert. Es wird keine weitere Validierung durchgeführt, sodass Tests auf der Zielhardware der einzige Weg bleiben, um zu bestätigen, dass der Dynamic-State-Pfad aktiv ist."
+    }
+  ]
+}

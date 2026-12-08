@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-reworking-lighting-attenuation-shader-logic",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar udoskonala logikę tłumienia oświetlenia w celu poprawy wydajności shaderów",
+  "summary": "Nowa przebudowa systemu oświetlenia Azahar przenosi aktywatory tłumienia do stałych shaderów, co pozwala na lepszą optymalizację GPU i spójne zachowanie w GLSL oraz SPIR-V.",
+  "heroAlt": "Zbliżenie na system Nintendo 3DS pokazujące dwa ekrany i charakterystyczny okrągły pad kierunkowy.",
+  "searchKeywords": [
+    "Azahar",
+    "emulator 3DS",
+    "tłumienie oświetlenia",
+    "GLSL",
+    "SPIR-V",
+    "optymalizacja shaderów",
+    "Pica200"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2923",
+    "implementation": "Łatka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Optymalizacja nadmiarowych obliczeń oświetlenia"
+    },
+    {
+      "type": "paragraph",
+      "text": "Poprzednia implementacja tłumienia oświetlenia w shaderach fragmentów Azahar opierała się na operatorach trójskładnikowych i sprawdzeniach opartych na uniformach, aby określić, czy konkretne efekty oświetleniowe są aktywne. Choć rozwiązanie to było funkcjonalne, często zmuszało GPU do ewaluacji logiki funkcji oświetlenia, które nie były faktycznie wykorzystywane w danej scenie. W szczególności tłumienie odległości (distance attenuation) było obsługiwane jako uniform, co uniemożliwiało kompilatorowi shaderów statyczną optymalizację nieużywanych ścieżek kodu. Co więcej, generatory kodu GLSL i SPIR-V były niespójne w sposobie emitowania tych odwołań, co prowadziło do potencjalnych rozbieżności w wydajności i mniej wydajnego rozgałęziania na niektórych architekturach sprzętowych, gdzie operacje trójskładnikowe nie zawsze mapują się na optymalny kod maszynowy."
+    },
+    {
+      "type": "heading",
+      "text": "Przejście na statyczne stałe shaderów"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ta przebudowa przenosi aktywatory tłumienia odległości z dynamicznych uniformów do stałych shaderów w strukturze FSConfig. Dzięki uczynieniu tych wartości częścią statycznej konfiguracji shadera, emulator może generować bardziej wyspecjalizowany kod, który całkowicie pomija logikę tłumienia odległości, gdy jest ona wyłączona przez emulowane oprogramowanie. W przypadku tłumienia punktowego (spot attenuation), chociaż aktywatory poszczególnych świateł pozostają uniformami, są one teraz bramkowane przez globalny bit konfiguracyjny. Jeśli w scenie nie występują światła punktowe, shader całkowicie pomija to rozgałęzienie i usuwa powiązaną tablicę przeglądową (Look-Up Table). Dodatkowo generator GLSL używa teraz jawnych bloków if dla tych odwołań, dostosowując swoje zachowanie do generatora SPIR-V, aby zapewnić spójne wykonywanie w różnych API graficznych."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na renderowanie i generowanie potoków"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dla graczy zmiany te przekładają się na wydajniejsze wykorzystanie GPU i poprawę dokładności renderowania. Pozwalając kompilatorowi shaderów na usuwanie niepotrzebnych rozgałęzień, emulator redukuje narzut złożonych obliczeń oświetlenia w grach korzystających ze specyficznych funkcji oświetlenia Pica200. Chociaż ta specjalizacja prowadzi do niewielkiego wzrostu całkowitej liczby zapamiętanych potoków shaderów — o około 3,3 procent w testowanych scenariuszach — wpływ ten jest ograniczony do konkretnych tytułów wykorzystujących zróżnicowane stany oświetlenia, takich jak Batman: Arkham Origins Blackgate i Luigi's Mansion: Dark Moon. Rezultatem jest bardziej usprawniony potok renderowania, który zachowuje idealną zgodność pikseli z poprzednimi wersjami, kładąc jednocześnie podwaliny pod lepszą wydajność na sprzęcie mobilnym i zintegrowanych układach graficznych."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i przyszła kompatybilność sprzętowa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Weryfikacja tej zmiany obejmowała rygorystyczne testy regresyjne w 76 różnych stanach renderowania na sprzęcie NVIDIA, co potwierdziło, że nowa logika generuje identyczny obraz wyjściowy jak poprzednia implementacja. Choć przebudowa poprawia wydajność shaderów, wzrost liczby permutacji potoków oznacza, że użytkownicy mogą zauważyć niewielki wzrost kompilacji shaderów podczas początkowej rozgrywki w dotkniętych tytułach. Deweloperzy będą nadal monitorować, jak te zmiany współdziałają z różnymi stosami sterowników, szczególnie na platformach innych niż NVIDIA, gdzie zachowanie rozgałęzień może się znacznie różnić. Przyszłe aktualizacje mogą dalej dopracowywać sposób obsługi innych parametrów oświetlenia, takich jak skale Texture Environment Unit i Look-Up Table, aby kontynuować trend przechodzenia w stronę bardziej statycznych, optymalizowalnych konfiguracji shaderów."
+    }
+  ]
+}

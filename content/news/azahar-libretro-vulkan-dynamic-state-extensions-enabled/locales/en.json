@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-libretro-vulkan-dynamic-state-extensions-enabled",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Libretro Fixes Vulkan Crash by Enabling Dynamic State Extensions",
+  "summary": "The libretro core now enables VK_EXT_extended_dynamic_state3 and VK_EXT_vertex_input_dynamic_state during device creation, preventing null-pointer crashes on NVIDIA drivers and matching standalone behavior on Qualcomm and ARM GPUs.",
+  "heroAlt": "A Nintendo 3DS handheld console showing its dual screens, with the top screen displaying a 3D game scene and the bottom screen showing touch controls.",
+  "searchKeywords": [
+    "Azahar",
+    "libretro",
+    "Vulkan",
+    "dynamic state",
+    "NVIDIA crash",
+    "3DS emulator",
+    "extended dynamic state"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2948",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Missing Extensions Caused Immediate Crashes on NVIDIA"
+    },
+    {
+      "type": "paragraph",
+      "text": "After the main renderer adopted VK_EXT_extended_dynamic_state3 and VK_EXT_vertex_input_dynamic_state in pull request #2918, the libretro frontend continued to create its Vulkan device without requesting those extensions. On NVIDIA drivers the function pointer vkCmdSetColorBlendEquationEXT remained null, so the first draw call dereferenced it and crashed the core. The problem was isolated to libretro builds because the standalone code path already enabled the extensions when the physical device advertised support."
+    },
+    {
+      "type": "heading",
+      "text": "Device Creation Now Requests and Validates Required Extensions"
+    },
+    {
+      "type": "paragraph",
+      "text": "LibRetro::CreateVulkanDevice() now queries the physical device for available extensions, adds the two dynamic-state extensions to the enabled list when present, and records the final enabled set in a module-level vector. A helper function checks that vector before the renderer tries to use any dynamic-state entry point; if an extension is missing the corresponding dynamic state is silently disabled. This mirrors the standalone logic introduced in #2918 and also removes the old workaround that forcibly disabled VK_EXT_extended_dynamic_state on Qualcomm and ARM proprietary drivers."
+    },
+    {
+      "type": "heading",
+      "text": "Players See Stable Startup on NVIDIA and Consistent Behavior Across GPUs"
+    },
+    {
+      "type": "paragraph",
+      "text": "Testing on an NVIDIA 570.133 driver showed the master branch segfaulting on the first frame while this change runs normally. The same build also works on an AYN Thor device using the Turnip driver. Because the Qualcomm and ARM blocklist is gone, users on those platforms now get the same reduced driver overhead from dynamic state that standalone users have had since #2918, eliminating a class of launch crashes and making performance characteristics uniform between the libretro core and the standalone emulator."
+    },
+    {
+      "type": "heading",
+      "text": "Frontends That Bypass CreateVulkanDevice Lose Dynamic State"
+    },
+    {
+      "type": "paragraph",
+      "text": "If a libretro frontend creates the Vulkan device itself instead of calling CreateVulkanDevice(), the extension list stays empty and the renderer will disable all dynamic-state features that depend on those extensions. Core developers should verify that their frontend either uses the provided callback or manually enables VK_EXT_extended_dynamic_state3 and VK_EXT_vertex_input_dynamic_state. No other validation is performed, so testing on target hardware remains the only way to confirm the dynamic-state path is active."
+    }
+  ]
+}
