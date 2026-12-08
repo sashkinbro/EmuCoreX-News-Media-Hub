@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-arm64-gateway-scratch-expansion",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 espande lo spazio di lavoro del gateway ARM64 per correggere la corruzione dello stack",
+  "summary": "Il gateway JIT ARM64 ora riserva 64 KiB di spazio di lavoro invece di 8 KiB, prevenendo overflow dello stack in giochi come Prototype 2 e Max Payne 3 che richiedono frame di funzione più ampi.",
+  "heroAlt": "Console PlayStation 3 e controller su una superficie scura",
+  "searchKeywords": [
+    "RPCS3",
+    "ARM64",
+    "JIT",
+    "gateway",
+    "scratch",
+    "spazio di lavoro",
+    "stack",
+    "pila",
+    "compatibility",
+    "compatibilità"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20125",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Overflow dello stack nelle funzioni gateway ARM64"
+    },
+    {
+      "type": "paragraph",
+      "text": "Su ARM64, le funzioni gateway del Generalized Hardware Context (GHC) di RPCS3 vengono emesse senza un prologo tradizionale e utilizzano invece offset positivi dallo stack pointer come spazio di lavoro (scratch space). L'implementazione originale riservava solo 8 KiB per questo blocco di memoria. Tuttavia, alcuni titoli PlayStation 3 — in particolare Prototype 2 e Max Payne 3 — generano frame JIT che superano questo limite, misurando rispettivamente circa 9,8 KiB e 10,7 KiB. Quando un frame cresce oltre l'area riservata, scrive nello stack frame del chiamante, corrompendo lo stato di esecuzione e causando arresti anomali o comportamenti indefiniti. Questo problema è stato tracciato come #19939 e rappresentava una barriera di compatibilità insormontabile per quei giochi su host ARM64."
+    },
+    {
+      "type": "heading",
+      "text": "Costante di spazio di lavoro unificata a 64 KiB tra i gateway"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correzione introduce una singola costante condivisa, `g_gateway_scratch_size`, impostata a 64 KiB (65.536 byte), definita in `Utilities/JIT.h`. Questa costante sostituisce i valori immediati cablati di 8192 byte in tre distinti percorsi di codice: il gateway PPU in `PPUThread.cpp`, il gateway SPU in `SPUCommonRecompiler.cpp` e la routine di uscita SPU nello stesso file. Ogni posizione ora esegue `sub sp, sp, #g_gateway_scratch_size` all'ingresso e il corrispondente `add sp, sp, #g_gateway_scratch_size` all'uscita (o omette il ripristino dove lo stack pointer viene comunque ricaricato). L'utilizzo di una costante garantisce che tutte le varianti del gateway rimangano sincronizzate e rende banali le modifiche future."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto sulla compatibilità e sulla stabilità dei giochi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Con l'area di lavoro ampliata, le funzioni gateway possono ospitare in sicurezza i frame più grandi osservati in Prototype 2 e Max Payne 3 senza sovrascrivere lo stato del chiamante. I giocatori su dispositivi ARM64 — come Mac con Apple Silicon, laptop Windows on Arm o sistemi Linux aarch64 — non dovrebbero più riscontrare gli specifici arresti anomali per corruzione dello stack legati a questi titoli. La modifica è puramente un aumento di capacità; non altera le convenzioni di chiamata, l'allocazione dei registri o la logica di generazione del codice, quindi i giochi compatibili esistenti rimangono inalterati. L'autore della PR osserva che la convalida diretta sui giochi segnalati è in sospeso e sarà confermata con chi ha segnalato il problema."
+    },
+    {
+      "type": "heading",
+      "text": "Modifica aggiuntiva alla notifica dei thread SPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "La stessa pull request include una modifica di una riga in `SPUThread.cpp`: `status_npc.notify_one()` diventa `status_npc.notify_all()`. Ciò altera il comportamento di riattivazione quando un thread SPU si interrompe e invia un segnale, assicurando che tutti i thread in attesa sulla variabile di condizione vengano notificati anziché solo uno. Sebbene non correlato alla correzione della dimensione dello spazio di lavoro, risolve un potenziale problema di sincronizzazione in cui più thread potrebbero essere in attesa dello stesso cambiamento di stato SPU. Insieme, le due modifiche migliorano sia la sicurezza della memoria che il coordinamento dei thread nelle build ARM64. La verifica può essere effettuata eseguendo i giochi interessati su hardware ARM64 e confermando un'esecuzione stabile oltre le scene che causavano l'arresto anomalo."
+    }
+  ]
+}

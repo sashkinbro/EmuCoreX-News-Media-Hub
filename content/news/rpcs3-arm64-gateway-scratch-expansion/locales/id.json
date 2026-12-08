@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-arm64-gateway-scratch-expansion",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 Memperluas Ruang Scratch Gateway ARM64 untuk Memperbaiki Kerusakan Stack",
+  "summary": "Gateway JIT ARM64 kini mencadangkan ruang scratch sebesar 64 KiB, bukan 8 KiB, guna mencegah stack overflow pada game seperti Prototype 2 dan Max Payne 3 yang membutuhkan frame fungsi lebih besar.",
+  "heroAlt": "Konsol PlayStation 3 dan pengontrol di atas permukaan gelap",
+  "searchKeywords": [
+    "RPCS3",
+    "ARM64",
+    "JIT",
+    "gateway",
+    "scratch",
+    "stack",
+    "kompatibilitas",
+    "emulasi",
+    "CPU"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20125",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Stack overflow pada fungsi gateway ARM64"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pada ARM64, fungsi gateway Generalized Hardware Context (GHC) RPCS3 dipancarkan tanpa prolog tradisional dan justru menggunakan offset positif dari stack pointer sebagai ruang scratch. Implementasi awal hanya mencadangkan 8 KiB untuk slab scratch ini. Namun, judul PlayStation 3 tertentu — terutama Prototype 2 dan Max Payne 3 — menghasilkan frame JIT yang melebihi batas ini, dengan ukuran masing-masing sekitar 9,8 KiB dan 10,7 KiB. Ketika sebuah frame tumbuh melampaui area yang dicadangkan, ia akan menulis ke dalam stack frame pemanggil, merusak status eksekusi dan menyebabkan crash atau perilaku yang tidak terdefinisi. Masalah ini dilacak sebagai #19939 dan menjadi penghalang kompatibilitas yang nyata bagi game-game tersebut di host ARM64."
+    },
+    {
+      "type": "heading",
+      "text": "Konstanta scratch 64 KiB yang diseragamkan di seluruh gateway"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perbaikan ini memperkenalkan satu konstanta bersama, `g_gateway_scratch_size`, yang ditetapkan sebesar 64 KiB (65.536 byte), didefinisikan dalam `Utilities/JIT.h`. Konstanta ini menggantikan nilai immediate 8192-byte yang di-hardcode di tiga jalur kode yang berbeda: gateway PPU di `PPUThread.cpp`, gateway SPU di `SPUCommonRecompiler.cpp`, dan rutinitas SPU tail escape di file yang sama. Setiap lokasi kini melakukan `sub sp, sp, #g_gateway_scratch_size` saat masuk dan `add sp, sp, #g_gateway_scratch_size` yang sesuai saat keluar (atau menghilangkan pemulihan di mana stack pointer dimuat ulang). Menggunakan satu konstanta menjamin bahwa semua varian gateway tetap sinkron dan membuat penyesuaian di masa depan menjadi mudah."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada kompatibilitas dan stabilitas game"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dengan area scratch yang diperbesar, fungsi gateway dapat dengan aman menampung frame yang lebih besar seperti yang terlihat pada Prototype 2 dan Max Payne 3 tanpa menimpa status pemanggil. Pemain di perangkat ARM64 — seperti Mac dengan Apple Silicon, laptop Windows on Arm, atau sistem Linux aarch64 — seharusnya tidak lagi mengalami crash akibat kerusakan stack yang terkait dengan judul-judul tersebut. Perubahan ini murni merupakan peningkatan kapasitas; perubahan ini tidak mengubah konvensi pemanggilan, alokasi register, atau logika pembuatan kode, sehingga game yang sudah kompatibel tidak akan terpengaruh. Penulis PR mencatat bahwa validasi langsung pada game yang dilaporkan masih tertunda dan akan dikonfirmasi dengan pelapor masalah."
+    },
+    {
+      "type": "heading",
+      "text": "Perubahan notifikasi thread SPU tambahan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request yang sama mencakup modifikasi satu baris di `SPUThread.cpp`: `status_npc.notify_one()` menjadi `status_npc.notify_all()`. Ini mengubah perilaku bangun saat thread SPU berhenti dan memberi sinyal, memastikan semua yang menunggu pada condition variable diberi tahu, bukan hanya satu. Meskipun tidak terkait dengan perbaikan ukuran scratch, hal ini mengatasi potensi masalah sinkronisasi di mana beberapa thread mungkin menunggu perubahan status SPU yang sama. Secara keseluruhan, kedua perubahan tersebut meningkatkan keamanan memori dan koordinasi thread pada build ARM64. Verifikasi dapat dilakukan dengan menjalankan game yang terdampak pada perangkat keras ARM64 dan mengonfirmasi eksekusi yang stabil melewati adegan yang sebelumnya mengalami crash."
+    }
+  ]
+}

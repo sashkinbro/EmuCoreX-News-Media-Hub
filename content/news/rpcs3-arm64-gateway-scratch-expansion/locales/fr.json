@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-arm64-gateway-scratch-expansion",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 étend l'espace de travail de la passerelle ARM64 pour corriger la corruption de la pile",
+  "summary": "La passerelle JIT ARM64 réserve désormais 64 KiB d'espace de travail au lieu de 8 KiB, empêchant les dépassements de pile dans des jeux comme Prototype 2 et Max Payne 3 qui nécessitent des cadres de fonction plus volumineux.",
+  "heroAlt": "Console PlayStation 3 et manette sur une surface sombre",
+  "searchKeywords": [
+    "RPCS3",
+    "ARM64",
+    "JIT",
+    "passerelle",
+    "gateway",
+    "espace de travail",
+    "scratch space",
+    "pile",
+    "stack",
+    "compatibilité"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20125",
+    "implementation": "Correctif et revue"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Dépassement de pile dans les fonctions de passerelle ARM64"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sur ARM64, les fonctions de passerelle GHC (Generalized Hardware Context) de RPCS3 sont émises sans prologue traditionnel et utilisent plutôt des décalages positifs à partir du pointeur de pile comme espace de travail. L'implémentation originale ne réservait que 8 KiB pour cet espace. Cependant, certains titres PlayStation 3 — notamment Prototype 2 et Max Payne 3 — génèrent des cadres JIT qui dépassent cette limite, mesurant environ 9,8 KiB et 10,7 KiB respectivement. Lorsqu'un cadre dépasse la zone réservée, il écrit dans le cadre de pile de l'appelant, corrompant l'état d'exécution et provoquant des plantages ou un comportement indéfini. Ce problème était suivi sous le numéro #19939 et représentait une barrière de compatibilité majeure pour ces jeux sur les hôtes ARM64."
+    },
+    {
+      "type": "heading",
+      "text": "Constante d'espace de travail unifiée de 64 KiB pour les passerelles"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le correctif introduit une constante partagée unique, `g_gateway_scratch_size`, fixée à 64 KiB (65 536 octets), définie dans `Utilities/JIT.h`. Cette constante remplace les valeurs immédiates codées en dur de 8192 octets dans trois chemins de code distincts : la passerelle PPU dans `PPUThread.cpp`, la passerelle SPU dans `SPUCommonRecompiler.cpp`, et la routine d'échappement SPU dans le même fichier. Chaque emplacement effectue désormais `sub sp, sp, #g_gateway_scratch_size` à l'entrée et le `add sp, sp, #g_gateway_scratch_size` correspondant à la sortie (ou omet la restauration là où le pointeur de pile est rechargé de toute façon). L'utilisation d'une constante unique garantit que toutes les variantes de passerelle restent synchronisées et rend les ajustements futurs triviaux."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur la compatibilité et la stabilité des jeux"
+    },
+    {
+      "type": "paragraph",
+      "text": "Avec l'agrandissement de la zone de travail, les fonctions de passerelle peuvent accueillir en toute sécurité les cadres plus volumineux observés dans Prototype 2 et Max Payne 3 sans écraser l'état de l'appelant. Les joueurs sur des appareils ARM64 — tels que les Mac Apple Silicon, les ordinateurs portables Windows on Arm ou les systèmes Linux aarch64 — ne devraient plus rencontrer les plantages spécifiques liés à la corruption de la pile pour ces titres. Le changement est purement une augmentation de capacité ; il ne modifie pas les conventions d'appel, l'allocation des registres ou la logique de génération de code, de sorte que les jeux compatibles existants ne sont pas affectés. L'auteur de la PR note que la validation directe sur les jeux signalés est en attente et sera confirmée avec la personne ayant rapporté le problème."
+    },
+    {
+      "type": "heading",
+      "text": "Changement supplémentaire concernant la notification des threads SPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "La même pull request inclut une modification d'une ligne dans `SPUThread.cpp` : `status_npc.notify_one()` devient `status_npc.notify_all()`. Cela modifie le comportement de réveil lorsqu'un thread SPU s'arrête et émet un signal, garantissant que tous les threads en attente sur la variable de condition sont notifiés plutôt qu'un seul. Bien qu'indépendant du correctif de taille de l'espace de travail, cela résout un problème de synchronisation potentiel où plusieurs threads pourraient attendre le même changement d'état SPU. Ensemble, les deux changements améliorent à la fois la sécurité mémoire et la coordination des threads sur les builds ARM64. La vérification peut être effectuée en exécutant les jeux concernés sur du matériel ARM64 et en confirmant une exécution stable au-delà des scènes qui plantaient précédemment."
+    }
+  ]
+}

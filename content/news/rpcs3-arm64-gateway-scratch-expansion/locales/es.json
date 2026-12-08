@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-arm64-gateway-scratch-expansion",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 amplía el espacio de trabajo (scratch space) del gateway ARM64 para corregir la corrupción de pila",
+  "summary": "El gateway JIT de ARM64 ahora reserva 64 KiB de espacio de trabajo en lugar de 8 KiB, evitando desbordamientos de pila en juegos como Prototype 2 y Max Payne 3 que requieren marcos de función más grandes.",
+  "heroAlt": "Consola PlayStation 3 y mando sobre una superficie oscura",
+  "searchKeywords": [
+    "RPCS3",
+    "ARM64",
+    "JIT",
+    "gateway",
+    "scratch",
+    "espacio de trabajo",
+    "stack",
+    "pila",
+    "compatibility",
+    "compatibilidad"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20125",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Desbordamiento de pila en las funciones de gateway de ARM64"
+    },
+    {
+      "type": "paragraph",
+      "text": "En ARM64, las funciones de gateway del Generalized Hardware Context (GHC) de RPCS3 se emiten sin un prólogo tradicional y, en su lugar, utilizan desplazamientos positivos desde el puntero de pila como espacio de trabajo (scratch space). La implementación original reservaba solo 8 KiB para este bloque de trabajo. Sin embargo, ciertos títulos de PlayStation 3 —notablemente Prototype 2 y Max Payne 3— generan marcos JIT que exceden este límite, midiendo aproximadamente 9.8 KiB y 10.7 KiB respectivamente. Cuando un marco crece más allá del área reservada, escribe en el marco de pila del llamador, corrompiendo el estado de ejecución y causando bloqueos o comportamiento indefinido. Este problema fue rastreado como #19939 y representaba una barrera de compatibilidad difícil para esos juegos en hosts ARM64."
+    },
+    {
+      "type": "heading",
+      "text": "Constante unificada de 64 KiB para el espacio de trabajo en los gateways"
+    },
+    {
+      "type": "paragraph",
+      "text": "La corrección introduce una única constante compartida, `g_gateway_scratch_size`, establecida en 64 KiB (65,536 bytes), definida en `Utilities/JIT.h`. Esta constante reemplaza los valores inmediatos codificados de 8192 bytes en tres rutas de código distintas: el gateway PPU en `PPUThread.cpp`, el gateway SPU en `SPUCommonRecompiler.cpp` y la rutina de escape de cola SPU en el mismo archivo. Cada ubicación ahora realiza `sub sp, sp, #g_gateway_scratch_size` al entrar y el correspondiente `add sp, sp, #g_gateway_scratch_size` al salir (o bien omite la restauración donde el puntero de pila se recarga de todos modos). El uso de una constante garantiza que todas las variantes de gateway permanezcan sincronizadas y hace que los ajustes futuros sean triviales."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en la compatibilidad y estabilidad de los juegos"
+    },
+    {
+      "type": "paragraph",
+      "text": "Con el área de trabajo ampliada, las funciones de gateway pueden acomodar de forma segura los marcos más grandes observados en Prototype 2 y Max Payne 3 sin sobrescribir el estado del llamador. Los jugadores en dispositivos ARM64 —como Macs con Apple Silicon, portátiles con Windows on Arm o sistemas Linux aarch64— ya no deberían encontrar los bloqueos específicos por corrupción de pila vinculados a estos títulos. El cambio es puramente un aumento de capacidad; no altera las convenciones de llamada, la asignación de registros ni la lógica de generación de código, por lo que los juegos compatibles existentes no se ven afectados. El autor del PR señala que la validación directa en los juegos reportados está pendiente y será confirmada con el reportero del problema."
+    },
+    {
+      "type": "heading",
+      "text": "Cambio adicional en la notificación de hilos SPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "El mismo pull request incluye una modificación de una línea en `SPUThread.cpp`: `status_npc.notify_one()` se convierte en `status_npc.notify_all()`. Esto altera el comportamiento de activación cuando un hilo SPU se detiene y envía una señal, asegurando que todos los hilos en espera en la variable de condición sean notificados en lugar de solo uno. Aunque no está relacionado con la corrección del tamaño del espacio de trabajo, aborda un posible problema de sincronización donde múltiples hilos podrían estar esperando el mismo cambio de estado de SPU. Juntos, los dos cambios mejoran tanto la seguridad de la memoria como la coordinación de hilos en las compilaciones ARM64. La verificación se puede realizar ejecutando los juegos afectados en hardware ARM64 y confirmando una ejecución estable más allá de las escenas que antes causaban bloqueos."
+    }
+  ]
+}

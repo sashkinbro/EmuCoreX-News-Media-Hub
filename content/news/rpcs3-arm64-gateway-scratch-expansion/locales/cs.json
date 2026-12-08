@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-arm64-gateway-scratch-expansion",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 rozšiřuje pracovní prostor brány ARM64 pro opravu poškození zásobníku",
+  "summary": "Brána ARM64 JIT nyní rezervuje 64 KiB pracovního prostoru namísto 8 KiB, čímž předchází přetečení zásobníku ve hrách jako Prototype 2 a Max Payne 3, které vyžadují větší rámce funkcí.",
+  "heroAlt": "Herní konzole PlayStation 3 a ovladač na tmavém povrchu",
+  "searchKeywords": [
+    "RPCS3",
+    "ARM64",
+    "JIT",
+    "gateway",
+    "brána",
+    "scratch",
+    "pracovní prostor",
+    "stack",
+    "zásobník",
+    "compatibility"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20125",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Přetečení zásobníku ve funkcích brány ARM64"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na architektuře ARM64 jsou funkce brány Generalized Hardware Context (GHC) v RPCS3 generovány bez tradičního prologu a místo toho využívají kladné posuny od ukazatele zásobníku jako pracovní prostor (scratch space). Původní implementace rezervovala pro tento pracovní prostor pouze 8 KiB. Nicméně určité tituly pro PlayStation 3 — zejména Prototype 2 a Max Payne 3 — generují JIT rámce, které tento limit překračují a měří přibližně 9,8 KiB, respektive 10,7 KiB. Když rámec přeroste rezervovanou oblast, zapíše data do rámce zásobníku volajícího, čímž poškodí stav provádění a způsobí pády nebo nedefinované chování. Tento problém byl sledován pod číslem #19939 a představoval tvrdou bariéru kompatibility pro tyto hry na hostitelích s ARM64."
+    },
+    {
+      "type": "heading",
+      "text": "Sjednocená konstanta 64 KiB pro pracovní prostor napříč branami"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oprava zavádí jedinou sdílenou konstantu `g_gateway_scratch_size` nastavenou na 64 KiB (65 536 bajtů), definovanou v `Utilities/JIT.h`. Tato konstanta nahrazuje přímo zapsané okamžité hodnoty 8192 bajtů ve třech odlišných cestách kódu: brána PPU v `PPUThread.cpp`, brána SPU v `SPUCommonRecompiler.cpp` a rutina SPU tail escape ve stejném souboru. Každé místo nyní při vstupu provede `sub sp, sp, #g_gateway_scratch_size` a při výstupu odpovídající `add sp, sp, #g_gateway_scratch_size` (nebo vynechá obnovení tam, kde je ukazatel zásobníku stejně znovu načten). Použití jedné konstanty zaručuje, že všechny varianty brány zůstanou synchronizované, a usnadňuje budoucí úpravy."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na kompatibilitu a stabilitu her"
+    },
+    {
+      "type": "paragraph",
+      "text": "Díky zvětšené pracovní oblasti mohou funkce brány bezpečně pojmout větší rámce pozorované u her Prototype 2 a Max Payne 3, aniž by přepisovaly stav volajícího. Hráči na zařízeních s ARM64 — jako jsou Macy s Apple Silicon, notebooky s Windows on Arm nebo systémy Linux aarch64 — by již neměli narážet na specifické pády způsobené poškozením zásobníku u těchto titulů. Tato změna je čistě navýšením kapacity; nemění konvence volání, alokaci registrů ani logiku generování kódu, takže stávající kompatibilní hry zůstávají nedotčeny. Autor PR uvádí, že přímé ověření u nahlášených her probíhá a bude potvrzeno s autorem hlášení problému."
+    },
+    {
+      "type": "heading",
+      "text": "Dodatečná změna oznámení vlákna SPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "Stejný pull request obsahuje úpravu jednoho řádku v `SPUThread.cpp`: `status_npc.notify_one()` se mění na `status_npc.notify_all()`. To mění chování probouzení, když se vlákno SPU zastaví a signalizuje, čímž zajišťuje, že jsou upozorněni všichni čekající na podmínkové proměnné, namísto pouze jednoho. Ačkoliv to nesouvisí s opravou velikosti pracovního prostoru, řeší to potenciální problém synchronizace, kdy by více vláken mohlo čekat na stejnou změnu stavu SPU. Obě změny společně zlepšují jak bezpečnost paměti, tak koordinaci vláken v sestaveních pro ARM64. Ověření lze provést spuštěním ovlivněných her na hardwaru ARM64 a potvrzením stabilního běhu za dříve padajícími scénami."
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-arm64-gateway-scratch-expansion",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 erweitert ARM64-Gateway-Scratch-Space zur Behebung von Stack-Korruption",
+  "summary": "Das ARM64-JIT-Gateway reserviert nun 64 KiB an Scratch-Space statt 8 KiB, um Stack-Overflows in Spielen wie Prototype 2 und Max Payne 3 zu verhindern, die größere Funktions-Frames erfordern.",
+  "heroAlt": "PlayStation 3 Konsole und Controller auf einer dunklen Oberfläche",
+  "searchKeywords": [
+    "RPCS3",
+    "ARM64",
+    "JIT",
+    "Gateway",
+    "Scratch-Space",
+    "Stack",
+    "Kompatibilität",
+    "Stapelüberlauf"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 Pull Request #20125",
+    "implementation": "Patch und Überprüfung"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Stack-Overflow in ARM64-Gateway-Funktionen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Auf ARM64 werden die Generalized Hardware Context (GHC) Gateway-Funktionen von RPCS3 ohne einen traditionellen Prolog ausgegeben und verwenden stattdessen positive Offsets vom Stack-Pointer als Scratch-Space. Die ursprüngliche Implementierung reservierte nur 8 KiB für diesen Scratch-Bereich. Bestimmte PlayStation 3-Titel — insbesondere Prototype 2 und Max Payne 3 — erzeugen jedoch JIT-Frames, die dieses Limit überschreiten und etwa 9,8 KiB bzw. 10,7 KiB groß sind. Wenn ein Frame über den reservierten Bereich hinauswächst, schreibt er in den Stack-Frame des Aufrufers, was den Ausführungszustand beschädigt und zu Abstürzen oder undefiniertem Verhalten führt. Dieses Problem wurde unter #19939 verfolgt und stellte eine harte Kompatibilitätsbarriere für diese Spiele auf ARM64-Hosts dar."
+    },
+    {
+      "type": "heading",
+      "text": "Vereinheitlichte 64 KiB Scratch-Konstante für Gateways"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Korrektur führt eine gemeinsame Konstante `g_gateway_scratch_size` ein, die auf 64 KiB (65.536 Bytes) festgelegt und in `Utilities/JIT.h` definiert ist. Diese Konstante ersetzt die fest kodierten 8192-Byte-Direktwerte in drei verschiedenen Codepfaden: dem PPU-Gateway in `PPUThread.cpp`, dem SPU-Gateway in `SPUCommonRecompiler.cpp` und der SPU-Tail-Escape-Routine in derselben Datei. Jeder Ort führt nun beim Eintritt `sub sp, sp, #g_gateway_scratch_size` und beim Austritt das entsprechende `add sp, sp, #g_gateway_scratch_size` aus (oder lässt die Wiederherstellung weg, wenn der Stack-Pointer ohnehin neu geladen wird). Die Verwendung einer einzigen Konstante garantiert, dass alle Gateway-Varianten synchron bleiben und macht zukünftige Anpassungen trivial."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Spielkompatibilität und Stabilität"
+    },
+    {
+      "type": "paragraph",
+      "text": "Mit dem vergrößerten Scratch-Bereich können die Gateway-Funktionen die größeren Frames, die bei Prototype 2 und Max Payne 3 beobachtet wurden, sicher aufnehmen, ohne den Zustand des Aufrufers zu überschreiben. Spieler auf ARM64-Geräten — wie Apple Silicon Macs, Windows on Arm-Laptops oder Linux aarch64-Systemen — sollten nicht mehr auf die spezifischen Stack-Korruptions-Abstürze stoßen, die mit diesen Titeln verbunden sind. Die Änderung ist rein eine Kapazitätserhöhung; sie ändert weder Aufrufkonventionen noch Registerzuweisung oder Code-Generierungslogik, sodass bestehende kompatible Spiele unberührt bleiben. Der Autor des PR merkt an, dass eine direkte Validierung bei den gemeldeten Spielen noch aussteht und mit dem Melder des Problems bestätigt wird."
+    },
+    {
+      "type": "heading",
+      "text": "Zusätzliche Änderung bei der SPU-Thread-Benachrichtigung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Derselbe Pull Request enthält eine einzeilige Änderung in `SPUThread.cpp`: `status_npc.notify_one()` wird zu `status_npc.notify_all()`. Dies ändert das Aufwachverhalten, wenn ein SPU-Thread stoppt und ein Signal sendet, wodurch sichergestellt wird, dass alle Wartenden an der Bedingungsvariablen benachrichtigt werden, anstatt nur einer. Obwohl dies nicht direkt mit der Korrektur der Scratch-Größe zusammenhängt, adressiert es ein potenzielles Synchronisationsproblem, bei dem mehrere Threads auf dieselbe SPU-Zustandsänderung warten könnten. Zusammen verbessern die beiden Änderungen sowohl die Speichersicherheit als auch die Thread-Koordination bei ARM64-Builds. Die Überprüfung kann durch Ausführen der betroffenen Spiele auf ARM64-Hardware und Bestätigung einer stabilen Ausführung über die zuvor abstürzenden Szenen hinaus erfolgen."
+    }
+  ]
+}

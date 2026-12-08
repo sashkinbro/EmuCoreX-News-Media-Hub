@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-arm64-gateway-scratch-expansion",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 Expands ARM64 Gateway Scratch Space to Fix Stack Corruption",
+  "summary": "The ARM64 JIT gateway now reserves 64 KiB of scratch space instead of 8 KiB, preventing stack overflows in games like Prototype 2 and Max Payne 3 that require larger function frames.",
+  "heroAlt": "PlayStation 3 console and controller on a dark surface",
+  "searchKeywords": [
+    "RPCS3",
+    "ARM64",
+    "JIT",
+    "gateway",
+    "scratch",
+    "stack",
+    "compatibility"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20125",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Stack overflow in ARM64 gateway functions"
+    },
+    {
+      "type": "paragraph",
+      "text": "On ARM64, RPCS3's Generalized Hardware Context (GHC) gateway functions are emitted without a traditional prologue and instead use positive offsets from the stack pointer as scratch space. The original implementation reserved only 8 KiB for this scratch slab. However, certain PlayStation 3 titles — notably Prototype 2 and Max Payne 3 — generate JIT frames that exceed this limit, measuring approximately 9.8 KiB and 10.7 KiB respectively. When a frame grows beyond the reserved area, it writes into the caller's stack frame, corrupting execution state and causing crashes or undefined behavior. This issue was tracked as #19939 and represented a hard compatibility barrier for those games on ARM64 hosts."
+    },
+    {
+      "type": "heading",
+      "text": "Unified 64 KiB scratch constant across gateways"
+    },
+    {
+      "type": "paragraph",
+      "text": "The fix introduces a single shared constant, `g_gateway_scratch_size`, set to 64 KiB (65,536 bytes), defined in `Utilities/JIT.h`. This constant replaces the hard-coded 8192-byte immediate values in three distinct code paths: the PPU gateway in `PPUThread.cpp`, the SPU gateway in `SPUCommonRecompiler.cpp`, and the SPU tail escape routine in the same file. Each location now performs `sub sp, sp, #g_gateway_scratch_size` on entry and the matching `add sp, sp, #g_gateway_scratch_size` on exit (or omits the restore where the stack pointer is reloaded anyway). Using one constant guarantees that all gateway variants stay in sync and makes future adjustments trivial."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on game compatibility and stability"
+    },
+    {
+      "type": "paragraph",
+      "text": "With the enlarged scratch area, the gateway functions can safely accommodate the larger frames observed in Prototype 2 and Max Payne 3 without overwriting caller state. Players on ARM64 devices — such as Apple Silicon Macs, Windows on Arm laptops, or Linux aarch64 systems — should no longer encounter the specific stack-corruption crashes tied to these titles. The change is purely a capacity increase; it does not alter calling conventions, register allocation, or code generation logic, so existing compatible games remain unaffected. The PR author notes that direct validation on the reported games is pending and will be confirmed with the issue reporter."
+    },
+    {
+      "type": "heading",
+      "text": "Additional SPU thread notification change"
+    },
+    {
+      "type": "paragraph",
+      "text": "The same pull request includes a one-line modification in `SPUThread.cpp`: `status_npc.notify_one()` becomes `status_npc.notify_all()`. This alters the wake-up behavior when an SPU thread stops and signals, ensuring all waiters on the condition variable are notified rather than just one. While unrelated to the scratch-size fix, it addresses a potential synchronization issue where multiple threads could be waiting for the same SPU state change. Together, the two changes improve both memory safety and thread coordination on ARM64 builds. Verification can be done by running the affected games on ARM64 hardware and confirming stable execution past the previously crashing scenes."
+    }
+  ]
+}

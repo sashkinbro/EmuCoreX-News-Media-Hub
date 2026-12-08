@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-arm64-gateway-scratch-expansion",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3, Yığın Bozulmasını Düzeltmek İçin ARM64 Ağ Geçidi Geçici Alanını Genişletti",
+  "summary": "ARM64 JIT ağ geçidi artık 8 KiB yerine 64 KiB geçici alan ayırıyor; bu sayede Prototype 2 ve Max Payne 3 gibi daha büyük fonksiyon çerçevelerine ihtiyaç duyan oyunlarda yığın taşmaları önleniyor.",
+  "heroAlt": "Karanlık bir yüzey üzerinde PlayStation 3 konsolu ve kontrolcüsü",
+  "searchKeywords": [
+    "RPCS3",
+    "ARM64",
+    "JIT",
+    "ağ geçidi",
+    "gateway",
+    "scratch",
+    "geçici alan",
+    "stack",
+    "yığın",
+    "compatibility"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20125",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "ARM64 ağ geçidi fonksiyonlarında yığın taşması"
+    },
+    {
+      "type": "paragraph",
+      "text": "ARM64 üzerinde, RPCS3'ün Genelleştirilmiş Donanım Bağlamı (GHC) ağ geçidi fonksiyonları, geleneksel bir giriş (prologue) olmaksızın oluşturulur ve bunun yerine yığın işaretçisinden (stack pointer) pozitif ofsetleri geçici alan olarak kullanır. Orijinal uygulama bu geçici alan için yalnızca 8 KiB ayırıyordu. Ancak, Prototype 2 ve Max Payne 3 gibi belirli PlayStation 3 oyunları, sırasıyla yaklaşık 9,8 KiB ve 10,7 KiB boyutlarında olan ve bu sınırı aşan JIT çerçeveleri oluşturmaktadır. Bir çerçeve ayrılan alanın dışına taştığında, çağrıcının yığın çerçevesinin üzerine yazar, yürütme durumunu bozar ve çökmelere veya tanımsız davranışlara neden olur. Bu sorun #19939 olarak takip edilmiş ve ARM64 ana bilgisayarlarında bu oyunlar için ciddi bir uyumluluk engeli oluşturmuştur."
+    },
+    {
+      "type": "heading",
+      "text": "Ağ geçitleri genelinde birleştirilmiş 64 KiB geçici alan sabiti"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bu düzeltme, `Utilities/JIT.h` içinde tanımlanan ve 64 KiB (65.536 bayt) olarak ayarlanan `g_gateway_scratch_size` adlı tek bir paylaşılan sabit getiriyor. Bu sabit, üç farklı kod yolundaki sabit kodlanmış 8192 baytlık değerlerin yerini alıyor: `PPUThread.cpp` içindeki PPU ağ geçidi, `SPUCommonRecompiler.cpp` içindeki SPU ağ geçidi ve aynı dosyadaki SPU kuyruk çıkış rutini. Her konum artık girişte `sub sp, sp, #g_gateway_scratch_size` ve çıkışta eşleşen `add sp, sp, #g_gateway_scratch_size` işlemlerini gerçekleştiriyor (veya yığın işaretçisinin zaten yeniden yüklendiği durumlarda geri yükleme işlemini atlıyor). Tek bir sabit kullanmak, tüm ağ geçidi varyantlarının senkronize kalmasını garanti eder ve gelecekteki ayarlamaları kolaylaştırır."
+    },
+    {
+      "type": "heading",
+      "text": "Oyun uyumluluğu ve kararlılığı üzerindeki etkisi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Genişletilmiş geçici alan sayesinde, ağ geçidi fonksiyonları Prototype 2 ve Max Payne 3'te gözlemlenen daha büyük çerçeveleri, çağrıcı durumunun üzerine yazmadan güvenli bir şekilde barındırabilir. Apple Silicon Mac'ler, Windows on Arm dizüstü bilgisayarlar veya Linux aarch64 sistemleri gibi ARM64 cihazlardaki oyuncular, artık bu oyunlarla bağlantılı belirli yığın bozulması çökmeleriyle karşılaşmamalıdır. Bu değişiklik tamamen bir kapasite artışıdır; çağırma kurallarını, kayıt tahsisini veya kod oluşturma mantığını değiştirmez, bu nedenle mevcut uyumlu oyunlar etkilenmez. PR yazarı, bildirilen oyunlar üzerindeki doğrudan doğrulamanın devam ettiğini ve sorunu bildiren kişiyle teyit edileceğini belirtiyor."
+    },
+    {
+      "type": "heading",
+      "text": "Ek SPU iş parçacığı bildirim değişikliği"
+    },
+    {
+      "type": "paragraph",
+      "text": "Aynı pull request, `SPUThread.cpp` içinde tek satırlık bir değişiklik içeriyor: `status_npc.notify_one()` ifadesi `status_npc.notify_all()` haline getirildi. Bu, bir SPU iş parçacığı durduğunda ve sinyal verdiğinde uyandırma davranışını değiştirerek, koşul değişkenindeki sadece bir bekleyenin değil, tüm bekleyenlerin bilgilendirilmesini sağlar. Geçici alan boyutu düzeltmesiyle doğrudan ilişkili olmasa da, birden fazla iş parçacığının aynı SPU durum değişikliğini bekleyebileceği potansiyel bir senkronizasyon sorununu ele almaktadır. İki değişiklik birlikte, ARM64 yapılarında hem bellek güvenliğini hem de iş parçacığı koordinasyonunu iyileştirir. Doğrulama, etkilenen oyunları ARM64 donanımında çalıştırarak ve daha önce çöken sahnelerin ötesinde kararlı bir yürütme olduğunu onaylayarak yapılabilir."
+    }
+  ]
+}

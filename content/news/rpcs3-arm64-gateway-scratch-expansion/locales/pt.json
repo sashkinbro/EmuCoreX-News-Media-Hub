@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-arm64-gateway-scratch-expansion",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 expande o espaço de rascunho (scratch space) do gateway ARM64 para corrigir corrupção de pilha",
+  "summary": "O gateway JIT ARM64 agora reserva 64 KiB de espaço de rascunho em vez de 8 KiB, evitando estouros de pilha (stack overflows) em jogos como Prototype 2 e Max Payne 3 que exigem frames de função maiores.",
+  "heroAlt": "Console PlayStation 3 e controle em uma superfície escura",
+  "searchKeywords": [
+    "RPCS3",
+    "ARM64",
+    "JIT",
+    "gateway",
+    "scratch",
+    "stack",
+    "pilha",
+    "compatibilidade"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "Pull request #20125 do RPCS3",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Estouro de pilha em funções de gateway ARM64"
+    },
+    {
+      "type": "paragraph",
+      "text": "No ARM64, as funções de gateway do Generalized Hardware Context (GHC) do RPCS3 são emitidas sem um prólogo tradicional e, em vez disso, usam deslocamentos positivos a partir do ponteiro de pilha como espaço de rascunho. A implementação original reservava apenas 8 KiB para este bloco de rascunho. No entanto, certos títulos de PlayStation 3 — notavelmente Prototype 2 e Max Payne 3 — geram frames JIT que excedem esse limite, medindo aproximadamente 9,8 KiB e 10,7 KiB, respectivamente. Quando um frame cresce além da área reservada, ele escreve no frame de pilha do chamador, corrompendo o estado de execução e causando travamentos ou comportamento indefinido. Este problema foi rastreado como #19939 e representava uma barreira rígida de compatibilidade para esses jogos em hosts ARM64."
+    },
+    {
+      "type": "heading",
+      "text": "Constante de rascunho unificada de 64 KiB em gateways"
+    },
+    {
+      "type": "paragraph",
+      "text": "A correção introduz uma única constante compartilhada, `g_gateway_scratch_size`, definida como 64 KiB (65.536 bytes), definida em `Utilities/JIT.h`. Esta constante substitui os valores imediatos codificados de 8192 bytes em três caminhos de código distintos: o gateway PPU em `PPUThread.cpp`, o gateway SPU em `SPUCommonRecompiler.cpp` e a rotina de escape de cauda (tail escape) da SPU no mesmo arquivo. Cada local agora executa `sub sp, sp, #g_gateway_scratch_size` na entrada e o correspondente `add sp, sp, #g_gateway_scratch_size` na saída (ou omite a restauração onde o ponteiro de pilha é recarregado de qualquer maneira). Usar uma constante garante que todas as variantes de gateway permaneçam sincronizadas e torna ajustes futuros triviais."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto na compatibilidade e estabilidade dos jogos"
+    },
+    {
+      "type": "paragraph",
+      "text": "Com a área de rascunho ampliada, as funções de gateway podem acomodar com segurança os frames maiores observados em Prototype 2 e Max Payne 3 sem sobrescrever o estado do chamador. Jogadores em dispositivos ARM64 — como Macs com Apple Silicon, laptops com Windows on Arm ou sistemas Linux aarch64 — não devem mais encontrar os travamentos específicos por corrupção de pilha vinculados a esses títulos. A mudança é puramente um aumento de capacidade; ela não altera convenções de chamada, alocação de registradores ou lógica de geração de código, portanto, os jogos compatíveis existentes permanecem inalterados. O autor do PR observa que a validação direta nos jogos relatados está pendente e será confirmada com o relator do problema."
+    },
+    {
+      "type": "heading",
+      "text": "Mudança adicional na notificação de thread SPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "O mesmo pull request inclui uma modificação de uma linha em `SPUThread.cpp`: `status_npc.notify_one()` torna-se `status_npc.notify_all()`. Isso altera o comportamento de despertar quando uma thread SPU para e sinaliza, garantindo que todos os aguardantes na variável de condição sejam notificados em vez de apenas um. Embora não relacionado à correção do tamanho do rascunho, isso aborda um possível problema de sincronização onde várias threads poderiam estar esperando pela mesma mudança de estado da SPU. Juntas, as duas mudanças melhoram tanto a segurança de memória quanto a coordenação de threads em builds ARM64. A verificação pode ser feita executando os jogos afetados em hardware ARM64 e confirmando a execução estável após as cenas que travavam anteriormente."
+    }
+  ]
+}

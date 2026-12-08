@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-arm64-gateway-scratch-expansion",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 zwiększa przestrzeń roboczą bramki ARM64, aby naprawić uszkodzenia stosu",
+  "summary": "Bramka JIT dla ARM64 rezerwuje teraz 64 KiB przestrzeni roboczej zamiast 8 KiB, zapobiegając przepełnieniom stosu w grach takich jak Prototype 2 i Max Payne 3, które wymagają większych ramek funkcji.",
+  "heroAlt": "Konsola PlayStation 3 i kontroler na ciemnym tle",
+  "searchKeywords": [
+    "RPCS3",
+    "ARM64",
+    "JIT",
+    "bramka",
+    "gateway",
+    "przestrzeń robocza",
+    "scratch",
+    "stos",
+    "stack",
+    "kompatybilność"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20125",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Przepełnienie stosu w funkcjach bramki ARM64"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na architekturze ARM64 funkcje bramki Generalized Hardware Context (GHC) w RPCS3 są generowane bez tradycyjnego prologu i zamiast tego wykorzystują dodatnie przesunięcia od wskaźnika stosu jako przestrzeń roboczą (scratch space). Oryginalna implementacja rezerwowała tylko 8 KiB dla tego obszaru. Jednakże niektóre tytuły z PlayStation 3 — w szczególności Prototype 2 i Max Payne 3 — generują ramki JIT przekraczające ten limit, osiągając odpowiednio około 9,8 KiB i 10,7 KiB. Gdy ramka wykracza poza zarezerwowany obszar, zapisuje dane w ramce stosu obiektu wywołującego, co prowadzi do uszkodzenia stanu wykonania i powoduje awarie lub nieokreślone zachowanie. Problem ten był śledzony pod numerem #19939 i stanowił twardą barierę kompatybilności dla tych gier na hostach ARM64."
+    },
+    {
+      "type": "heading",
+      "text": "Ujednolicona stała 64 KiB dla przestrzeni roboczej bramek"
+    },
+    {
+      "type": "paragraph",
+      "text": "Poprawka wprowadza pojedynczą współdzieloną stałą, `g_gateway_scratch_size`, ustawioną na 64 KiB (65 536 bajtów), zdefiniowaną w `Utilities/JIT.h`. Stała ta zastępuje zakodowane na sztywno wartości bezpośrednie 8192 bajtów w trzech różnych ścieżkach kodu: bramce PPU w `PPUThread.cpp`, bramce SPU w `SPUCommonRecompiler.cpp` oraz procedurze wyjścia SPU (tail escape) w tym samym pliku. Każda lokalizacja wykonuje teraz `sub sp, sp, #g_gateway_scratch_size` przy wejściu oraz odpowiednie `add sp, sp, #g_gateway_scratch_size` przy wyjściu (lub pomija przywracanie, jeśli wskaźnik stosu jest i tak przeładowywany). Użycie jednej stałej gwarantuje, że wszystkie warianty bramek pozostają zsynchronizowane i sprawia, że przyszłe zmiany są trywialne."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na kompatybilność i stabilność gier"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dzięki powiększonemu obszarowi roboczemu funkcje bramki mogą bezpiecznie obsłużyć większe ramki obserwowane w Prototype 2 i Max Payne 3 bez nadpisywania stanu obiektu wywołującego. Gracze na urządzeniach ARM64 — takich jak komputery Mac z Apple Silicon, laptopy z Windows on Arm czy systemy Linux aarch64 — nie powinni już napotykać specyficznych awarii spowodowanych uszkodzeniem stosu powiązanych z tymi tytułami. Zmiana jest czystym zwiększeniem pojemności; nie zmienia konwencji wywoływania, alokacji rejestrów ani logiki generowania kodu, więc istniejące kompatybilne gry pozostają nienaruszone. Autor PR zauważa, że bezpośrednia weryfikacja w zgłoszonych grach jest w toku i zostanie potwierdzona przez osobę zgłaszającą problem."
+    },
+    {
+      "type": "heading",
+      "text": "Dodatkowa zmiana powiadomienia wątku SPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ten sam pull request zawiera jednowierszową modyfikację w `SPUThread.cpp`: `status_npc.notify_one()` zmienia się na `status_npc.notify_all()`. Zmienia to zachowanie wybudzania, gdy wątek SPU zatrzymuje się i wysyła sygnał, zapewniając, że wszystkie oczekujące wątki na zmiennej warunkowej zostaną powiadomione, a nie tylko jeden. Choć jest to niezwiązane z poprawką rozmiaru przestrzeni roboczej, rozwiązuje to potencjalny problem synchronizacji, w którym wiele wątków mogłoby oczekiwać na tę samą zmianę stanu SPU. Łącznie obie zmiany poprawiają zarówno bezpieczeństwo pamięci, jak i koordynację wątków w kompilacjach ARM64. Weryfikację można przeprowadzić, uruchamiając dotknięte problemem gry na sprzęcie ARM64 i potwierdzając stabilne działanie po scenach, które wcześniej powodowały awarie."
+    }
+  ]
+}

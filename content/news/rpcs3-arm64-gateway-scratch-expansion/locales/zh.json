@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-arm64-gateway-scratch-expansion",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 扩展 ARM64 网关暂存空间以修复栈溢出问题",
+  "summary": "ARM64 JIT 网关现在预留 64 KiB 的暂存空间，而非之前的 8 KiB，从而防止了《Prototype 2》和《Max Payne 3》等需要更大函数帧的游戏出现栈溢出。",
+  "heroAlt": "深色桌面上的 PlayStation 3 主机和手柄",
+  "searchKeywords": [
+    "RPCS3",
+    "ARM64",
+    "JIT",
+    "gateway",
+    "网关",
+    "scratch",
+    "暂存空间",
+    "stack",
+    "栈",
+    "compatibility"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20125",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "ARM64 网关函数中的栈溢出"
+    },
+    {
+      "type": "paragraph",
+      "text": "在 ARM64 架构上，RPCS3 的通用硬件上下文 (GHC) 网关函数在生成时没有传统的序言，而是使用栈指针的正偏移量作为暂存空间。最初的实现仅为此暂存区预留了 8 KiB。然而，某些 PlayStation 3 游戏（特别是《Prototype 2》和《Max Payne 3》）生成的 JIT 帧超过了此限制，分别约为 9.8 KiB 和 10.7 KiB。当帧大小超过预留区域时，它会写入调用者的栈帧，从而破坏执行状态并导致崩溃或未定义的行为。此问题被追踪为 #19939，并构成了这些游戏在 ARM64 主机上运行的硬性兼容性障碍。"
+    },
+    {
+      "type": "heading",
+      "text": "统一网关的 64 KiB 暂存常量"
+    },
+    {
+      "type": "paragraph",
+      "text": "该修复引入了一个单一的共享常量 `g_gateway_scratch_size`，设置为 64 KiB (65,536 字节)，定义在 `Utilities/JIT.h` 中。此常量替换了三个不同代码路径中硬编码的 8192 字节立即数：`PPUThread.cpp` 中的 PPU 网关、`SPUCommonRecompiler.cpp` 中的 SPU 网关以及同一文件中的 SPU 尾部逃逸例程。每个位置现在在入口处执行 `sub sp, sp, #g_gateway_scratch_size`，并在出口处执行相应的 `add sp, sp, #g_gateway_scratch_size`（或者在栈指针无论如何都会被重新加载的情况下省略恢复操作）。使用统一常量可确保所有网关变体保持同步，并使未来的调整变得简单。"
+    },
+    {
+      "type": "heading",
+      "text": "对游戏兼容性和稳定性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "随着暂存区域的扩大，网关函数可以安全地容纳《Prototype 2》和《Max Payne 3》中观察到的更大帧，而不会覆盖调用者状态。ARM64 设备（如 Apple Silicon Mac、Windows on Arm 笔记本电脑或 Linux aarch64 系统）上的玩家将不再遇到与这些游戏相关的特定栈损坏崩溃问题。此更改纯粹是容量增加；它不会改变调用约定、寄存器分配或代码生成逻辑，因此现有的兼容游戏不受影响。PR 作者指出，对所报告游戏的直接验证正在进行中，并将与问题报告者进行确认。"
+    },
+    {
+      "type": "heading",
+      "text": "SPU 线程通知的额外更改"
+    },
+    {
+      "type": "paragraph",
+      "text": "同一个 pull request 在 `SPUThread.cpp` 中包含了一行修改：`status_npc.notify_one()` 变更为 `status_npc.notify_all()`。这改变了 SPU 线程停止并发出信号时的唤醒行为，确保条件变量上的所有等待者都能收到通知，而不仅仅是一个。虽然这与暂存空间大小的修复无关，但它解决了一个潜在的同步问题，即多个线程可能在等待同一个 SPU 状态更改。这两项更改共同改善了 ARM64 构建版本中的内存安全性和线程协调性。验证方法是在 ARM64 硬件上运行受影响的游戏，并确认在之前崩溃的场景之后能够稳定执行。"
+    }
+  ]
+}
