@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-dynamic-linker-rewrite-hle-library-system",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "动态链接器重写使进程初始化与原生内核行为保持一致",
+  "summary": "shadPS4 动态链接器的一次基础性彻底改造，重现了 PlayStation 4 内核的 SELF 加载器，统一了符号解析，并为底层系统模拟铺平了道路。",
+  "heroAlt": "哑光黑色 PlayStation 4 主机平放在极简风格的技术工作台上",
+  "searchKeywords": [
+    "shadPS4",
+    "dynamic linker",
+    "动态链接器",
+    "SELF loader",
+    "SELF 加载器",
+    "libkernel",
+    "HLE",
+    "高层模拟",
+    "symbol resolution",
+    "符号解析"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "core": "核心"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5831",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "传统加载器的脆弱性与缺失的验证"
+    },
+    {
+      "type": "paragraph",
+      "text": "shadPS4 中最初的动态链接器可以追溯到该项目的早期里程碑。虽然它能充分处理标准的零售版游戏二进制文件，但缺乏结构化的错误检查，且与原生内核机制存在显著差异。由于原始加载器对不合规的二进制文件较为宽容，自制软件开发者经常遇到一些边缘情况：格式错误的执行文件在模拟器中可以运行，但在真实的控制台硬件上却会失败。此外，早期的进程设置没有遵循真实操作系统初始化基础用户空间例程的方式，这使得调试引导故障或构建清晰分离的子系统桥接变得困难。"
+    },
+    {
+      "type": "heading",
+      "text": "重构内核 Dynlib 与执行引导"
+    },
+    {
+      "type": "paragraph",
+      "text": "此 pull request 完全废弃了旧有的加载代码，转而采用基于操作系统内核逆向工程的 dynlib SELF 加载器。此次重写还移植了部分 kern_exec 代码，以模拟进程实例化、辅助参数表和早期镜像映射之间的交互。加载器现在不再直接调用游戏入口点，而是通过在新的进程上下文中注册 libkernel 作为第一个运行的组件，忠实地复制了控制台的启动序列。该初始模块会在执行到达主程序入口之前准备好运行时环境。"
+    },
+    {
+      "type": "heading",
+      "text": "桥接高层模块与动态符号"
+    },
+    {
+      "type": "paragraph",
+      "text": "为了消除紧密的架构耦合，高层模拟库已不再依赖于 libkernel 底层实现的假设。高层模块现在被视为动态链接器符号解析流水线中的常规参与者，具备完整的 DT_INIT 初始化步骤和动态符号入口点。模块通过链接器的导入查找例程来解析外部依赖，而不是硬编码宿主端的函数调用。这种设计允许高层库透明地查询和执行代码，无论目标库是通过高层模拟运行还是直接二进制执行，从而使 dlsym 等功能能够一致地运行。"
+    },
+    {
+      "type": "heading",
+      "text": "为底层库支持做准备"
+    },
+    {
+      "type": "paragraph",
+      "text": "这些结构性变更建立了在未来开发周期中通过底层模拟引导原始系统模块所需的框架，特别是针对原生的 libkernel 二进制文件。短期内，开发者和自制软件作者将观察到更严格的验证机制，该机制会拒绝与真实控制台限制不符的损坏的 ELF 和 SELF 容器。测试人员可以通过监控调试视图中的早期进程启动序列，并检查更新后的内存布局中动态符号如何在游戏和系统命名空间之间进行映射，来验证二进制文件的加载情况。"
+    }
+  ]
+}

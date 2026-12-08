@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-kernel-posix-error-codes",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Le noyau shadPS4 renvoie désormais des erreurs POSIX au lieu des codes ORBIS",
+  "summary": "La couche noyau a été refactorisée pour renvoyer les codes d'erreur POSIX standard, la conversion vers les erreurs ORBIS de la PlayStation 4 étant déplacée vers la couche HLE libkernel en espace utilisateur. Cela correspond à l'architecture réelle de la console et améliore la précision de l'émulation.",
+  "heroAlt": "Carte mère PlayStation 4 montrant l'APU et les puces mémoire",
+  "searchKeywords": [
+    "shadPS4",
+    "noyau",
+    "POSIX",
+    "gestion des erreurs",
+    "précision de l'émulation",
+    "libkernel",
+    "HLE"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "core": "Cœur"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 demande de tirage #5836",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Pourquoi le noyau renvoyait des codes d'erreur incorrects"
+    },
+    {
+      "type": "paragraph",
+      "text": "Auparavant, l'implémentation du noyau de shadPS4 renvoyait directement les codes d'erreur ORBIS_* depuis les fonctions du noyau. Sur une véritable PlayStation 4, le noyau renvoie des numéros d'erreur POSIX standard (tels que EINVAL, ENOMEM, EPERM), et la bibliothèque libkernel en espace utilisateur les traduit en valeurs ORBIS_* attendues par les jeux. En renvoyant les codes ORBIS depuis le noyau, l'émulateur fusionnait deux couches distinctes en une seule, ce qui pouvait provoquer des divergences subtiles lorsque les jeux ou les logiciels système inspectent les valeurs d'erreur à différents niveaux de privilège."
+    },
+    {
+      "type": "heading",
+      "text": "Fonctionnement du nouvel enum KernelError"
+    },
+    {
+      "type": "paragraph",
+      "text": "Un nouvel enum `KernelError` dans `src/core/kernel/errno.h` définit chaque erreur POSIX comme une constante typée (par exemple, `KernelError::Inval` pour EINVAL, `KernelError::NoMem` pour ENOMEM). Plus de 50 fichiers ont été mis à jour : pilotes de périphériques, pool de blocs, gestionnaire de budget mémoire, chargeur dynamique et chemins d'exécution renvoient désormais `KernelError` au lieu de valeurs brutes `s32` ORBIS. La conversion vers les codes ORBIS s'effectue maintenant dans la couche HLE libkernel, exactement comme sur le matériel. Un passage automatisé de recherche-remplacement a géré la migration en masse, suivi d'un nettoyage manuel."
+    },
+    {
+      "type": "heading",
+      "text": "Ce que cela change pour les joueurs et la compatibilité"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les jeux qui vérifient les codes d'erreur après les appels système verront désormais les mêmes valeurs que celles produites par un véritable noyau PS4. Cela corrige les cas limites où un titre pourrait bifurquer en fonction d'une valeur errno spécifique, ou où un middleware compare les représentations d'erreur du noyau et de l'espace utilisateur. Comme la couche HLE continue d'émettre les codes ORBIS_* attendus par les jeux, la compatibilité existante est préservée tandis que l'architecture interne devient plus fidèle. Aucune configuration visible par l'utilisateur n'est requise."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et prochaines étapes"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ce changement est purement structurel ; aucune nouvelle fonctionnalité n'a été ajoutée. La correction peut être vérifiée en exécutant des jeux qui sollicitent des chemins d'erreur inhabituels — par exemple, des allocations en cas de mémoire insuffisante, des descripteurs de fichiers invalides ou des vérifications de permissions — et en confirmant qu'ils se comportent de la même manière qu'auparavant. Les développeurs peuvent également ajouter des tests unitaires qui appellent directement les points d'entrée du noyau et vérifient que le `KernelError` retourné correspond à la spécification POSIX. De futurs travaux pourront étendre le même schéma aux autres sous-systèmes du noyau qui utilisent encore des entiers d'erreur ad hoc."
+    }
+  ]
+}

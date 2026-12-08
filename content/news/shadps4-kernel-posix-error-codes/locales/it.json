@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-kernel-posix-error-codes",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "shadPS4 Kernel ora restituisce errori POSIX invece dei codici ORBIS",
+  "summary": "Il livello kernel è stato rifattorizzato per restituire i codici di errore POSIX standard, con la conversione agli errori ORBIS di PlayStation 4 spostata al livello libkernel HLE nello spazio utente. Questo corrisponde all'architettura reale della console e migliora l'accuratezza dell'emulazione.",
+  "heroAlt": "Scheda madre PlayStation 4 che mostra APU e chip di memoria",
+  "searchKeywords": [
+    "shadPS4",
+    "kernel",
+    "POSIX",
+    "gestione degli errori",
+    "accuratezza dell'emulazione",
+    "libkernel",
+    "HLE"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5836",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Perché il kernel restituiva codici di errore errati"
+    },
+    {
+      "type": "paragraph",
+      "text": "In precedenza, l'implementazione del kernel di shadPS4 restituiva i codici di errore ORBIS_* direttamente dalle funzioni del kernel. Su una vera PlayStation 4, il kernel restituisce i numeri di errore POSIX standard (come EINVAL, ENOMEM, EPERM), e la libreria libkernel nello spazio utente li traduce nei valori ORBIS_* che i giochi si aspettano. Restituendo i codici ORBIS dal kernel, l'emulatore stava collassando due livelli distinti in uno solo, il che poteva causare discrepanze sottili quando i giochi o il software di sistema ispezionano i valori di errore a diversi livelli di privilegio."
+    },
+    {
+      "type": "heading",
+      "text": "Come funziona il nuovo enum KernelError"
+    },
+    {
+      "type": "paragraph",
+      "text": "Un nuovo enum `KernelError` in `src/core/kernel/errno.h` definisce ogni errore POSIX come una costante tipizzata (ad esempio, `KernelError::Inval` per EINVAL, `KernelError::NoMem` per ENOMEM). Più di 50 file sono stati aggiornati: driver di dispositivo, pool di blocchi, gestore del budget di memoria, loader dinamico e percorsi exec ora restituiscono `KernelError` invece dei valori ORBIS `s32` grezzi. La conversione ai codici ORBIS avviene ora nel livello libkernel HLE, esattamente come sull'hardware. Una passata automatizzata di ricerca e sostituzione ha gestito la migrazione in blocco, seguita da una pulizia manuale."
+    },
+    {
+      "type": "heading",
+      "text": "Cosa cambia per i giocatori e la compatibilità"
+    },
+    {
+      "type": "paragraph",
+      "text": "I giochi che controllano i codici di errore dopo le chiamate di sistema ora vedranno gli stessi valori prodotti da un vero kernel PS4. Questo corregge i casi limite in cui un titolo potrebbe diramarsi in base a un valore errno specifico, o in cui il middleware confronta le rappresentazioni degli errori del kernel e dello spazio utente. Poiché il livello HLE continua a emettere i codici ORBIS_* che i giochi si aspettano, la compatibilità esistente viene preservata mentre l'architettura interna diventa più fedele. Non è richiesta alcuna configurazione visibile all'utente."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e passi successivi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il cambiamento è puramente strutturale; non sono state aggiunte nuove funzionalità. La correttezza può essere verificata eseguendo giochi che esercitano percorsi di errore insoliti — ad esempio, allocazioni out-of-memory, descrittori di file non validi o controlli di permesso — e confermando che si comportano in modo identico a prima. Gli sviluppatori possono anche aggiungere test unitari che chiamano direttamente i punti di ingresso del kernel e verificano che il `KernelError` restituito corrisponda alla specifica POSIX. Lavori futuri potrebbero estendere lo stesso schema ad altri sottosistemi del kernel che utilizzano ancora interi di errore ad-hoc."
+    }
+  ]
+}

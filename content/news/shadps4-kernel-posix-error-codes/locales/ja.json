@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-kernel-posix-error-codes",
+  "locale": "ja",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "shadPS4カーネルがORBISコードの代わりにPOSIXエラーを返すようになりました",
+  "summary": "カーネル層がリファクタリングされ、標準のPOSIXエラーコードを返すようになり、PlayStation 4のORBISエラーへの変換がユーザースペースのlibkernel HLE層に移動しました。これは実機のアーキテクチャと一致し、エミュレーションの精度が向上します。",
+  "heroAlt": "APUとメモリチップが見えるPlayStation 4マザーボード",
+  "searchKeywords": [
+    "shadPS4",
+    "kernel",
+    "POSIX",
+    "エラーハンドリング",
+    "エミュレーション精度",
+    "libkernel",
+    "HLE"
+  ],
+  "categoryLabels": {
+    "emulation": "エミュレーション",
+    "core": "コア"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 プルリクエスト #5836",
+    "implementation": "パッチとレビュー"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "カーネルが間違ったエラーコードを返していた理由"
+    },
+    {
+      "type": "paragraph",
+      "text": "以前、shadPS4のカーネル実装はカーネル関数から直接ORBIS_*エラーコードを返していました。実機のPlayStation 4では、カーネルは標準のPOSIXエラー番号（EINVAL、ENOMEM、EPERMなど）を返し、ユーザースペースのlibkernelライブラリがそれらをゲームが期待するORBIS_*値に変換します。カーネルからORBISコードを返すことで、エミュレータは本来別個の2つの層を1つに統合しており、ゲームやシステムソフトウェアが異なる特権レベルでエラー値を検査する際に微妙な不一致を引き起こす可能性がありました。"
+    },
+    {
+      "type": "heading",
+      "text": "新しいKernelError列挙型の仕組み"
+    },
+    {
+      "type": "paragraph",
+      "text": "新しい`KernelError`列挙型が`src/core/kernel/errno.h`に定義され、すべてのPOSIXエラーが型付き定数として表現されます（例：EINVALに対する`KernelError::Inval`、ENOMEMに対する`KernelError::NoMem`）。50以上のファイルが更新されました：デバイスドライバ、ブロックプール、メモリ予算マネージャ、ダイナミックローダー、execパスが、生の`s32` ORBIS値の代わりに`KernelError`を返すようになりました。ORBISコードへの変換は今やHLE libkernel層で行われ、実機と全く同じです。自動検索置換パスが大部分の移行を処理し、その後手動でクリーンアップが行われました。"
+    },
+    {
+      "type": "heading",
+      "text": "プレイヤーと互換性への影響"
+    },
+    {
+      "type": "paragraph",
+      "text": "システムコール後にエラーコードをチェックするゲームは、今や実機のPS4カーネルが生成するのと同じ値を見ることになります。これにより、特定のerrno値で分岐するタイトルや、カーネルとユーザースペースのエラー表現を比較するミドルウェアにおけるエッジケースが修正されます。HLE層が依然としてゲームが期待するORBIS_*コードを出力するため、既存の互換性は維持されつつ、内部アーキテクチャがより忠実になりました。ユーザーが見える設定は不要です。"
+    },
+    {
+      "type": "heading",
+      "text": "検証と次のステップ"
+    },
+    {
+      "type": "paragraph",
+      "text": "この変更は純粋に構造的なものであり、新機能は追加されていません。メモリ不足の割り当て、無効なファイルディスクリプタ、権限チェックなど、珍しいエラーパスを通るゲームを実行し、それらが以前と全く同じように振る舞うことを確認することで正しさを検証できます。開発者はカーネルエントリーポイントを直接呼び出し、返される`KernelError`がPOSIX仕様と一致することをアサートするユニットテストを追加することもできます。今後の作業では、依然としてアドホックなエラー整数を使用している他のカーネルサブシステムにも同じパターンを拡張する可能性があります。"
+    }
+  ]
+}

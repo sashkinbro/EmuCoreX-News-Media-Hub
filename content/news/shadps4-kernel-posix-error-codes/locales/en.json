@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-kernel-posix-error-codes",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "shadPS4 Kernel Now Returns POSIX Errors Instead of ORBIS Codes",
+  "summary": "The kernel layer has been refactored to return standard POSIX error codes, with conversion to PlayStation 4 ORBIS errors moved to the userspace libkernel HLE layer. This matches the real console architecture and improves emulation accuracy.",
+  "heroAlt": "PlayStation 4 motherboard showing the APU and memory chips",
+  "searchKeywords": [
+    "shadPS4",
+    "kernel",
+    "POSIX",
+    "error handling",
+    "emulation accuracy",
+    "libkernel",
+    "HLE"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5836",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Why the kernel was returning wrong error codes"
+    },
+    {
+      "type": "paragraph",
+      "text": "Previously, shadPS4's kernel implementation returned ORBIS_* error codes directly from kernel functions. On a real PlayStation 4, the kernel returns standard POSIX error numbers (like EINVAL, ENOMEM, EPERM), and the userspace libkernel library translates those into the ORBIS_* values that games expect. By returning ORBIS codes from the kernel, the emulator was collapsing two distinct layers into one, which could cause subtle mismatches when games or system software inspect error values at different privilege levels."
+    },
+    {
+      "type": "heading",
+      "text": "How the new KernelError enum works"
+    },
+    {
+      "type": "paragraph",
+      "text": "A new `KernelError` enum in `src/core/kernel/errno.h` defines every POSIX error as a typed constant (e.g., `KernelError::Inval` for EINVAL, `KernelError::NoMem` for ENOMEM). Over 50 files were updated: device drivers, the block pool, memory budget manager, dynamic loader, and exec paths now return `KernelError` instead of raw `s32` ORBIS values. The conversion to ORBIS codes now happens in the HLE libkernel layer, exactly as on hardware. An automated find-replace pass handled the bulk migration, followed by manual cleanup."
+    },
+    {
+      "type": "heading",
+      "text": "What this changes for players and compatibility"
+    },
+    {
+      "type": "paragraph",
+      "text": "Games that check error codes after system calls will now see the same values a real PS4 kernel produces. This fixes edge cases where a title might branch on a specific errno value, or where middleware compares kernel and userspace error representations. Because the HLE layer still emits the ORBIS_* codes games expect, existing compatibility is preserved while the internal architecture becomes more faithful. No user-visible configuration is required."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and next steps"
+    },
+    {
+      "type": "paragraph",
+      "text": "The change is purely structural; no new features were added. Correctness can be verified by running games that exercise unusual error paths — for example, out-of-memory allocations, invalid file descriptors, or permission checks — and confirming they behave identically to before. Developers can also add unit tests that call kernel entry points directly and assert the returned `KernelError` matches the POSIX specification. Future work may extend the same pattern to other kernel subsystems still using ad-hoc error integers."
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-dynamic-linker-rewrite-hle-library-system",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Neugestaltung des Dynamic Linker gleicht Prozessinitialisierung an natives Kernel-Verhalten an",
+  "summary": "Eine grundlegende Überarbeitung des Dynamic Linker von shadPS4 bildet den SELF-Loader des PlayStation 4-Kernels nach, vereinheitlicht die Symbolauflösung und ebnet den Weg für eine hardwarenahe Systememulation.",
+  "heroAlt": "Mattschwarze PlayStation 4-Konsole, die flach auf einem minimalistischen Tech-Arbeitsplatz liegt",
+  "searchKeywords": [
+    "shadPS4",
+    "dynamic linker",
+    "dynamischer Linker",
+    "SELF loader",
+    "libkernel",
+    "HLE",
+    "symbol resolution",
+    "Symbolauflösung",
+    "FreeBSD exec"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5831",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Anfälligkeit des Legacy-Loaders und fehlende Validierungen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der ursprüngliche Dynamic Linker in shadPS4 stammte aus den frühesten Meilensteinen des Projekts. Während er standardmäßige Retail-Spielbinärdateien angemessen verarbeitete, fehlte es ihm an strukturellen Fehlerprüfungen und er wich signifikant von den nativen Kernel-Mechaniken ab. Da der ursprüngliche Loader nicht konforme Binärdateien tolerierte, stießen Homebrew-Entwickler häufig auf Grenzfälle, in denen fehlerhafte ausführbare Dateien im Emulator liefen, aber auf echter Konsolenhardware versagten. Darüber hinaus berücksichtigte die frühe Prozesseinrichtung nicht, wie das echte Betriebssystem grundlegende Userland-Routinen initialisiert, was es schwierig machte, Bootstrapping-Fehler zu debuggen oder sauber getrennte Subsystem-Brücken zu konstruieren."
+    },
+    {
+      "type": "heading",
+      "text": "Rekonstruktion von Kernel Dynlib und Exec Bootstrapping"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dieser Pull Request verwirft den Legacy-Ladecode vollständig zugunsten eines dynlib SELF-Loaders, der auf dem Reverse Engineering des Betriebssystemkernels basiert. Die Neugestaltung portiert zudem Teile von kern_exec, um die Interaktion zwischen Prozessinstanziierung, Hilfsargumenttabellen und frühem Image-Mapping zu modellieren. Anstatt Spiele-Einstiegspunkte direkt aufzurufen, repliziert der Loader nun getreu die Konsolen-Bootsequenz, indem er libkernel als erste laufende Komponente in einem neuen Prozesskontext registriert. Dieses anfängliche Modul bereitet die Laufzeitumgebung vor, bevor die Ausführung den Haupteinstiegspunkt des Programms erreicht."
+    },
+    {
+      "type": "heading",
+      "text": "Überbrückung von High-Level-Modulen und dynamischen Symbolen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Um eine enge architektonische Kopplung zu eliminieren, wurden emulierte High-Level-Bibliotheken von Annahmen über die zugrunde liegende Implementierung von libkernel entkoppelt. High-Level-Module werden nun als reguläre Teilnehmer innerhalb der Symbolauflösungspipeline des Dynamic Linker behandelt, komplett mit DT_INIT-Initialisierungsschritten und dynamischen Symboleinstiegspunkten. Module lösen externe Abhängigkeiten über die Import-Lookup-Routinen des Linkers auf, anstatt hostseitige Funktionsaufrufe fest zu kodieren. Dieses Design ermöglicht es High-Level-Bibliotheken, Code transparent abzufragen und auszuführen, unabhängig davon, ob Zielbibliotheken durch High-Level-Emulation oder direkte Binärausführung laufen, wodurch Funktionen wie dlsym konsistent arbeiten können."
+    },
+    {
+      "type": "heading",
+      "text": "Vorbereitung für Low-Level-Bibliotheksunterstützung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Diese strukturellen Änderungen schaffen das notwendige Framework, um originale Systemmodule in kommenden Entwicklungszyklen durch Low-Level-Emulation zu booten, wobei der Fokus gezielt auf nativen libkernel-Binärdateien liegt. Kurzfristig werden Entwickler und Homebrew-Autoren eine weitaus strengere Validierung feststellen, die beschädigte ELF- und SELF-Container ablehnt, die nicht den echten Konsolenbeschränkungen entsprechen. Tester können das Laden von Binärdateien verifizieren, indem sie frühe Prozessstartsequenzen in Debug-Ansichten überwachen und untersuchen, wie dynamische Symbole im aktualisierten Speicherlayout über Spiel- und System-Namespaces hinweg gemappt werden."
+    }
+  ]
+}

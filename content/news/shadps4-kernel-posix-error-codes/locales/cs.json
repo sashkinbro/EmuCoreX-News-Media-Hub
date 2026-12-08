@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-kernel-posix-error-codes",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "shadPS4 Kernel nyní vrací chyby POSIX místo kódů ORBIS",
+  "summary": "Vrstva kernelu byla přepracována tak, aby vracela standardní chybové kódy POSIX, přičemž převod na chyby ORBIS PlayStation 4 byl přesunut do userspace vrstvy libkernel HLE. To odpovídá skutečné architektuře konzole a zlepšuje přesnost emulace.",
+  "heroAlt": "Základní deska PlayStation 4 ukazující APU a paměťové čipy",
+  "searchKeywords": [
+    "shadPS4",
+    "kernel",
+    "POSIX",
+    "zpracování chyb",
+    "přesnost emulace",
+    "libkernel",
+    "HLE"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "core": "Jádro"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5836",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Proč kernel vracel špatné chybové kódy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dříve implementace kernelu shadPS4 vracela chybové kódy ORBIS_* přímo z funkcí kernelu. Na skutečné PlayStation 4 kernel vrací standardní chybová čísla POSIX (např. EINVAL, ENOMEM, EPERM) a userspace knihovna libkernel je překládá na hodnoty ORBIS_*, které hry očekávají. Vracením kódů ORBIS z kernelu emulátor sloučil dvě odlišné vrstvy do jedné, co mohlo způsobit jemné neshody, když hry nebo systémový software kontrolovaly chybové hodnoty na různých úrovních oprávnění."
+    },
+    {
+      "type": "heading",
+      "text": "Jak funguje nový enum KernelError"
+    },
+    {
+      "type": "paragraph",
+      "text": "Nový enum `KernelError` v souboru `src/core/kernel/errno.h` definuje každou chybu POSIX jako typovanou konstantu (např. `KernelError::Inval` pro EINVAL, `KernelError::NoMem` pro ENOMEM). Bylo aktualizováno více než 50 souborů: ovládače zařízení, blokový pool, správce paměťového rozpočtu, dynamický loader a cesty exec nyní vracejí `KernelError` místo surových hodnot `s32` ORBIS. Převod na kódy ORBIS nyní probíhá ve vrstvě HLE libkernel, přesně tak jako na hardwaru. Automatizovaný průchod najít-nahradit zajistil hromadnou migraci, následovanou ručním úklidem."
+    },
+    {
+      "type": "heading",
+      "text": "Co to mění pro hráče a kompatibilitu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hry, které kontrolují chybové kódy po systémových voláních, nyní uvidí stejné hodnoty, které produkuje skutečný kernel PS4. To opravuje okrajové případy, kdy by titul mohl větvit podle konkrétní hodnoty errno, nebo kdy middleware porovnával reprezentace chyb v kernelu a userspace. Protože vrstva HLE stále generuje kódy ORBIS_*, které hry očekávají, stávající kompatibilita je zachována, zatímco interní architektura se stává věrnější. Žádná uživatelsky viditelná konfigurace není vyžadována."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a další kroky"
+    },
+    {
+      "type": "paragraph",
+      "text": "Změna je čistě strukturální; nebyly přidány žádné nové funkce. Správnost lze ověřit spuštěním her, které cvičí neobvyklé chybové cesty — například alokace mimo paměť, neplatné deskriptory souborů nebo kontroly oprávnění — a potvrzením, že se chovají identicky jako dříve. Vývojáři mohou také přidat jednotkové testy, které volají vstupní body kernelu přímo a ověřují, že vrácený `KernelError` odpovídá specifikaci POSIX. Budoucí práce může rozšířit stejný vzor na další podsystémy kernelu, které stále používají ad-hoc celočíselné chyby."
+    }
+  ]
+}

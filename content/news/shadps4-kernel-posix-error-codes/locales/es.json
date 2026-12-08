@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-kernel-posix-error-codes",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "El núcleo de shadPS4 ahora devuelve errores POSIX en lugar de códigos ORBIS",
+  "summary": "La capa del núcleo se ha refactorizado para devolver códigos de error POSIX estándar, moviendo la conversión a errores ORBIS de PlayStation 4 a la capa HLE de libkernel en el espacio de usuario. Esto coincide con la arquitectura real de la consola y mejora la precisión de la emulación.",
+  "heroAlt": "Placa base de PlayStation 4 que muestra la APU y los chips de memoria",
+  "searchKeywords": [
+    "shadPS4",
+    "núcleo",
+    "POSIX",
+    "manejo de errores",
+    "precisión de emulación",
+    "libkernel",
+    "HLE"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "core": "Núcleo"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 solicitud de extracción #5836",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Por qué el núcleo devolvía códigos de error incorrectos"
+    },
+    {
+      "type": "paragraph",
+      "text": "Anteriormente, la implementación del núcleo de shadPS4 devolvía códigos de error ORBIS_* directamente desde las funciones del núcleo. En una PlayStation 4 real, el núcleo devuelve números de error POSIX estándar (como EINVAL, ENOMEM, EPERM), y la biblioteca libkernel del espacio de usuario traduce esos valores a los códigos ORBIS_* que esperan los juegos. Al devolver códigos ORBIS desde el núcleo, el emulador estaba colapsando dos capas distintas en una, lo que podía causar discrepancias sutiles cuando los juegos o el software del sistema inspeccionan valores de error en diferentes niveles de privilegio."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo funciona el nuevo enum KernelError"
+    },
+    {
+      "type": "paragraph",
+      "text": "Un nuevo enum `KernelError` en `src/core/kernel/errno.h` define cada error POSIX como una constante tipada (por ejemplo, `KernelError::Inval` para EINVAL, `KernelError::NoMem` para ENOMEM). Se actualizaron más de 50 archivos: controladores de dispositivos, el grupo de bloques, el administrador de presupuesto de memoria, el cargador dinámico y las rutas de ejecución ahora devuelven `KernelError` en lugar de valores ORBIS `s32` sin procesar. La conversión a códigos ORBIS ahora ocurre en la capa HLE de libkernel, exactamente como en el hardware. Un pase automatizado de búsqueda y reemplazo gestionó la migración masiva, seguida de una limpieza manual."
+    },
+    {
+      "type": "heading",
+      "text": "Qué cambia esto para los jugadores y la compatibilidad"
+    },
+    {
+      "type": "paragraph",
+      "text": "Los juegos que verifican códigos de error después de llamadas al sistema ahora verán los mismos valores que produce un núcleo real de PS4. Esto corrige casos límite en los que un título podría ramificarse basándose en un valor errno específico, o donde el middleware compara representaciones de error del núcleo y del espacio de usuario. Dado que la capa HLE sigue emitiendo los códigos ORBIS_* que esperan los juegos, se preserva la compatibilidad existente mientras la arquitectura interna se vuelve más fiel. No se requiere configuración visible para el usuario."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y próximos pasos"
+    },
+    {
+      "type": "paragraph",
+      "text": "El cambio es puramente estructural; no se añadieron nuevas funciones. La corrección puede verificarse ejecutando juegos que ejerciten rutas de error inusuales —por ejemplo, asignaciones fuera de memoria, descriptores de archivo inválidos o comprobaciones de permisos— y confirmando que se comportan de manera idéntica a antes. Los desarrolladores también pueden agregar pruebas unitarias que llamen directamente a los puntos de entrada del núcleo y verifiquen que el `KernelError` devuelto coincide con la especificación POSIX. Los trabajos futuros podrían extender el mismo patrón a otros subsistemas del núcleo que aún utilizan enteros de error ad-hoc."
+    }
+  ]
+}

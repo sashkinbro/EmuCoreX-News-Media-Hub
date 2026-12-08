@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-kernel-posix-error-codes",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "shadPS4 内核现返回 POSIX 错误代码而非 ORBIS 代码",
+  "summary": "内核层已重构为返回标准 POSIX 错误代码，将转换为 PlayStation 4 ORBIS 错误的工作移至用户空间 libkernel HLE 层。这符合真实主机架构，并提升了模拟准确性。",
+  "heroAlt": "显示 APU 和内存芯片的 PlayStation 4 主板",
+  "searchKeywords": [
+    "shadPS4",
+    "内核",
+    "POSIX",
+    "错误处理",
+    "模拟准确性",
+    "libkernel",
+    "HLE"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "core": "核心"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5836",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "为何内核返回错误的错误代码"
+    },
+    {
+      "type": "paragraph",
+      "text": "此前，shadPS4 的内核实现直接从内核函数返回 ORBIS_* 错误代码。在真实的 PlayStation 4 上，内核返回标准的 POSIX 错误编号（如 EINVAL、ENOMEM、EPERM），用户空间的 libkernel 库将这些转换为游戏所期望的 ORBIS_* 值。由于内核直接返回 ORBIS 代码，模拟器将两个不同的层级合二为一，这可能导致游戏或系统软件在不同特权级别检查错误值时出现细微的不匹配。"
+    },
+    {
+      "type": "heading",
+      "text": "新 KernelError 枚举的工作原理"
+    },
+    {
+      "type": "paragraph",
+      "text": "在 `src/core/kernel/errno.h` 中新增了 `KernelError` 枚举，将每个 POSIX 错误定义为类型化常量（例如 `KernelError::Inval` 对应 EINVAL，`KernelError::NoMem` 对应 ENOMEM）。超过 50 个文件得到更新：设备驱动、块池、内存预算管理器、动态加载器和执行路径现在返回 `KernelError` 而非原始的 `s32` ORBIS 值。转换为 ORBIS 代码的工作现发生在 HLE libkernel 层，完全符合硬件行为。自动化的查找替换处理了大部分迁移，随后进行了人工清理。"
+    },
+    {
+      "type": "heading",
+      "text": "这对玩家和兼容性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "在系统调用后检查错误代码的游戏现在将看到与真实 PS4 内核产生的相同值。这修复了标题可能基于特定 errno 值分支，或中间件比较内核与用户空间错误表示的边缘情况。由于 HLE 层仍然发出游戏期望的 ORBIS_* 代码，现有兼容性得以保留，同时内部架构变得更加忠实。无需用户可见的配置。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与后续步骤"
+    },
+    {
+      "type": "paragraph",
+      "text": "此更改纯属结构性；未添加新功能。可通过运行触发异常错误路径的游戏（例如内存不足分配、无效文件描述符或权限检查）来验证正确性，并确认其行为与之前完全一致。开发者还可添加单元测试，直接调用内核入口点并断言返回的 `KernelError` 符合 POSIX 规范。未来工作可将相同模式扩展到仍使用临时错误整数的其他内核子系统。"
+    }
+  ]
+}

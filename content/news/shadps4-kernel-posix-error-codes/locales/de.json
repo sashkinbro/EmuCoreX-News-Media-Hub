@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-kernel-posix-error-codes",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "shadPS4-Kernel gibt jetzt POSIX-Fehler statt ORBIS-Codes zurück",
+  "summary": "Die Kernel-Ebene wurde überarbeitet, um standardmäßige POSIX-Fehlercodes zurückzugeben, wobei die Konvertierung in PlayStation-4-ORBIS-Fehler in die Userspace-libkernel-HLE-Ebene verschoben wurde. Dies entspricht der echten Konsolenarchitektur und verbessert die Emulationsgenauigkeit.",
+  "heroAlt": "PlayStation 4 Mainboard mit APU und Speicherchips",
+  "searchKeywords": [
+    "shadPS4",
+    "Kernel",
+    "POSIX",
+    "Fehlerbehandlung",
+    "Emulationsgenauigkeit",
+    "libkernel",
+    "HLE"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Kern"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 Pull Request #5836",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Warum der Kernel falsche Fehlercodes zurückgab"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bisher gab die Kernel-Implementierung von shadPS4 ORBIS_*-Fehlercodes direkt aus Kernel-Funktionen zurück. Auf einer echten PlayStation 4 gibt der Kernel standardmäßige POSIX-Fehlernummern zurück (wie EINVAL, ENOMEM, EPERM), und die Userspace-Bibliothek libkernel übersetzt diese in die ORBIS_*-Werte, die Spiele erwarten. Indem der Emulator ORBIS-Codes vom Kernel zurückgab, fasste er zwei unterschiedliche Ebenen zu einer zusammen, was zu subtilen Unstimmigkeiten führen konnte, wenn Spiele oder Systemsoftware Fehlerwerte auf unterschiedlichen Berechtigungsebenen prüfen."
+    },
+    {
+      "type": "heading",
+      "text": "Wie der neue KernelError-Enum funktioniert"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ein neuer `KernelError`-Enum in `src/core/kernel/errno.h` definiert jeden POSIX-Fehler als typisierte Konstante (z. B. `KernelError::Inval` für EINVAL, `KernelError::NoMem` für ENOMEM). Über 50 Dateien wurden aktualisiert: Gerätetreiber, der Block-Pool, der Speicherbudget-Manager, der dynamische Loader und die Exec-Pfade geben nun `KernelError` anstelle von rohen `s32`-ORBIS-Werten zurück. Die Konvertierung in ORBIS-Codes erfolgt nun in der HLE-libkernel-Ebene, genau wie auf der Hardware. Ein automatisierter Suchen-Ersetzen-Durchlauf übernahm die Massenmigration, gefolgt von manueller Bereinigung."
+    },
+    {
+      "type": "heading",
+      "text": "Was sich für Spieler und Kompatibilität ändert"
+    },
+    {
+      "type": "paragraph",
+      "text": "Spiele, die nach Systemaufrufen Fehlercodes prüfen, sehen nun dieselben Werte, die ein echter PS4-Kernel erzeugt. Dies behebt Randfälle, in denen ein Titel basierend auf einem bestimmten errno-Wert verzweigt, oder Middleware Kernel- und Userspace-Fehlerdarstellungen vergleicht. Da die HLE-Ebene weiterhin die von Spielen erwarteten ORBIS_*-Codes ausgibt, bleibt die bestehende Kompatibilität erhalten, während die interne Architektur originalgetreuer wird. Keine für den Benutzer sichtbare Konfiguration ist erforderlich."
+    },
+    {
+      "type": "heading",
+      "text": "Verifizierung und nächste Schritte"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Änderung ist rein strukturell; es wurden keine neuen Funktionen hinzugefügt. Die Korrektheit kann durch das Ausführen von Spielen verifiziert werden, die ungewöhnliche Fehlerpfade durchlaufen – beispielsweise Out-of-Memory-Allokationen, ungültige Dateideskriptoren oder Berechtigungsprüfungen – und bestätigt wird, dass sie sich identisch wie zuvor verhalten. Entwickler können auch Unit-Tests hinzufügen, die Kernel-Einstiegspunkte direkt aufrufen und prüfen, ob der zurückgegebene `KernelError` der POSIX-Spezifikation entspricht. Zukünftige Arbeiten könnten das gleiche Muster auf andere Kernel-Subsysteme ausweiten, die noch ad-hoc-Fehlerganzzahlen verwenden."
+    }
+  ]
+}

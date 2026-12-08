@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "shadps4-kernel-posix-error-codes",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Kernel shadPS4 Sekarang Mengembalikan Error POSIX Alih-alih Kode ORBIS",
+  "summary": "Lapisan kernel telah direfaktor untuk mengembalikan kode error POSIX standar, dengan konversi ke error ORBIS PlayStation 4 dipindahkan ke lapisan HLE libkernel userspace. Hal ini cocok dengan arsitektur konsol asli dan meningkatkan akurasi emulasi.",
+  "heroAlt": "Motherboard PlayStation 4 menampilkan APU dan chip memori",
+  "searchKeywords": [
+    "shadPS4",
+    "kernel",
+    "POSIX",
+    "penanganan error",
+    "akurasi emulasi",
+    "libkernel",
+    "HLE"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "core": "Inti"
+  },
+  "sourceLabels": {
+    "change": "shadPS4 pull request #5836",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mengapa Kernel Mengembalikan Kode Error yang Salah"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sebelumnya, implementasi kernel shadPS4 mengembalikan kode error ORBIS_* langsung dari fungsi kernel. Pada PlayStation 4 asli, kernel mengembalikan nomor error POSIX standar (seperti EINVAL, ENOMEM, EPERM), dan pustaka libkernel userspace menerjemahkannya menjadi nilai ORBIS_* yang diharapkan game. Dengan mengembalikan kode ORBIS dari kernel, emulator menggabungkan dua lapisan berbeda menjadi satu, yang dapat menyebabkan ketidakcocokan halus ketika game atau perangkat lunak sistem memeriksa nilai error di tingkat hak istimewa yang berbeda."
+    },
+    {
+      "type": "heading",
+      "text": "Cara Kerja Enum KernelError Baru"
+    },
+    {
+      "type": "paragraph",
+      "text": "Enum `KernelError` baru di `src/core/kernel/errno.h` mendefinisikan setiap error POSIX sebagai konstanta bertipe (misalnya, `KernelError::Inval` untuk EINVAL, `KernelError::NoMem` untuk ENOMEM). Lebih dari 50 file diperbarui: driver perangkat, block pool, manajer anggaran memori, dynamic loader, dan jalur exec kini mengembalikan `KernelError` alih-alih nilai `s32` ORBIS mentah. Konversi ke kode ORBIS kini terjadi di lapisan HLE libkernel, persis seperti pada perangkat keras. Pass find-replace otomatis menangani migrasi massal, diikuti oleh pembersihan manual."
+    },
+    {
+      "type": "heading",
+      "text": "Apa yang Berubah untuk Pemain dan Kompatibilitas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Game yang memeriksa kode error setelah panggilan sistem akan melihat nilai yang sama seperti yang dihasilkan kernel PS4 asli. Ini memperbaiki kasus tepi di mana sebuah judul mungkin bercabang pada nilai errno tertentu, atau di mana middleware membandingkan representasi error kernel dan userspace. Karena lapisan HLE tetap mengeluarkan kode ORBIS_* yang diharapkan game, kompatibilitas yang ada dipertahankan sementara arsitektur internal menjadi lebih setia. Tidak diperlukan konfigurasi yang terlihat pengguna."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Langkah Selanjutnya"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perubahan ini bersifat struktural murni; tidak ada fitur baru yang ditambahkan. Kebenaran dapat diverifikasi dengan menjalankan game yang menguji jalur error tidak biasa — misalnya, alokasi out-of-memory, deskriptor file tidak valid, atau pemeriksaan izin — dan mengonfirmasi mereka berperilaku identik seperti sebelumnya. Pengembang juga dapat menambahkan tes unit yang memanggil titik masuk kernel secara langsung dan menegaskan `KernelError` yang dikembalikan sesuai spesifikasi POSIX. Pekerjaan mendatang mungkin memperluas pola yang sama ke subsistem kernel lain yang masih menggunakan integer error ad-hoc."
+    }
+  ]
+}
