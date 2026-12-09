@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-fix-unnormalized-3d-texture-scaling",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 corrige la mise à l'échelle des coordonnées de texture 3D dans le cache de texture RSX",
+  "summary": "Une correction de la mise à l'échelle des coordonnées de texture 3D non normalisées dans RPCS3 résout les animations de vagues d'eau défectueuses dans des titres comme Killzone 3 et Resistance 2.",
+  "heroAlt": "Une console Sony PlayStation 3 montrant son boîtier et ses ports sur un fond uni.",
+  "searchKeywords": [
+    "RPCS3",
+    "PlayStation 3",
+    "RSX",
+    "cache de texture",
+    "texture cache",
+    "textures 3D",
+    "3D textures",
+    "Killzone 3",
+    "Resistance 2"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #19779",
+    "implementation": "Correctif et examen"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mise à l'échelle de profondeur défectueuse dans l'échantillonnage de texture"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dans le pipeline graphique RSX de RPCS3, les coordonnées de texture peuvent être échantillonnées en utilisant des valeurs non normalisées plutôt que les coordonnées UV standard de zéro à un. À l'intérieur de la routine de chargement du cache de texture, l'émulateur calculait les facteurs d'échelle des coordonnées avant de décoder les attributs réels de la texture. Comme les attributs tels que la profondeur n'étaient pas encore renseignés, la profondeur était enregistrée comme étant nulle. La division par zéro entraînait l'évaluation du facteur d'échelle de profondeur à l'infini, forçant chaque recherche d'échantillon ultérieure à atteindre exactement la même tranche d'une texture 3D. Ce défaut, introduit en tant que régression par une modification antérieure, a provoqué la rupture des effets volumétriques, éliminant notamment le déplacement des vagues sur les surfaces d'eau dans des jeux comme Killzone 3 et Resistance 2."
+    },
+    {
+      "type": "heading",
+      "text": "Réorganisation de la validation et des calculs d'échelle"
+    },
+    {
+      "type": "paragraph",
+      "text": "La pull request résout la défaillance des coordonnées en déplaçant la routine de mise à l'échelle non normalisée pour qu'elle s'exécute après que les dimensions de la texture ont été décodées et validées. Avec les dimensions décodées en un seul passage, le calcul reçoit des valeurs de profondeur, de hauteur et de largeur valides. Le correctif affine également la mise à l'échelle de la largeur pour diviser par la largeur capturée avant les ajustements de pas (pitch), empêchant le facteur d'échelle d'appliquer deux fois la correction de pas. De plus, les cubemaps non normalisées sont explicitement exclues de la mise à l'échelle. Comme l'échantillonnage des cubemaps repose sur des vecteurs directionnels plutôt que sur des coordonnées planaires, l'application d'échelles non uniformes pourrait faire pivoter par erreur la direction de recherche, et le comportement réel du matériel PlayStation 3 pour les cubemaps non normalisées reste invérifié."
+    },
+    {
+      "type": "heading",
+      "text": "Restauration visuelle dans les jeux affectés"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour les joueurs utilisant Killzone 3 ou Resistance 2, la correction restaure le mouvement fonctionnel des vagues sur les étendues d'eau. Comme le cache de texture RSX peut désormais mettre à l'échelle correctement les coordonnées de profondeur sur toutes les tranches de volume, les shaders du jeu lisent les données de déplacement dynamique de surface comme prévu initialement par les programmeurs du moteur. Les surfaces d'eau qui semblaient auparavant complètement plates ou immobiles retrouvent leur géométrie de vague basée sur la profondeur. La correction de l'ordre des opérations à l'intérieur de la logique de chargement de texture garantit que les recherches de volume sont conformes au comportement graphique attendu sans nécessiter plusieurs cycles de décodage ni injecter de surcharge de traitement supplémentaire dans le chemin de rendu RSX."
+    },
+    {
+      "type": "heading",
+      "text": "Démasquage des artefacts de grille secondaires"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bien que la restauration d'une mise à l'échelle de profondeur appropriée ramène les animations de vagues, elle a également exposé un problème de rendu secondaire où un motif de grille visible se superpose aux vagues d'eau. Une solution de contournement proposée par accrochage de coordonnées (coordinate-snapping) destinée à masquer la grille a été délibérément supprimée de la pull request. Les développeurs de l'émulation ont déterminé que la grille est un défaut indépendant qui était auparavant masqué lorsque la mise à l'échelle de la profondeur était défectueuse. Plutôt que d'appliquer une solution de contournement artificielle qui pourrait masquer le fonctionnement réel du matériel, l'équipe de RPCS3 suivra le motif de grille séparément et analysera le comportement à l'aide de tests dédiés exécutés sur du matériel PlayStation 3 original."
+    }
+  ]
+}

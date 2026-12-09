@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-fix-unnormalized-3d-texture-scaling",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 korrigiert 3D-Texturkoordinatenskalierung im RSX-Textur-Cache",
+  "summary": "Eine Fehlerbehebung für die nicht normalisierte 3D-Texturkoordinatenskalierung in RPCS3 löst fehlerhafte Wasserwellenanimationen in Titeln wie Killzone 3 und Resistance 2.",
+  "heroAlt": "Eine Sony PlayStation 3 Konsole, die ihr Gehäuse und ihre Anschlüsse vor einem schlichten Hintergrund zeigt.",
+  "searchKeywords": [
+    "RPCS3",
+    "PlayStation 3",
+    "RSX",
+    "Textur-Cache",
+    "3D-Texturen",
+    "Killzone 3",
+    "Resistance 2",
+    "Grafik"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 Pull Request #19779",
+    "implementation": "Patch und Überprüfung"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Fehlerhafte Tiefenskalierung beim Textur-Sampling"
+    },
+    {
+      "type": "paragraph",
+      "text": "In der RSX-Grafik-Pipeline von RPCS3 können Texturkoordinaten unter Verwendung von nicht normalisierten Werten anstelle von standardmäßigen Null-bis-Eins-UV-Koordinaten abgetastet werden. Innerhalb der Textur-Cache-Upload-Routine berechnete der Emulator die Koordinatenskalierungsfaktoren, bevor die tatsächlichen Attribute der Textur dekodiert wurden. Da Attribute wie die Tiefe noch nicht eingetragen waren, wurde die Tiefe als Null registriert. Die Division durch Null führte dazu, dass der Tiefenskalierungsfaktor als unendlich ausgewertet wurde, was dazu führte, dass jeder nachfolgende Sampling-Abruf denselben Ausschnitt einer 3D-Textur traf. Dieser Defekt, der als Regression durch eine frühere Änderung eingeführt wurde, führte zum Ausfall volumetrischer Effekte und eliminierte insbesondere die Wellenverdrängung auf Wasseroberflächen in Spielen wie Killzone 3 und Resistance 2."
+    },
+    {
+      "type": "heading",
+      "text": "Neuanordnung von Validierung und Skalierungsberechnungen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Pull Request löst den Koordinatenfehler, indem die Routine für die nicht normalisierte Skalierung so verschoben wird, dass sie erst ausgeführt wird, nachdem die Texturdimensionen dekodiert und validiert wurden. Da die Dimensionen in einem einzigen Durchgang dekodiert werden, erhält die Berechnung gültige Tiefen-, Höhen- und Breitenwerte. Der Patch verfeinert zudem die Breitenskalierung, indem er durch die vor den Pitch-Anpassungen erfasste Breite dividiert, was verhindert, dass der Skalierungsfaktor die Pitch-Korrektur doppelt anwendet. Darüber hinaus sind nicht normalisierte Cubemaps explizit von der Skalierung ausgenommen. Da das Cubemap-Sampling auf Richtungsvektoren anstatt auf planaren Koordinaten basiert, könnte die Anwendung nicht einheitlicher Skalierungen die Suchrichtung fälschlicherweise rotieren, und das tatsächliche Verhalten der PlayStation 3 Hardware für nicht normalisierte Cubemaps bleibt unbestätigt."
+    },
+    {
+      "type": "heading",
+      "text": "Visuelle Wiederherstellung in betroffenen Spielen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Für Spieler, die Killzone 3 oder Resistance 2 ausführen, stellt die Korrektur die funktionale Wellenbewegung auf Gewässern wieder her. Da der RSX-Textur-Cache nun Tiefenkoordinaten über alle Volumen-Slices hinweg korrekt skalieren kann, lesen Spiel-Shader dynamische Oberflächenverdrängungsdaten so, wie es von den Engine-Programmierern ursprünglich beabsichtigt war. Wasseroberflächen, die zuvor völlig flach oder bewegungslos erschienen, erhalten ihre tiefenabhängige Wellengeometrie zurück. Die Korrektur der Operationsreihenfolge innerhalb der Textur-Upload-Logik stellt sicher, dass Volumenabrufe dem erwarteten Grafikverhalten entsprechen, ohne dass mehrere Dekodierungszyklen erforderlich sind oder zusätzlicher Verarbeitungsaufwand in den RSX-Rendering-Pfad eingefügt wird."
+    },
+    {
+      "type": "heading",
+      "text": "Aufdeckung sekundärer Gitterartefakte"
+    },
+    {
+      "type": "paragraph",
+      "text": "Während die Wiederherstellung der korrekten Tiefenskalierung die Wellenanimationen zurückbringt, legte sie auch ein sekundäres Rendering-Problem offen, bei dem ein sichtbares Gittermuster über den Wasserwellen liegt. Eine vorgeschlagene Lösung mittels Koordinaten-Snapping, die das Gitter verbergen sollte, wurde absichtlich aus dem Pull Request entfernt. Emulationsentwickler stellten fest, dass das Gitter ein unabhängiger Fehler ist, der zuvor verborgen blieb, während die Tiefenskalierung defekt war. Anstatt eine künstliche Snapping-Lösung anzuwenden, die verschleiern könnte, wie die Hardware tatsächlich funktioniert, wird das RPCS3-Team das Gittermuster separat verfolgen und das Verhalten mithilfe dedizierter Tests analysieren, die auf originaler PlayStation 3 Hardware ausgeführt werden."
+    }
+  ]
+}

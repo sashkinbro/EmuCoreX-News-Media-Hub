@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-fix-unnormalized-3d-texture-scaling",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 corrige o escalonamento de coordenadas de textura 3D no cache de textura do RSX",
+  "summary": "Uma correção no escalonamento de coordenadas de textura 3D não normalizadas no RPCS3 resolve animações de ondas de água corrompidas em títulos como Killzone 3 e Resistance 2.",
+  "heroAlt": "Um console Sony PlayStation 3 exibindo sua carcaça e portas em um fundo simples.",
+  "searchKeywords": [
+    "RPCS3",
+    "PlayStation 3",
+    "RSX",
+    "cache de textura",
+    "texturas 3D",
+    "Killzone 3",
+    "Resistance 2"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Pull request #19779 do RPCS3",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Escalonamento de profundidade corrompido na amostragem de textura"
+    },
+    {
+      "type": "paragraph",
+      "text": "No pipeline gráfico RSX do RPCS3, as coordenadas de textura podem ser amostradas usando valores não normalizados em vez das coordenadas UV padrão de zero a um. Dentro da rotina de upload do cache de textura, o emulador calculava os fatores de escala das coordenadas antes de decodificar os atributos reais da textura. Como atributos como profundidade ainda não estavam preenchidos, a profundidade era registrada como zero. A divisão por zero fazia com que o fator de escala de profundidade fosse avaliado como infinito, forçando cada busca de amostra subsequente a atingir exatamente a mesma fatia de uma textura 3D. Esse defeito, introduzido como uma regressão de uma alteração anterior, causou a quebra de efeitos volumétricos, eliminando notavelmente o deslocamento de ondas em superfícies de água em jogos como Killzone 3 e Resistance 2."
+    },
+    {
+      "type": "heading",
+      "text": "Reordenamento da validação e cálculos de escala"
+    },
+    {
+      "type": "paragraph",
+      "text": "O pull request resolve a falha nas coordenadas movendo a rotina de escalonamento não normalizado para ser executada após as dimensões da textura serem decodificadas e validadas. Com as dimensões decodificadas em uma única passagem, o cálculo recebe valores válidos de profundidade, altura e largura. O patch também refina o escalonamento de largura para dividir pela largura capturada antes dos ajustes de pitch, evitando que o fator de escala aplique a correção de pitch duas vezes. Além disso, cubemaps não normalizados são explicitamente excluídos do escalonamento. Como a amostragem de cubemap depende de vetores direcionais em vez de coordenadas planares, aplicar escalas não uniformes poderia rotacionar erroneamente a direção da busca, e o comportamento genuíno do hardware do PlayStation 3 para cubemaps não normalizados permanece não verificado."
+    },
+    {
+      "type": "heading",
+      "text": "Restauração visual nos jogos afetados"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para jogadores executando Killzone 3 ou Resistance 2, a correção restaura o movimento funcional das ondas em corpos d'água. Como o cache de textura do RSX agora pode escalar as coordenadas de profundidade corretamente em todas as fatias de volume, os shaders dos jogos leem os dados de deslocamento de superfície dinâmicos conforme pretendido originalmente pelos programadores da engine. Superfícies de água que anteriormente pareciam completamente planas ou imóveis recuperam sua geometria de onda baseada em profundidade. Corrigir a ordem das operações dentro da lógica de upload de textura garante que as buscas de volume estejam em conformidade com o comportamento gráfico esperado, sem exigir múltiplos ciclos de decodificação ou injetar sobrecarga de processamento extra no caminho de renderização do RSX."
+    },
+    {
+      "type": "heading",
+      "text": "Revelando artefatos de grade secundários"
+    },
+    {
+      "type": "paragraph",
+      "text": "Embora restaurar o escalonamento de profundidade adequado traga de volta as animações de ondas, isso também expôs um problema de renderização secundário onde um padrão de grade visível se sobrepõe às ondas da água. Uma solução alternativa de ajuste de coordenadas (coordinate-snapping) proposta para ocultar a grade foi removida deliberadamente do pull request. Os desenvolvedores da emulação determinaram que a grade é uma falha independente que estava oculta anteriormente enquanto o escalonamento de profundidade estava corrompido. Em vez de aplicar uma solução artificial que poderia obscurecer como o hardware realmente funciona, a equipe do RPCS3 rastreará o padrão de grade separadamente e analisará o comportamento usando testes dedicados executados em hardware original do PlayStation 3."
+    }
+  ]
+}

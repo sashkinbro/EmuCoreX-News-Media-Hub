@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-fix-unnormalized-3d-texture-scaling",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 Corrects 3D Texture Coordinate Scaling in RSX Texture Cache",
+  "summary": "A fix to unnormalized 3D texture coordinate scaling in RPCS3 resolves broken water wave animations in titles like Killzone 3 and Resistance 2.",
+  "heroAlt": "A Sony PlayStation 3 console showing its casing and ports on a plain background.",
+  "searchKeywords": [
+    "RPCS3",
+    "PlayStation 3",
+    "RSX",
+    "texture cache",
+    "3D textures",
+    "Killzone 3",
+    "Resistance 2"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #19779",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Broken Depth Scaling in Texture Sampling"
+    },
+    {
+      "type": "paragraph",
+      "text": "In RPCS3's RSX graphics pipeline, texture coordinates can be sampled using unnormalized values rather than standard zero-to-one UV coordinates. Inside the texture cache upload routine, the emulator computed the coordinate scale factors before decoding the texture's actual attributes. Because attributes like depth were not yet populated, depth registered as zero. Dividing by zero caused the depth scale factor to evaluate to infinity, forcing every subsequent sample lookup to hit the exact same slice of a 3D texture. This defect, introduced as a regression from an earlier change, caused volumetric effects to break, notably eliminating wave displacement on water surfaces in games like Killzone 3 and Resistance 2."
+    },
+    {
+      "type": "heading",
+      "text": "Reordering Validation and Scale Calculations"
+    },
+    {
+      "type": "paragraph",
+      "text": "The pull request resolves the coordinate breakdown by moving the unnormalized scaling routine to run after the texture dimensions are decoded and validated. With the dimensions decoded in a single pass, the calculation receives valid depth, height, and width values. The patch also refines width scaling to divide by the width captured prior to pitch adjustments, preventing the scale factor from applying the pitch correction twice. Furthermore, unnormalized cubemaps are explicitly excluded from scaling. Because cubemap sampling relies on directional vectors rather than planar coordinates, applying non-uniform scales could erroneously rotate the lookup direction, and genuine PlayStation 3 hardware behavior for unnormalized cubemaps remains unverified."
+    },
+    {
+      "type": "heading",
+      "text": "Visual Restoration in Affected Games"
+    },
+    {
+      "type": "paragraph",
+      "text": "For players running Killzone 3 or Resistance 2, the correction restores functional wave movement across bodies of water. Because the RSX texture cache can now scale depth coordinates properly across all volume slices, game shaders read dynamic surface displacement data as originally intended by the engine programmers. Water surfaces that previously appeared completely flat or motionless regain their depth-driven wave geometry. Correcting the order of operations inside the texture upload logic ensures that volume lookups conform to expected graphics behavior without requiring multiple decode cycles or injecting extra processing overhead into the RSX rendering path."
+    },
+    {
+      "type": "heading",
+      "text": "Unmasking Secondary Grid Artifacts"
+    },
+    {
+      "type": "paragraph",
+      "text": "While restoring proper depth scaling brings wave animations back, it also exposed a secondary rendering issue where a visible grid pattern overlays the water waves. A proposed coordinate-snapping workaround intended to hide the grid was deliberately removed from the pull request. Emulation developers determined that the grid is an independent flaw that was previously hidden while depth scaling was broken. Rather than applying an artificial snapping workaround that might obscure how the hardware truly functions, the RPCS3 team will track the grid pattern separately and analyze the behavior using dedicated tests executed on original PlayStation 3 hardware."
+    }
+  ]
+}

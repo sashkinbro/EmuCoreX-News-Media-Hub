@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-fix-unnormalized-3d-texture-scaling",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 修复了 RSX 纹理缓存中的 3D 纹理坐标缩放问题",
+  "summary": "RPCS3 对非归一化 3D 纹理坐标缩放的修复解决了 Killzone 3 和 Resistance 2 等游戏中水面波纹动画损坏的问题。",
+  "heroAlt": "一台展示其外壳和接口的索尼 PlayStation 3 主机，背景简洁。",
+  "searchKeywords": [
+    "RPCS3",
+    "PlayStation 3",
+    "RSX",
+    "texture cache",
+    "纹理缓存",
+    "3D textures",
+    "3D 纹理",
+    "Killzone 3",
+    "Resistance 2"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 PR #19779",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "纹理采样中损坏的深度缩放"
+    },
+    {
+      "type": "paragraph",
+      "text": "在 RPCS3 的 RSX 图形流水线中，纹理坐标可以使用非归一化值进行采样，而不是标准的 0 到 1 UV 坐标。在纹理缓存上传例程中，模拟器在解码纹理的实际属性之前计算了坐标缩放因子。由于深度等属性尚未填充，深度被记录为零。除以零导致深度缩放因子计算为无穷大，迫使后续的每一次采样查找都命中 3D 纹理的同一个切片。这一缺陷是早期更改引入的回归问题，导致体积效果损坏，特别是消除了 Killzone 3 和 Resistance 2 等游戏中水面的波浪位移效果。"
+    },
+    {
+      "type": "heading",
+      "text": "重新排序验证与缩放计算"
+    },
+    {
+      "type": "paragraph",
+      "text": "该 PR 通过将非归一化缩放例程移动到纹理维度解码和验证之后运行，解决了坐标崩溃问题。通过单次传递解码维度，计算过程可以接收到有效的深度、高度和宽度值。该补丁还优化了宽度缩放，使其除以在间距（pitch）调整之前捕获的宽度，防止缩放因子对间距校正应用两次。此外，非归一化立方体贴图（cubemaps）被明确排除在缩放之外。由于立方体贴图采样依赖于方向向量而非平面坐标，应用非均匀缩放可能会错误地旋转查找方向，且 PlayStation 3 原始硬件对于非归一化立方体贴图的行为仍未得到验证。"
+    },
+    {
+      "type": "heading",
+      "text": "受影响游戏中的视觉还原"
+    },
+    {
+      "type": "paragraph",
+      "text": "对于运行 Killzone 3 或 Resistance 2 的玩家，此修复还原了水体中功能正常的波浪运动。由于 RSX 纹理缓存现在可以正确地在所有体积切片上缩放深度坐标，游戏着色器能够按照引擎程序员最初的意图读取动态表面位移数据。之前看起来完全平坦或静止的水面恢复了其由深度驱动的波浪几何形状。纠正纹理上传逻辑中的操作顺序，确保了体积查找符合预期的图形行为，而无需多次解码循环，也不会在 RSX 渲染路径中注入额外的处理开销。"
+    },
+    {
+      "type": "heading",
+      "text": "揭示次要网格伪影"
+    },
+    {
+      "type": "paragraph",
+      "text": "虽然恢复正确的深度缩放带回了波浪动画，但也暴露了一个次要的渲染问题，即水波上覆盖着可见的网格图案。原定用于隐藏网格的坐标对齐（coordinate-snapping）变通方案已从 PR 中被刻意移除。模拟开发人员确定该网格是一个独立的缺陷，在深度缩放损坏时被掩盖了。RPCS3 团队决定不采用可能掩盖硬件真实运行机制的人为对齐变通方案，而是将单独追踪该网格图案，并使用在 PlayStation 3 原始硬件上执行的专门测试来分析其行为。"
+    }
+  ]
+}
