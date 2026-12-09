@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-implement-nv2a-yb16ya16-texture-formats",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Xemu 在各渲染器中实现了 NV2A YB16YA16 纹理格式",
+  "summary": "Xemu 在其 OpenGL 和 Vulkan 图形后端中增加了对双通道 16 位 YB16YA16 纹理的支持，防止了 NV2A 硬件合规性测试套件中的崩溃问题。",
+  "heroAlt": "原版黑色 Xbox 主机的顶部外壳和控制器接口。",
+  "searchKeywords": [
+    "xemu",
+    "nv2a",
+    "texture formats",
+    "纹理格式",
+    "vulkan",
+    "opengl",
+    "pgraph",
+    "xbox emulation",
+    "Xbox 模拟"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #3206",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "缺失的双通道 16 位颜色格式"
+    },
+    {
+      "type": "paragraph",
+      "text": "初代 Xbox 中搭载的 NV2A 图形处理器支持多种纹理格式，包括每个分量 16 位的专用双通道表示法。在 xemu 中，两种特定的纹理格式变体——混合（swizzled）的 SZ_YB_16_YA_16 和线性（linear）的 LU_IMAGE_YB16YA16——在 GPU 寄存器定义和后端渲染管线中完全未被映射。当客户机软件尝试采样或配置这些每像素 32 位的格式时，图形管线缺乏正确的格式定义。这种遗漏导致每当专门的 NV2A 硬件验证测试套件调用这些特定的纹理布局时，模拟器就会崩溃。"
+    },
+    {
+      "type": "heading",
+      "text": "后端架构与管线处理"
+    },
+    {
+      "type": "paragraph",
+      "text": "为了实现这些格式，xemu 现在在其 Kelvin 颜色格式表中注册了混合和线性两种 YB16YA16 模式。在 OpenGL 渲染器中，这些格式映射为使用 GL_RG16 的 16 位双分量纹理，而 Vulkan 后端则使用 VK_FORMAT_R16G16_UNORM。像素着色器状态跟踪经过了重构，将单一布尔标志替换为扩展的纹理编码枚举，使着色器能够清晰地将标准纹理与 YB16YA16 和打包深度格式等自定义编码区分开来。此外，新的转换逻辑将 32 位打包边界颜色拆分为单独的 16 位 YA 和 YB 通道，并归一化为浮点值以进行边界钳位。"
+    },
+    {
+      "type": "heading",
+      "text": "对兼容性和测试的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "虽然目前尚未发现缺乏 YB16YA16 纹理支持会导致商业 Xbox 游戏运行中断，但精确的硬件还原要求处理每一个有效的 GPU 状态。硬件测试项目依赖于完整的寄存器覆盖率来验证模拟器的行为是否与真实芯片完全一致。通过添加这些定义及其采样逻辑，xemu 消除了此前因缺失格式枚举而触发的崩溃。开发人员和测试人员现在可以运行自动化测试套件而不会出现意外中断，确保图形引擎即使在商业软件很少使用的情况下，也能优雅地处理不常见的纹理组合。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与测试套件覆盖"
+    },
+    {
+      "type": "paragraph",
+      "text": "这些新添加纹理格式的正确行为通过开源的 nxdk_pgraph_tests 测试框架进行了验证。具体而言，纹理格式测试套件会根据直接从真实 Xbox 硬件捕获的黄金参考图像，验证像素颜色获取和边界颜色的行为。未来的图形验证将继续监测纹理混合或过滤边缘情况等细微的采样细微差别是否与物理 NV2A 芯片的输出保持一致。确保测试套件能够顺利运行而不崩溃，为 xemu 继续扩展其 Vulkan 和 OpenGL 图形管线提供了稳定的基础。"
+    }
+  ]
+}
