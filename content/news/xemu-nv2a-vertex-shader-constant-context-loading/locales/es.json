@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-nv2a-vertex-shader-constant-context-loading",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Corrección de la persistencia de constantes de sombreador de vértices durante cambios de contexto",
+  "summary": "xemu ahora sincroniza correctamente las constantes de sombreador de vértices cuando el procesador gráfico NV2A cambia de contexto, evitando que datos obsoletos afecten al renderizado en títulos que dependen de la inicialización a nivel de hardware.",
+  "heroAlt": "Una vista de cerca de la placa base interna y el disipador de calor de una consola Xbox original.",
+  "searchKeywords": [
+    "xemu",
+    "emulación de xbox",
+    "xbox emulation",
+    "nv2a",
+    "pgraph",
+    "vertex shader",
+    "sombreador de vértices",
+    "graphics context",
+    "contexto gráfico",
+    "hardware accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #3216",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Datos obsoletos en la tubería gráfica"
+    },
+    {
+      "type": "paragraph",
+      "text": "El procesador gráfico NV2A de la consola Xbox original depende de un sistema de gestión de estado específico conocido como PGRAPH. Cuando el hardware cambia entre diferentes contextos gráficos, se espera que actualice varios registros y estructuras de datos para que coincidan con los requisitos de la tarea entrante. Anteriormente, xemu no lograba actualizar correctamente las constantes de sombreador de vértices (VSH) durante estas transiciones de contexto. En lugar de ser reemplazadas por los valores definidos en el contexto entrante, las constantes de la operación anterior permanecían en la memoria. Estos datos obsoletos provocaban un comportamiento de renderizado impredecible, ya que la GPU intentaba procesar la geometría utilizando parámetros matemáticos destinados a una escena o aplicación completamente diferente."
+    },
+    {
+      "type": "heading",
+      "text": "Implementación de la lógica de activación de contexto"
+    },
+    {
+      "type": "paragraph",
+      "text": "La resolución técnica implica modificar la función pgraph_write dentro de la implementación de NV2A del emulador. Específicamente, cuando se emite el comando NV_PGRAPH_CHANNEL_CTX_TRIGGER_READ_IN, el emulador identifica ahora la dirección de memoria correcta para el contexto entrante. Luego, calcula el desplazamiento para las constantes de sombreador de vértices —determinado en 0x231C— e itera a través de la matriz de constantes para cargar los valores nuevos directamente en el estado de PGRAPH. Esto asegura que los sombreadores programables y la Interfaz de Datos de Registro (RDI) tengan acceso a los datos correctos inmediatamente después del cambio de contexto, replicando el comportamiento del hardware físico donde el contexto entrante reemplaza las constantes existentes."
+    },
+    {
+      "type": "heading",
+      "text": "Mejora de la precisión visual para los jugadores"
+    },
+    {
+      "type": "paragraph",
+      "text": "Este cambio soluciona directamente varios errores de renderizado de larga duración en diversos títulos. Muchos juegos de Xbox fueron diseñados bajo la suposición de que un cambio de contexto inicializaría automáticamente las constantes necesarias, permitiendo a los desarrolladores omitir la carga manual mediante comandos PGRAPH específicos. En xemu, debido a que estas constantes no se actualizaban, estos juegos a menudo mostraban geometría rota, iluminación incorrecta o efectos fallidos. Al sincronizar este estado correctamente, el emulador mejora la precisión visual para el software que utiliza cambios de contexto complejos. Esta corrección resuelve múltiples problemas rastreados donde el renderizado era previamente inconsistente o fallaba por completo debido a la presencia de datos sobrantes de fotogramas o tareas anteriores."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y refinamientos futuros"
+    },
+    {
+      "type": "paragraph",
+      "text": "La verificación de esta corrección se realizó utilizando pruebas de hardware de bajo nivel de NV2A, las cuales confirmaron que el hardware efectivamente reemplaza las constantes VSH durante las cargas de contexto. Si bien esta implementación mejora significativamente la precisión de la máquina de estados PGRAPH, aún quedan algunos matices con respecto a la Interfaz de Datos de Registro (RDI). El código actual señala que ciertos índices RDI para constantes de vértices están respaldados por la misma matriz interna en xemu, mientras que el hardware real podría manejar estos bancos con mayor aislamiento. Los desarrolladores y colaboradores pueden seguir monitoreando el comportamiento de renderizado en títulos de casos extremos para asegurar que todos los aspectos de la tubería programable de NV2A se comporten de manera precisa a nivel de ciclo en relación con el silicio original."
+    }
+  ]
+}

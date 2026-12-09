@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vram-mirror-swizzling-video-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Correcting Video Frame Swizzling in VRAM Mirrors",
+  "summary": "PPSSPP improves video playback accuracy by correctly modeling how the PSP writes movie frames to VRAM mirrors, fixing graphical glitches in titles like Tengai Makyou.",
+  "heroAlt": "A close-up of the PlayStation Portable's screen showing a vibrant cinematic scene.",
+  "searchKeywords": [
+    "PPSSPP",
+    "VRAM",
+    "swizzling",
+    "Tengai Makyou",
+    "emulation accuracy",
+    "MPEG",
+    "DMAC"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "compatibility": "Compatibility"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23304",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identifying the Mirror Mismatch"
+    },
+    {
+      "type": "paragraph",
+      "text": "The development team recently addressed a specific graphical issue in Tengai Makyou: Daiyon no Mokushiroku, where movie frames appeared as repeated vertical strips. This visual artifact occurred because the game converts movie frames into a specific VRAM mirror and subsequently draws them as textures. On original PlayStation Portable hardware, writes to the 0x04200000 and 0x04600000 mirrors are processed through a unique depth layout, regardless of whether the write originates from the CPU, the DMAC, or the color conversion engine. Previously, the emulator's color conversion wrote this data linearly, while the texture cache expected a swizzled format, leading to a fundamental mismatch in how the video data was stored and interpreted."
+    },
+    {
+      "type": "heading",
+      "text": "Implementing Mirrored Memory Logic"
+    },
+    {
+      "type": "paragraph",
+      "text": "To resolve this, the update introduces a more accurate model of the PSP's memory behavior. The sceMpegBaseCscAvc function now detects when output is bound for a swizzled VRAM mirror. For hardware renderers, the emulator swizzles the output during the conversion process to ensure compatibility with the texture cache. For the software renderer, the system now utilizes a new shared function called MemcpyDepthMirrored. This function replicates the hardware's depth layout behavior, ensuring that data written through these mirrors is stored exactly as the physical hardware would. This logic has also been extended to sceDmacMemcpy and the Media Engine's video output paths, unifying how different subsystems interact with mirrored VRAM."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on Game Compatibility"
+    },
+    {
+      "type": "paragraph",
+      "text": "The primary benefit for players is the restoration of correct cinematic playback in Tengai Makyou and potentially other titles that utilize similar VRAM mirroring techniques. By aligning the behavior of the MPEG engine and the Direct Memory Access Controller (DMAC) with the console's physical memory architecture, the emulator avoids the 'vertical striping' glitches that previously plagued these scenes. This change enhances overall rendering accuracy without requiring game-specific hacks. Players using either the hardware-accelerated backends or the software renderer will see improvements, as the fix addresses the underlying memory storage logic that governs how video frames are prepared for the graphics processor."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and Future Accuracy"
+    },
+    {
+      "type": "paragraph",
+      "text": "The accuracy of this change was verified using a new automated test case, cscmirror, which was recorded on physical hardware running firmware 6.61. This test ensures that color conversion and memory copies through the mirrors produce bit-perfect results compared to the original console. While this significantly improves video handling, some limitations remain; for example, 32-bit CPU accesses through these specific mirrors are not yet fully modeled. Developers can continue to monitor these edge cases using the updated test suite. Because the fix specifically targets writes destined for swizzled mirrors, the risk of regression in games using standard VRAM addresses is minimal, maintaining performance while increasing fidelity."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-nv2a-vertex-shader-constant-context-loading",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "修正上下文切换期间的顶点着色器常量持久化问题",
+  "summary": "xemu 现在可以在 NV2A 图形处理器切换上下文时正确同步顶点着色器常量，防止陈旧数据影响依赖硬件级初始化的游戏标题的渲染效果。",
+  "heroAlt": "初代 Xbox 主机内部主板和散热片的特写视图。",
+  "searchKeywords": [
+    "xemu",
+    "xbox emulation",
+    "xbox 模拟",
+    "nv2a",
+    "pgraph",
+    "vertex shader",
+    "顶点着色器",
+    "graphics context",
+    "图形上下文",
+    "hardware accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #3216",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "图形流水线中的陈旧数据"
+    },
+    {
+      "type": "paragraph",
+      "text": "初代 Xbox 主机中的 NV2A 图形处理器依赖于一种称为 PGRAPH 的特定状态管理系统。当硬件在不同的图形上下文之间切换时，它理应刷新各种寄存器和数据结构以匹配新任务的需求。此前，xemu 在这些上下文转换期间未能正确更新顶点着色器 (VSH) 常量。这些常量并未被新上下文定义的数值所替换，而是保留在内存中。这种陈旧数据导致了不可预测的渲染行为，因为 GPU 会尝试使用原本为完全不同的场景或应用程序设计的数学参数来处理几何图形。"
+    },
+    {
+      "type": "heading",
+      "text": "实现上下文触发逻辑"
+    },
+    {
+      "type": "paragraph",
+      "text": "该技术解决方案涉及修改模拟器 NV2A 实现中的 pgraph_write 函数。具体而言，当发出 NV_PGRAPH_CHANNEL_CTX_TRIGGER_READ_IN 命令时，模拟器现在可以识别新上下文的正确内存地址。随后，它会计算顶点着色器常量的偏移量（确定为 0x231C），并遍历常量数组，将最新的数值直接加载到 PGRAPH 状态中。这确保了可编程着色器和寄存器数据接口 (RDI) 在上下文切换后能立即访问正确的数据，从而模拟了物理硬件中新上下文替换现有常量的行为。"
+    },
+    {
+      "type": "heading",
+      "text": "提升玩家的视觉准确性"
+    },
+    {
+      "type": "paragraph",
+      "text": "此更改直接解决了多个游戏标题中长期存在的渲染错误。许多 Xbox 游戏在设计时假设上下文切换会自动初始化必要的常量，从而允许开发者跳过通过特定 PGRAPH 命令进行的手动加载。在 xemu 中，由于这些常量未被刷新，这些游戏经常会出现几何图形损坏、光照错误或特效失效的问题。通过正确同步此状态，模拟器提高了使用复杂上下文切换的软件的视觉准确性。此修复解决了多个被追踪的问题，这些问题此前因残留先前帧或任务的数据而导致渲染不一致或完全失败。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与未来改进"
+    },
+    {
+      "type": "paragraph",
+      "text": "此修复的验证是通过底层 NV2A 硬件测试进行的，测试证实了硬件确实会在上下文加载期间替换 VSH 常量。虽然此实现显著提高了 PGRAPH 状态机的准确性，但在寄存器数据接口 (RDI) 方面仍存在一些细微差别。当前代码指出，xemu 中某些用于顶点常量的 RDI 索引由同一个内部数组支持，而真实硬件可能以更独立的方式处理这些存储体。开发者和贡献者可以继续监控边缘情况游戏中的渲染行为，以确保 NV2A 可编程流水线的所有方面都能相对于原始芯片表现出周期精确的行为。"
+    }
+  ]
+}

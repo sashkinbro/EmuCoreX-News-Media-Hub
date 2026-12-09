@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-nv2a-vertex-shader-constant-context-loading",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Oprava persistence konstant vertex shaderu během přepínání kontextu",
+  "summary": "xemu nyní správně synchronizuje konstanty vertex shaderu při přepnutí kontextu grafického procesoru NV2A, čímž zabraňuje ovlivnění vykreslování zastaralými daty u titulů, které spoléhají na inicializaci na úrovni hardwaru.",
+  "heroAlt": "Detailní pohled na základní desku a chladič původní konzole Xbox.",
+  "searchKeywords": [
+    "xemu",
+    "emulace xboxu",
+    "nv2a",
+    "pgraph",
+    "vertex shader",
+    "grafický kontext",
+    "přesnost hardwaru"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #3216",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Zastaralá data v grafické pipeline"
+    },
+    {
+      "type": "paragraph",
+      "text": "Grafický procesor NV2A v původní konzoli Xbox spoléhá na specifický systém správy stavu známý jako PGRAPH. Když hardware přepíná mezi různými grafickými kontexty, očekává se, že obnoví různé registry a datové struktury tak, aby odpovídaly požadavkům příchozí úlohy. Dříve xemu během těchto přechodů kontextu správně neaktualizovalo konstanty vertex shaderu (VSH). Místo toho, aby byly nahrazeny hodnotami definovanými v příchozím kontextu, zůstaly konstanty z předchozí operace v paměti. Tato zastaralá data vedla k nepředvídatelnému chování při vykreslování, protože GPU se pokoušelo zpracovat geometrii pomocí matematických parametrů určených pro zcela jinou scénu nebo aplikaci."
+    },
+    {
+      "type": "heading",
+      "text": "Implementace logiky spouštění kontextu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Technické řešení zahrnuje úpravu funkce pgraph_write v rámci implementace NV2A v emulátoru. Konkrétně, když je vydán příkaz NV_PGRAPH_CHANNEL_CTX_TRIGGER_READ_IN, emulátor nyní identifikuje správnou paměťovou adresu pro příchozí kontext. Poté vypočítá offset pro konstanty vertex shaderu – určený na 0x231C – a iteruje polem konstant, aby načetl čerstvé hodnoty přímo do stavu PGRAPH. To zajišťuje, že programovatelné shadery a rozhraní Register Data Interface (RDI) mají přístup ke správným datům okamžitě po přepnutí kontextu, což zrcadlí chování fyzického hardwaru, kde příchozí kontext nahrazuje stávající konstanty."
+    },
+    {
+      "type": "heading",
+      "text": "Zlepšení vizuální přesnosti pro hráče"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tato změna přímo řeší několik dlouhodobých chyb vykreslování napříč různými tituly. Mnoho her pro Xbox bylo navrženo s předpokladem, že přepnutí kontextu automaticky inicializuje potřebné konstanty, což vývojářům umožnilo přeskočit ruční načítání pomocí specifických příkazů PGRAPH. V xemu, protože tyto konstanty nebyly obnovovány, tyto hry často zobrazovaly poškozenou geometrii, nesprávné osvětlení nebo nefunkční efekty. Správnou synchronizací tohoto stavu emulátor zlepšuje vizuální přesnost pro software, který využívá komplexní přepínání kontextu. Tato oprava řeší několik sledovaných problémů, kde bylo vykreslování dříve nekonzistentní nebo zcela selhalo kvůli přítomnosti zbytků dat z předchozích snímků nebo úloh."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a budoucí vylepšení"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ověření této opravy bylo provedeno pomocí nízkoúrovňových hardwarových testů NV2A, které potvrdily, že hardware skutečně nahrazuje konstanty VSH během načítání kontextu. I když tato implementace výrazně zlepšuje přesnost stavového automatu PGRAPH, stále existují určité nuance týkající se rozhraní Register Data Interface (RDI). Aktuální kód uvádí, že určité indexy RDI pro konstanty vertexů jsou v xemu zálohovány stejným interním polem, zatímco skutečný hardware by mohl s těmito bankami nakládat izolovaněji. Vývojáři a přispěvatelé mohou nadále sledovat chování vykreslování u okrajových případů, aby zajistili, že se všechny aspekty programovatelné pipeline NV2A chovají cyklicky přesně vzhledem k původnímu křemíku."
+    }
+  ]
+}

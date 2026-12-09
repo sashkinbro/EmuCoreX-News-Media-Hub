@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-nv2a-vertex-shader-constant-context-loading",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Correcting Vertex Shader Constant Persistence During Context Switches",
+  "summary": "xemu now correctly synchronizes vertex shader constants when the NV2A graphics processor switches contexts, preventing stale data from affecting rendering in titles that rely on hardware-level initialization.",
+  "heroAlt": "A close-up view of the internal motherboard and heatsink of an original Xbox console.",
+  "searchKeywords": [
+    "xemu",
+    "xbox emulation",
+    "nv2a",
+    "pgraph",
+    "vertex shader",
+    "graphics context",
+    "hardware accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #3216",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Stale Data in the Graphics Pipeline"
+    },
+    {
+      "type": "paragraph",
+      "text": "The NV2A graphics processor in the original Xbox console relies on a specific state management system known as PGRAPH. When the hardware switches between different graphics contexts, it is expected to refresh various registers and data structures to match the requirements of the incoming task. Previously, xemu failed to properly update vertex shader (VSH) constants during these context transitions. Instead of being replaced by the values defined in the incoming context, the constants from the previous operation remained in memory. This stale data led to unpredictable rendering behavior, as the GPU would attempt to process geometry using mathematical parameters intended for an entirely different scene or application."
+    },
+    {
+      "type": "heading",
+      "text": "Implementing Context Trigger Logic"
+    },
+    {
+      "type": "paragraph",
+      "text": "The technical resolution involves modifying the pgraph_write function within the emulator's NV2A implementation. Specifically, when the NV_PGRAPH_CHANNEL_CTX_TRIGGER_READ_IN command is issued, the emulator now identifies the correct memory address for the incoming context. It then calculates the offset for vertex shader constants—determined to be at 0x231C—and iterates through the constant array to load the fresh values directly into the PGRAPH state. This ensures that the programmable shaders and the Register Data Interface (RDI) have access to the correct data immediately upon the context switch, mirroring the behavior of the physical hardware where the incoming context replaces existing constants."
+    },
+    {
+      "type": "heading",
+      "text": "Improving Visual Accuracy for Players"
+    },
+    {
+      "type": "paragraph",
+      "text": "This change directly addresses several long-standing rendering bugs across various titles. Many Xbox games were designed with the assumption that a context switch would automatically initialize the necessary constants, allowing developers to skip manual loading via specific PGRAPH commands. In xemu, because these constants were not being refreshed, these games would often display broken geometry, incorrect lighting, or failed effects. By synchronizing this state correctly, the emulator improves visual accuracy for software that utilizes complex context switching. This fix resolves multiple tracked issues where rendering was previously inconsistent or failed entirely due to the presence of leftover data from prior frames or tasks."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and Future Refinements"
+    },
+    {
+      "type": "paragraph",
+      "text": "Verification of this fix was performed using low-level NV2A hardware tests, which confirmed that the hardware indeed replaces VSH constants during context loads. While this implementation significantly improves the accuracy of the PGRAPH state machine, some nuances remain regarding the Register Data Interface (RDI). The current code notes that certain RDI indices for vertex constants are backed by the same internal array in xemu, whereas real hardware might handle these banks with more isolation. Developers and contributors can continue to monitor rendering behavior in edge-case titles to ensure that all aspects of the NV2A's programmable pipeline are behaving in a cycle-accurate manner relative to the original silicon."
+    }
+  ]
+}

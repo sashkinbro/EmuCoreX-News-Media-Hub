@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vram-mirror-swizzling-video-fix",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Corrección del swizzling de fotogramas de vídeo en espejos de VRAM",
+  "summary": "PPSSPP mejora la precisión de la reproducción de vídeo al modelar correctamente cómo la PSP escribe los fotogramas de las películas en los espejos de VRAM, solucionando fallos gráficos en títulos como Tengai Makyou.",
+  "heroAlt": "Un primer plano de la pantalla de la PlayStation Portable mostrando una vibrante escena cinematográfica.",
+  "searchKeywords": [
+    "PPSSPP",
+    "VRAM",
+    "swizzling",
+    "Tengai Makyou",
+    "precisión de emulación",
+    "emulation accuracy",
+    "MPEG",
+    "DMAC"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "compatibility": "Compatibilidad"
+  },
+  "sourceLabels": {
+    "change": "Pull request #23304 de PPSSPP",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identificación de la discrepancia en el espejo"
+    },
+    {
+      "type": "paragraph",
+      "text": "El equipo de desarrollo abordó recientemente un problema gráfico específico en Tengai Makyou: Daiyon no Mokushiroku, donde los fotogramas de las películas aparecían como franjas verticales repetidas. Este artefacto visual ocurría porque el juego convierte los fotogramas de la película en un espejo de VRAM específico y posteriormente los dibuja como texturas. En el hardware original de la PlayStation Portable, las escrituras en los espejos 0x04200000 y 0x04600000 se procesan a través de un diseño de profundidad único, independientemente de si la escritura se origina desde la CPU, el DMAC o el motor de conversión de color. Anteriormente, la conversión de color del emulador escribía estos datos de forma lineal, mientras que la caché de texturas esperaba un formato swizzled, lo que provocaba una discrepancia fundamental en la forma en que se almacenaban e interpretaban los datos de vídeo."
+    },
+    {
+      "type": "heading",
+      "text": "Implementación de la lógica de memoria espejada"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para resolver esto, la actualización introduce un modelo más preciso del comportamiento de la memoria de la PSP. La función sceMpegBaseCscAvc ahora detecta cuándo la salida está destinada a un espejo de VRAM swizzled. Para los renderizadores de hardware, el emulador aplica swizzling a la salida durante el proceso de conversión para garantizar la compatibilidad con la caché de texturas. Para el renderizador por software, el sistema utiliza ahora una nueva función compartida llamada MemcpyDepthMirrored. Esta función replica el comportamiento del diseño de profundidad del hardware, asegurando que los datos escritos a través de estos espejos se almacenen exactamente como lo haría el hardware físico. Esta lógica también se ha extendido a sceDmacMemcpy y a las rutas de salida de vídeo del Media Engine, unificando cómo los diferentes subsistemas interactúan con la VRAM espejada."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en la compatibilidad de los juegos"
+    },
+    {
+      "type": "paragraph",
+      "text": "El beneficio principal para los jugadores es la restauración de la reproducción cinematográfica correcta en Tengai Makyou y potencialmente en otros títulos que utilizan técnicas similares de espejado de VRAM. Al alinear el comportamiento del motor MPEG y del Direct Memory Access Controller (DMAC) con la arquitectura de memoria física de la consola, el emulador evita los fallos de 'franjas verticales' que anteriormente afectaban a estas escenas. Este cambio mejora la precisión general del renderizado sin necesidad de hacks específicos para cada juego. Los jugadores que utilicen los backends acelerados por hardware o el renderizador por software verán mejoras, ya que la corrección aborda la lógica subyacente de almacenamiento en memoria que rige cómo se preparan los fotogramas de vídeo para el procesador gráfico."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y precisión futura"
+    },
+    {
+      "type": "paragraph",
+      "text": "La precisión de este cambio se verificó utilizando un nuevo caso de prueba automatizado, cscmirror, que fue registrado en hardware físico ejecutando el firmware 6.61. Esta prueba asegura que la conversión de color y las copias de memoria a través de los espejos produzcan resultados bit-perfect en comparación con la consola original. Aunque esto mejora significativamente el manejo de vídeo, aún quedan algunas limitaciones; por ejemplo, los accesos de la CPU de 32 bits a través de estos espejos específicos aún no están completamente modelados. Los desarrolladores pueden seguir monitoreando estos casos extremos utilizando el conjunto de pruebas actualizado. Debido a que la corrección se dirige específicamente a las escrituras destinadas a espejos swizzled, el riesgo de regresión en juegos que utilizan direcciones de VRAM estándar es mínimo, manteniendo el rendimiento mientras se aumenta la fidelidad."
+    }
+  ]
+}

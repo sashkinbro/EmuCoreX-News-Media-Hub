@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-nv2a-vertex-shader-constant-context-loading",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Korekta trwałości stałych shadera wierzchołków podczas przełączania kontekstów",
+  "summary": "xemu poprawnie synchronizuje teraz stałe shadera wierzchołków, gdy procesor graficzny NV2A przełącza konteksty, zapobiegając wpływowi nieaktualnych danych na renderowanie w tytułach polegających na inicjalizacji na poziomie sprzętowym.",
+  "heroAlt": "Zbliżenie na płytę główną i radiator oryginalnej konsoli Xbox.",
+  "searchKeywords": [
+    "xemu",
+    "emulacja xbox",
+    "nv2a",
+    "pgraph",
+    "shader wierzchołków",
+    "vertex shader",
+    "kontekst graficzny",
+    "dokładność sprzętowa"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #3216",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Nieaktualne dane w potoku graficznym"
+    },
+    {
+      "type": "paragraph",
+      "text": "Procesor graficzny NV2A w oryginalnej konsoli Xbox opiera się na specyficznym systemie zarządzania stanem znanym jako PGRAPH. Gdy sprzęt przełącza się między różnymi kontekstami graficznymi, oczekuje się od niego odświeżenia różnych rejestrów i struktur danych, aby dopasować je do wymagań nadchodzącego zadania. Wcześniej xemu nie aktualizowało poprawnie stałych shadera wierzchołków (VSH) podczas tych przejść kontekstowych. Zamiast zostać zastąpione wartościami zdefiniowanymi w nadchodzącym kontekście, stałe z poprzedniej operacji pozostawały w pamięci. Te nieaktualne dane prowadziły do nieprzewidywalnego zachowania podczas renderowania, ponieważ GPU próbowało przetwarzać geometrię przy użyciu parametrów matematycznych przeznaczonych dla zupełnie innej sceny lub aplikacji."
+    },
+    {
+      "type": "heading",
+      "text": "Implementacja logiki wyzwalania kontekstu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Rozwiązanie techniczne obejmuje modyfikację funkcji pgraph_write w ramach implementacji NV2A w emulatorze. W szczególności, gdy wydawane jest polecenie NV_PGRAPH_CHANNEL_CTX_TRIGGER_READ_IN, emulator identyfikuje teraz poprawny adres pamięci dla nadchodzącego kontekstu. Następnie oblicza przesunięcie dla stałych shadera wierzchołków – ustalone na 0x231C – i iteruje przez tablicę stałych, aby załadować świeże wartości bezpośrednio do stanu PGRAPH. Zapewnia to, że programowalne shadery oraz interfejs danych rejestrów (RDI) mają dostęp do poprawnych danych natychmiast po przełączeniu kontekstu, odzwierciedlając zachowanie fizycznego sprzętu, w którym nadchodzący kontekst zastępuje istniejące stałe."
+    },
+    {
+      "type": "heading",
+      "text": "Poprawa dokładności wizualnej dla graczy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ta zmiana bezpośrednio rozwiązuje szereg długotrwałych błędów renderowania w różnych tytułach. Wiele gier na Xboxa zaprojektowano z założeniem, że przełączenie kontekstu automatycznie zainicjuje niezbędne stałe, co pozwalało programistom pominąć ręczne ładowanie za pomocą określonych poleceń PGRAPH. W xemu, ponieważ stałe te nie były odświeżane, gry te często wyświetlały uszkodzoną geometrię, nieprawidłowe oświetlenie lub niedziałające efekty. Dzięki poprawnej synchronizacji tego stanu, emulator poprawia dokładność wizualną oprogramowania wykorzystującego złożone przełączanie kontekstów. Ta poprawka rozwiązuje wiele śledzonych problemów, w których renderowanie było wcześniej niespójne lub całkowicie zawodziło z powodu obecności pozostałości danych z poprzednich klatek lub zadań."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i przyszłe udoskonalenia"
+    },
+    {
+      "type": "paragraph",
+      "text": "Weryfikację tej poprawki przeprowadzono przy użyciu niskopoziomowych testów sprzętowych NV2A, które potwierdziły, że sprzęt rzeczywiście zastępuje stałe VSH podczas ładowania kontekstów. Chociaż ta implementacja znacząco poprawia dokładność maszyny stanów PGRAPH, pozostają pewne niuanse dotyczące interfejsu danych rejestrów (RDI). Obecny kod zauważa, że niektóre indeksy RDI dla stałych wierzchołków są wspierane przez tę samą wewnętrzną tablicę w xemu, podczas gdy rzeczywisty sprzęt może obsługiwać te banki z większą izolacją. Deweloperzy i współtwórcy mogą nadal monitorować zachowanie renderowania w tytułach brzegowych, aby upewnić się, że wszystkie aspekty programowalnego potoku NV2A zachowują się w sposób zgodny z cyklami oryginalnego krzemu."
+    }
+  ]
+}

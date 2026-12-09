@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-nv2a-vertex-shader-constant-context-loading",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Memperbaiki Persistensi Konstanta Vertex Shader Selama Pergantian Konteks",
+  "summary": "xemu kini menyinkronkan konstanta vertex shader dengan benar saat prosesor grafis NV2A mengganti konteks, mencegah data lama memengaruhi rendering pada judul game yang mengandalkan inisialisasi tingkat perangkat keras.",
+  "heroAlt": "Tampilan jarak dekat motherboard internal dan heatsink dari konsol Xbox asli.",
+  "searchKeywords": [
+    "xemu",
+    "emulasi xbox",
+    "xbox emulation",
+    "nv2a",
+    "pgraph",
+    "vertex shader",
+    "konteks grafis",
+    "graphics context",
+    "akurasi perangkat keras",
+    "hardware accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #3216",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Data Lama dalam Pipeline Grafis"
+    },
+    {
+      "type": "paragraph",
+      "text": "Prosesor grafis NV2A pada konsol Xbox asli mengandalkan sistem manajemen status khusus yang dikenal sebagai PGRAPH. Ketika perangkat keras beralih di antara konteks grafis yang berbeda, sistem diharapkan untuk menyegarkan berbagai register dan struktur data agar sesuai dengan kebutuhan tugas yang masuk. Sebelumnya, xemu gagal memperbarui konstanta vertex shader (VSH) dengan benar selama transisi konteks ini. Alih-alih digantikan oleh nilai yang ditentukan dalam konteks yang masuk, konstanta dari operasi sebelumnya tetap berada di memori. Data lama ini menyebabkan perilaku rendering yang tidak dapat diprediksi, karena GPU akan mencoba memproses geometri menggunakan parameter matematis yang ditujukan untuk adegan atau aplikasi yang sama sekali berbeda."
+    },
+    {
+      "type": "heading",
+      "text": "Menerapkan Logika Pemicu Konteks"
+    },
+    {
+      "type": "paragraph",
+      "text": "Resolusi teknis melibatkan modifikasi fungsi pgraph_write di dalam implementasi NV2A emulator. Secara spesifik, ketika perintah NV_PGRAPH_CHANNEL_CTX_TRIGGER_READ_IN dikeluarkan, emulator kini mengidentifikasi alamat memori yang benar untuk konteks yang masuk. Emulator kemudian menghitung offset untuk konstanta vertex shader—yang ditentukan berada pada 0x231C—dan melakukan iterasi melalui array konstanta untuk memuat nilai baru langsung ke dalam status PGRAPH. Hal ini memastikan bahwa shader yang dapat diprogram dan Register Data Interface (RDI) memiliki akses ke data yang benar segera setelah pergantian konteks, mencerminkan perilaku perangkat keras fisik di mana konteks yang masuk menggantikan konstanta yang ada."
+    },
+    {
+      "type": "heading",
+      "text": "Meningkatkan Akurasi Visual bagi Pemain"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perubahan ini secara langsung mengatasi beberapa bug rendering yang sudah lama ada di berbagai judul game. Banyak game Xbox dirancang dengan asumsi bahwa pergantian konteks akan secara otomatis menginisialisasi konstanta yang diperlukan, sehingga pengembang dapat melewati pemuatan manual melalui perintah PGRAPH tertentu. Di xemu, karena konstanta ini tidak disegarkan, game-game tersebut sering kali menampilkan geometri yang rusak, pencahayaan yang salah, atau efek yang gagal. Dengan menyinkronkan status ini dengan benar, emulator meningkatkan akurasi visual untuk perangkat lunak yang menggunakan pergantian konteks yang kompleks. Perbaikan ini menyelesaikan beberapa masalah terlacak di mana rendering sebelumnya tidak konsisten atau gagal total karena adanya data sisa dari frame atau tugas sebelumnya."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Penyempurnaan di Masa Depan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Verifikasi perbaikan ini dilakukan menggunakan pengujian perangkat keras NV2A tingkat rendah, yang mengonfirmasi bahwa perangkat keras memang menggantikan konstanta VSH selama pemuatan konteks. Meskipun implementasi ini secara signifikan meningkatkan akurasi mesin status PGRAPH, beberapa nuansa tetap ada mengenai Register Data Interface (RDI). Kode saat ini mencatat bahwa indeks RDI tertentu untuk konstanta vertex didukung oleh array internal yang sama di xemu, sedangkan perangkat keras asli mungkin menangani bank-bank ini dengan isolasi yang lebih baik. Pengembang dan kontributor dapat terus memantau perilaku rendering pada judul game kasus khusus untuk memastikan bahwa semua aspek pipeline NV2A yang dapat diprogram berperilaku secara akurat sesuai siklus relatif terhadap silikon aslinya."
+    }
+  ]
+}

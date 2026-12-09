@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vram-mirror-swizzling-video-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "修正 VRAM 镜像中的视频帧 Swizzling 问题",
+  "summary": "PPSSPP 通过正确建模 PSP 如何将电影帧写入 VRAM 镜像，提高了视频播放的准确性，修复了《天外魔境》等游戏中的图形故障。",
+  "heroAlt": "PlayStation Portable 屏幕的特写，展示了生动的电影场景。",
+  "searchKeywords": [
+    "PPSSPP",
+    "VRAM",
+    "swizzling",
+    "像素重排",
+    "Tengai Makyou",
+    "天外魔境",
+    "emulation accuracy",
+    "模拟准确性",
+    "MPEG",
+    "DMAC"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "compatibility": "兼容性"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23304",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "识别镜像不匹配"
+    },
+    {
+      "type": "paragraph",
+      "text": "开发团队最近解决了《天外魔境：第四默示录》(Tengai Makyou: Daiyon no Mokushiroku) 中的一个特定图形问题，在该游戏中，电影帧显示为重复的垂直条纹。这种视觉伪影的出现是因为游戏将电影帧转换为特定的 VRAM 镜像，随后将其作为纹理绘制。在原始 PlayStation Portable 硬件上，无论写入源自 CPU、DMAC 还是颜色转换引擎，对 0x04200000 和 0x04600000 镜像的写入都会通过独特的深度布局进行处理。此前，模拟器的颜色转换以线性方式写入数据，而纹理缓存期望的是 swizzled 格式，这导致视频数据的存储和解释方式出现了根本性的不匹配。"
+    },
+    {
+      "type": "heading",
+      "text": "实现镜像内存逻辑"
+    },
+    {
+      "type": "paragraph",
+      "text": "为了解决这个问题，此次更新引入了更精确的 PSP 内存行为模型。sceMpegBaseCscAvc 函数现在可以检测输出是否绑定到 swizzled VRAM 镜像。对于硬件渲染器，模拟器会在转换过程中对输出进行 swizzle 处理，以确保与纹理缓存的兼容性。对于软件渲染器，系统现在利用了一个名为 MemcpyDepthMirrored 的新共享函数。该函数复制了硬件的深度布局行为，确保通过这些镜像写入的数据存储方式与物理硬件完全一致。此逻辑也已扩展到 sceDmacMemcpy 和 Media Engine 的视频输出路径，统一了不同子系统与镜像 VRAM 的交互方式。"
+    },
+    {
+      "type": "heading",
+      "text": "对游戏兼容性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "对玩家而言，主要的好处是恢复了《天外魔境》以及其他可能使用类似 VRAM 镜像技术的游戏中正确的电影播放效果。通过使 MPEG 引擎和直接内存访问控制器 (DMAC) 的行为与主机的物理内存架构保持一致，模拟器避免了此前困扰这些场景的“垂直条纹”故障。这一更改在无需针对特定游戏进行 hack 的情况下提高了整体渲染准确性。使用硬件加速后端或软件渲染器的玩家都将看到改进，因为该修复解决了控制视频帧如何为图形处理器准备的底层内存存储逻辑。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与未来准确性"
+    },
+    {
+      "type": "paragraph",
+      "text": "此更改的准确性已通过一个新的自动化测试用例 cscmirror 进行了验证，该用例是在运行 6.61 固件的物理硬件上记录的。此测试确保通过镜像进行的颜色转换和内存拷贝产生的结果与原始主机相比是位精确的。虽然这显著改善了视频处理，但仍存在一些局限性；例如，通过这些特定镜像进行的 32 位 CPU 访问尚未完全建模。开发人员可以继续使用更新后的测试套件监控这些边缘情况。由于该修复专门针对写入 swizzled 镜像的数据，因此使用标准 VRAM 地址的游戏出现回归的风险极小，在提高保真度的同时保持了性能。"
+    }
+  ]
+}
