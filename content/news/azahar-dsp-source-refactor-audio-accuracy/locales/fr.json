@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-dsp-source-refactor-audio-accuracy",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar refactorise la gestion des sources DSP pour un audio 3DS précis",
+  "summary": "Une réécriture majeure de l'émulation de haut niveau du DSP corrige la gestion des tampons, le décodage ADPCM et le comportement de réinitialisation, résolvant les problèmes d'audio muet dans Ultimate NES Remix et d'autres titres.",
+  "heroAlt": "Console Nintendo 3DS avec une cartouche de jeu insérée, montrant le design à clapet distinctif à double écran du système",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS",
+    "émulateur",
+    "DSP",
+    "audio",
+    "ADPCM",
+    "précision"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Pull request Azahar #2978",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La gestion précédente des tampons causait des bugs audio"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'implémentation originale de la source DSP décodait un tampon audio entier en une seule passe et gérait les tampons mis en file d'attente avec une file de priorité qui ne correspondait pas à l'ordre du matériel. Les jeux qui écrasent le tampon en cours de lecture dans la FCRAM, comme Ultimate NES Remix, entendaient des données périmées car l'émulateur avait déjà consommé toute la région. Les opérations de réinitialisation effaçaient également trop d'états, rejetant le tampon actif, sa position de lecture, les réglages de volume et l'historique de l'interpolateur, ce qui provoquait des coupures audibles ou des inadéquations de format lorsque le jeu réutilisait la source."
+    },
+    {
+      "type": "heading",
+      "text": "Décodage en streaming et sémantique de file d'attente corrigée"
+    },
+    {
+      "type": "paragraph",
+      "text": "La refactorisation modifie l'interface du codec afin que le décodage ADPCM accepte un décalage d'échantillon, permettant à la source de ne lire que la tranche de FCRAM dont elle a besoin à chaque intervalle de mixage. La mise en file d'attente des tampons utilise désormais un simple tampon circulaire avec des indices next et filled explicites, préservant l'ordre attendu par le matériel. Lorsqu'un jeu écrit un tampon intégré, il remplace immédiatement le tampon en cours de lecture et vide la file d'attente, tandis que les mises à jour partielles d'un tampon dont l'ID correspond à l'emplacement actuel, intégré ou en file d'attente prennent effet à la volée. Les changements de format ou de mono/stéréo s'appliquent également au tampon actif sans attendre l'entrée suivante de la file d'attente."
+    },
+    {
+      "type": "heading",
+      "text": "Le comportement de réinitialisation correspond désormais au matériel"
+    },
+    {
+      "type": "paragraph",
+      "text": "Lors d'une réinitialisation, la source est désactivée et ses ID de tampon sont effacés, mais le tampon actuel, sa position de lecture, le volume et tous les autres paramètres restent intacts. Pour les sources PCM, l'historique de l'interpolateur à deux échantillons est effacé, tandis que les sources ADPCM conservent l'état de leur prédicteur. Cela correspond au comportement observé sur une vraie 3DS où une réinitialisation est utilisée pour mettre en pause la lecture sans perdre la configuration du tampon, évitant ainsi les clics et les silences qui se produisaient auparavant dans les titres s'appuyant sur cette séquence."
+    },
+    {
+      "type": "heading",
+      "text": "Corrections de l'historique ADPCM et vérification"
+    },
+    {
+      "type": "paragraph",
+      "text": "Plusieurs inexactitudes ADPCM liées à l'historique du prédicteur (yn1/yn2) ont été corrigées, et un tampon intégré écrit sans position de lecture explicite préserve désormais la position précédente tout en effaçant l'historique de l'interpolateur. Les nouvelles fonctions d'aide InputSamplesNeeded et ClearHistory dans la couche d'interpolation rendent explicites la fenêtre d'entrée requise et la réinitialisation de l'historique. Les joueurs peuvent vérifier les améliorations en testant Ultimate NES Remix pour l'audio restauré, et en vérifiant les jeux qui réécrivent dynamiquement les tampons ou effectuent des réinitialisations de source fréquentes pour moins d'artéfacts."
+    }
+  ]
+}

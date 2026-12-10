@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-cdvd-rotational-speed-latency-fixes",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 behebt CDVD-Drehzahl und Suchlatenz für bessere Spielkompatibilität",
+  "summary": "Ein zusammengefügter Pull Request korrigiert die CAV-Drehzahlberechnung, die Behandlung des Read-Ahead-Puffers bei Rückwärtssuchen und das CLV-Übergangstiming im CDVD-Subsystem, wodurch Probleme in mehreren PlayStation-2-Titeln behoben werden.",
+  "heroAlt": "Foto einer PlayStation-2-Konsole mit geöffnetem Disc-Fach, das den optischen Laufwerksmechanismus zeigt",
+  "searchKeywords": [
+    "PCSX2",
+    "CDVD",
+    "Drehzahl",
+    "CAV",
+    "CLV",
+    "Emulationsgenauigkeit",
+    "Shadow Man 2econd Coming",
+    "Digital Devil Saga"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "storage": "Speicher"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 Pull Request #15258",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Was mit dem CDVD-Timing-Modell nicht stimmte"
+    },
+    {
+      "type": "paragraph",
+      "text": "Eine frühere Änderung in Pull Request #10080 führte eine Regression in der Berechnung der Constant Angular Velocity (CAV)-Drehzahl ein. Der Code verwendete die maximale Drehzahl (CD_MAX_ROTATION_X1 / DVD_MAX_ROTATION_X1), obwohl die minimale Drehzahl (CD_MIN_ROTATION_X1 / DVD_MIN_ROTATION_X1) hätte verwendet werden sollen. Im CAV-Modus hält das Laufwerk die äußere Winkelgeschwindigkeit konstant, um die Spitzen-Datenrate für den aktuellen Geschwindigkeitsmultiplikator zu erfüllen, daher ist die korrekte Basis die minimale RPM. Ein zweites Problem war, dass der Read-Ahead-Puffer nur invalidiert wurde, wenn der angeforderte Sektor zu weit nach vorne sprang; eine Rückwärtssuche – verwendet von Shadow Man 2econd Coming – ließ veraltete Daten im Puffer. Schließlich wurde der Übergang von CAV zu Constant Linear Velocity (CLV) unbeabsichtigt verkürzt, wodurch FMV-Ruckler-Probleme in Digital Devil Saga wieder auftraten."
+    },
+    {
+      "type": "heading",
+      "text": "Wie der Fix das korrekte Laufwerksverhalten wiederherstellt"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Patch ändert die CAV-Drehzahlformel in cdvdRotationTime(), sodass der Geschwindigkeitsmultiplikator mit der minimalen Single-Speed-RPM anstelle der maximalen multipliziert wird, was den korrekten Rotations-pro-Sekunde-Wert für die äußere Spur ergibt. In cdvdStartSeek() invalidiert eine neue Prüfung den Read-Ahead-Puffer immer dann, wenn die neue Sektornummer niedriger ist als die aktuelle Position, nicht nur wenn sie einen Vorwärtsschwellenwert überschreitet. Die CLV-Übergangsverzögerungsberechnung wird ebenfalls wiederhergestellt: Der Code berechnet nun die Zykluskosten aus der alten und neuen Drehzahl unter Verwendung der vollen Spin-Up-Zeitkonstante, wodurch der vorzeitige Übergang verhindert wird, der die FMV-Wiedergabe brach."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Spielkompatibilität und Spielererfahrung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Shadow Man 2econd Coming leidet nicht mehr unter Datenkorruption durch veraltete Read-Ahead-Puffer bei Rückwärtssuchen. Digital Devil Saga erhält flüssige Full-Motion-Video-Übergänge, da die CAV-zu-CLV-Übergabe nun dem Timing der echten Hardware entspricht. Nickelodeon Avatar – The Legend of Aang und Silent Hill 2 werden ebenfalls als Titel aufgeführt, die von der korrigierten Drehzahl- und Latenzmodellierung profitieren könnten. Für Spieler bedeutet dies weniger Freezes, Glitches oder Ruckler während disc-intensiver Sequenzen, ohne dass spielspezifische Hacks nötig sind."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikation und verbleibende Arbeit"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Autor testete die vier genannten Titel manuell und bestätigte, dass die durch #10080 eingeführten Regressionen behoben sind. Es existiert noch keine automatisierte Regressionssuite für CDVD-Timing, daher basiert die weitere Validierung auf Community-Tests anderer Titel, die stark Daten streamen – wie Grand Theft Auto: San Andreas oder Metal Gear Solid 3 –, um sicherzustellen, dass die wiederhergestellte CLV-Übergangslogik keine neuen Edge Cases einführt. Die Änderungen beschränken sich auf eine einzige Datei (CDVD.cpp) und justieren nur Timing-Konstanten und Puffer-Invalidierungslogik, wodurch die Risikooberfläche klein bleibt."
+    }
+  ]
+}

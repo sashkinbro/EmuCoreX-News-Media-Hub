@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-dsp-source-refactor-audio-accuracy",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar refaktoryzuje obsługę źródeł DSP dla dokładnego dźwięku 3DS",
+  "summary": "Gruntowne przepracowanie wysokopoziomowej emulacji DSP naprawia zarządzanie buforami, dekodowanie ADPCM oraz zachowanie podczas resetu, rozwiązując problem braku dźwięku w Ultimate NES Remix i innych tytułach.",
+  "heroAlt": "Konsola Nintendo 3DS z włożonym kartridżem, prezentująca charakterystyczną dla systemu konstrukcję z dwoma ekranami typu clamshell",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS",
+    "emulator",
+    "DSP",
+    "audio",
+    "dźwięk",
+    "ADPCM",
+    "dokładność"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2978",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Poprzednia obsługa buforów powodowała błędy dźwięku"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pierwotna implementacja źródeł DSP dekodowała cały bufor audio w jednym przebiegu i zarządzała zakolejkowanymi buforami za pomocą kolejki priorytetowej, która nie odpowiadała kolejności sprzętowej. Gry nadpisujące aktualnie odtwarzany bufor w FCRAM, takie jak Ultimate NES Remix, odtwarzały nieaktualne dane, ponieważ emulator zdążył już przetworzyć cały obszar. Operacje resetowania czyściły również zbyt wiele stanów, odrzucając aktywny bufor, jego pozycję odtwarzania, ustawienia głośności i historię interpolatora, co powodowało słyszalne przerwy lub niezgodności formatów, gdy gra ponownie korzystała ze źródła."
+    },
+    {
+      "type": "heading",
+      "text": "Dekodowanie strumieniowe i poprawiona semantyka kolejki"
+    },
+    {
+      "type": "paragraph",
+      "text": "Refaktoryzacja zmienia interfejs kodeka tak, aby dekodowanie ADPCM akceptowało przesunięcie próbek (sample offset), co pozwala źródłu na odczyt tylko tego fragmentu FCRAM, którego potrzebuje w każdym interwale miksowania. Kolejkowanie buforów wykorzystuje teraz prosty bufor cykliczny z jawnymi indeksami „następny” i „wypełniony”, zachowując kolejność oczekiwaną przez sprzęt. Gdy gra zapisuje osadzony bufor (embedded buffer), natychmiast zastępuje on bufor odtwarzany i czyści kolejkę, podczas gdy częściowe aktualizacje bufora, którego ID pasuje do bieżącego, osadzonego lub zakolejkowanego slotu, wchodzą w życie na bieżąco. Zmiany formatu lub trybu mono/stereo są również stosowane do aktywnego bufora bez oczekiwania na następny wpis w kolejce."
+    },
+    {
+      "type": "heading",
+      "text": "Zachowanie podczas resetu odpowiada teraz sprzętowi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Podczas resetu źródło zostaje wyłączone, a jego identyfikatory buforów są czyszczone, jednak bieżący bufor, jego pozycja odtwarzania, głośność i wszystkie inne parametry pozostają nienaruszone. W przypadku źródeł PCM historia dwupróbkowego interpolatora jest czyszczona, natomiast źródła ADPCM zachowują stan predyktora. Odpowiada to zaobserwowanemu zachowaniu na prawdziwym 3DS, gdzie reset służy do wstrzymania odtwarzania bez utraty konfiguracji bufora, co zapobiega trzaskom i lukom w dźwięku, które wcześniej występowały w tytułach polegających na tej sekwencji."
+    },
+    {
+      "type": "heading",
+      "text": "Poprawki historii ADPCM i weryfikacja"
+    },
+    {
+      "type": "paragraph",
+      "text": "Skorygowano kilka niedokładności ADPCM związanych z historią predyktora (yn1/yn2), a osadzony bufor zapisany bez jawnej pozycji odtwarzania zachowuje teraz poprzednią pozycję, jednocześnie czyszcząc historię interpolatora. Nowe funkcje pomocnicze InputSamplesNeeded i ClearHistory w warstwie interpolacji sprawiają, że wymagane okno wejściowe i reset historii stają się jawne. Gracze mogą zweryfikować ulepszenia, testując Ultimate NES Remix pod kątem przywróconego dźwięku oraz sprawdzając gry, które dynamicznie nadpisują bufory lub często resetują źródła, pod kątem mniejszej liczby artefaktów."
+    }
+  ]
+}

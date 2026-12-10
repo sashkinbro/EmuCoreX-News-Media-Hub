@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-dsp-source-refactor-audio-accuracy",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar rifattorizza la gestione delle sorgenti DSP per un audio 3DS accurato",
+  "summary": "Una riscrittura importante dell'emulazione di alto livello del DSP corregge la gestione dei buffer, la decodifica ADPCM e il comportamento di reset, risolvendo l'audio muto in Ultimate NES Remix e altri titoli.",
+  "heroAlt": "Console Nintendo 3DS con cartuccia di gioco inserita, che mostra il caratteristico design a conchiglia a doppio schermo del sistema",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS",
+    "emulatore",
+    "DSP",
+    "audio",
+    "ADPCM",
+    "accuratezza"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2978",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La precedente gestione dei buffer causava glitch audio"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'implementazione originale della sorgente DSP decodificava un intero buffer audio in un unico passaggio e gestiva i buffer in coda con una coda di priorità che non corrispondeva all'ordinamento dell'hardware. I giochi che sovrascrivono il buffer attualmente in riproduzione nella FCRAM, come Ultimate NES Remix, riproducevano dati obsoleti perché l'emulatore aveva già consumato l'intera regione. Le operazioni di reset cancellavano inoltre troppi stati, scartando il buffer attivo, la sua posizione di riproduzione, le impostazioni del volume e la cronologia dell'interpolatore, il che causava interruzioni udibili o discrepanze di formato quando il gioco riutilizzava la sorgente."
+    },
+    {
+      "type": "heading",
+      "text": "Decodifica in streaming e semantica della coda corretta"
+    },
+    {
+      "type": "paragraph",
+      "text": "La rifattorizzazione modifica l'interfaccia del codec in modo che la decodifica ADPCM accetti un offset di campionamento, consentendo alla sorgente di leggere solo la porzione di FCRAM necessaria a ogni intervallo di mixaggio. L'accodamento dei buffer ora utilizza un semplice buffer ad anello con indici next e filled espliciti, preservando l'ordine previsto dall'hardware. Quando un gioco scrive un buffer incorporato, questo sostituisce immediatamente il buffer in riproduzione e svuota la coda, mentre gli aggiornamenti parziali a un buffer il cui ID corrisponde allo slot corrente, incorporato o in coda hanno effetto immediato. Anche i cambi di formato o mono/stereo si applicano al buffer attivo senza attendere la voce successiva in coda."
+    },
+    {
+      "type": "heading",
+      "text": "Il comportamento di reset ora corrisponde all'hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "In caso di reset, la sorgente viene disabilitata e i suoi ID buffer vengono cancellati, ma il buffer corrente, la sua posizione di riproduzione, il volume e tutti gli altri parametri rimangono intatti. Per le sorgenti PCM, la cronologia dell'interpolatore a due campioni viene cancellata, mentre le sorgenti ADPCM mantengono il loro stato di predizione. Questo corrisponde al comportamento osservato su un vero 3DS, dove il reset viene utilizzato per mettere in pausa la riproduzione senza perdere la configurazione del buffer, evitando i clic e i vuoti di silenzio che si verificavano in precedenza nei titoli che si affidano a questa sequenza."
+    },
+    {
+      "type": "heading",
+      "text": "Correzioni della cronologia ADPCM e verifica"
+    },
+    {
+      "type": "paragraph",
+      "text": "Diverse imprecisioni ADPCM relative alla cronologia del predittore (yn1/yn2) sono state corrette, e un buffer incorporato scritto senza una posizione di riproduzione esplicita ora preserva la posizione precedente cancellando al contempo la cronologia dell'interpolatore. Le nuove funzioni helper InputSamplesNeeded e ClearHistory nel livello di interpolazione rendono espliciti la finestra di input richiesta e il reset della cronologia. I giocatori possono verificare i miglioramenti testando Ultimate NES Remix per l'audio ripristinato e controllando i giochi che riscrivono dinamicamente i buffer o emettono frequenti reset della sorgente per una riduzione degli artefatti."
+    }
+  ]
+}

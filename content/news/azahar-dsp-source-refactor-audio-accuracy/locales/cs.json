@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-dsp-source-refactor-audio-accuracy",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar refaktoruje zpracování zdrojů DSP pro přesný zvuk 3DS",
+  "summary": "Rozsáhlý přepis vysokoúrovňové emulace DSP opravuje správu bufferů, dekódování ADPCM a chování při resetu, čímž řeší chybějící zvuk v Ultimate NES Remix a dalších titulech.",
+  "heroAlt": "Konzole Nintendo 3DS s vloženou herní kazetou, zobrazující charakteristický design systému se dvěma obrazovkami",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS",
+    "emulátor",
+    "DSP",
+    "audio",
+    "ADPCM",
+    "přesnost"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2978",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Předchozí zpracování bufferů způsobovalo zvukové chyby"
+    },
+    {
+      "type": "paragraph",
+      "text": "Původní implementace zdroje DSP dekódovala celý zvukový buffer v jednom průchodu a spravovala buffery ve frontě pomocí prioritní fronty, která neodpovídala řazení hardwaru. Hry, které přepisují aktuálně přehrávaný buffer v FCRAM, jako například Ultimate NES Remix, slyšely zastaralá data, protože emulátor již spotřeboval celou oblast. Operace resetu také mazaly příliš mnoho stavů, čímž zahazovaly aktivní buffer, jeho pozici přehrávání, nastavení hlasitosti a historii interpolátoru, což způsobovalo slyšitelné výpadky nebo neshody formátů, když hra zdroj znovu použila."
+    },
+    {
+      "type": "heading",
+      "text": "Streamované dekódování a opravená sémantika fronty"
+    },
+    {
+      "type": "paragraph",
+      "text": "Refaktorizace mění rozhraní kodeku tak, aby dekódování ADPCM přijímalo offset vzorku, což zdroji umožňuje číst pouze tu část FCRAM, kterou potřebuje v každém intervalu mixování. Frontování bufferů nyní využívá jednoduchý kruhový buffer s explicitními indexy next a filled, čímž zachovává pořadí, které hardware očekává. Když hra zapíše vložený buffer, okamžitě nahradí přehrávaný buffer a vymaže frontu, zatímco částečné aktualizace bufferu, jehož ID odpovídá aktuálnímu, vloženému nebo zařazenému slotu, se projeví za běhu. Změny formátu nebo mono/stereo se také aplikují na aktivní buffer bez čekání na další položku ve frontě."
+    },
+    {
+      "type": "heading",
+      "text": "Chování při resetu nyní odpovídá hardwaru"
+    },
+    {
+      "type": "paragraph",
+      "text": "Při resetu je zdroj deaktivován a jeho ID bufferů jsou vymazána, ale aktuální buffer, jeho pozice přehrávání, hlasitost a všechny ostatní parametry zůstávají nedotčeny. U zdrojů PCM je vymazána historie interpolátoru o dvou vzorcích, zatímco zdroje ADPCM si zachovávají stav prediktoru. To odpovídá pozorovanému chování na skutečném 3DS, kde se reset používá k pozastavení přehrávání bez ztráty konfigurace bufferu, což zabraňuje praskání a tichým mezerám, které se dříve vyskytovaly v titulech spoléhajících na tuto sekvenci."
+    },
+    {
+      "type": "heading",
+      "text": "Opravy historie ADPCM a ověření"
+    },
+    {
+      "type": "paragraph",
+      "text": "Několik nepřesností ADPCM souvisejících s historií prediktoru (yn1/yn2) bylo opraveno a vložený buffer zapsaný bez explicitní pozice přehrávání nyní zachovává předchozí pozici při současném vymazání historie interpolátoru. Nové pomocné funkce InputSamplesNeeded a ClearHistory v interpolační vrstvě explicitně definují požadované vstupní okno a reset historie. Hráči mohou vylepšení ověřit testováním Ultimate NES Remix, kde byl obnoven zvuk, a kontrolou her, které dynamicky přepisují buffery nebo provádějí časté resety zdrojů, zda vykazují méně artefaktů."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-cdvd-rotational-speed-latency-fixes",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2, CDVD 회전 속도 및 시크 지연 시간 수정으로 게임 호환성 향상",
+  "summary": "병합된 풀 리퀘스트가 CAV 회전 속도 계산, 역방향 시크 시 읽기 전용 버퍼 처리, CDVD 서브시스템의 CLV 전환 타이밍을 수정하여 여러 PlayStation 2 타이틀의 문제를 해결했습니다.",
+  "heroAlt": "디스크 트레이가 열린 PlayStation 2 콘솔 사진, 광학 드라이브 메커니즘이 보임",
+  "searchKeywords": [
+    "PCSX2",
+    "CDVD",
+    "회전 속도",
+    "CAV",
+    "CLV",
+    "에뮬레이션 정확도",
+    "Shadow Man 2econd Coming",
+    "Digital Devil Saga",
+    "로테이셔널 스피드",
+    "에뮬레이션 어큐러시"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "storage": "스토리지"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 풀 리퀘스트 #15258",
+    "implementation": "패치 및 리뷰"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "CDVD 타이밍 모델의 문제점"
+    },
+    {
+      "type": "paragraph",
+      "text": "풀 리퀘스트 #10080의 이전 변경 사항에서 CAV(Constant Angular Velocity, 일정 각속도) 회전 속도 계산에 회귀가 발생했습니다. 코드에서 최소 속도(CD_MIN_ROTATION_X1 / DVD_MIN_ROTATION_X1)를 사용해야 하는데 최대 회전 속도(CD_MAX_ROTATION_X1 / DVD_MAX_ROTATION_X1)를 사용했습니다. CAV 모드에서는 드라이브가 현재 배속 배율에 대한 피크 데이터 전송률을 충족하기 위해 외곽 트랙의 각속도를 일정하게 유지하므로, 올바른 기준은 최소 RPM입니다. 두 번째 문제는 읽기 전용 버퍼가 요청된 섹터가 너무 멀리 앞으로 점프할 때만 무효화되었다는 점입니다. Shadow Man 2econd Coming에서 사용하는 역방향 시크는 버퍼에 오래된 데이터를 남겨두었습니다. 마지막으로, CAV에서 CLV(Constant Linear Velocity, 일정 선속도)로의 전환이 의도치 않게 단축되어 Digital Devil Saga에서 FMV 끊김 문제가 재발했습니다."
+    },
+    {
+      "type": "heading",
+      "text": "수정이 드라이브 동작을 올바르게 복원하는 방식"
+    },
+    {
+      "type": "paragraph",
+      "text": "패치는 cdvdRotationTime()의 CAV 회전 속도 공식을 변경하여 최대 단일 속도 RPM 대신 최소 단일 속도 RPM에 배속 배율을 곱하도록 하여, 외곽 트랙에 대한 올바른 초당 회전 수 값을 산출합니다. cdvdStartSeek()에서는 새로운 섹터 번호가 현재 위치보다 낮을 때마다(앞방향 임계값을 초과할 때뿐만 아니라) 읽기 전용 버퍼를 무효화하는 새로운 검사를 추가했습니다. CLV 전환 지연 계산도 복원되었습니다: 이제 코드가 이전 및 새로운 회전 속도로부터 전체 스핀업 시간 상수를 사용하여 사이클 비용을 재계산함으로써, FMV 재생을 망가뜨린 조기 전환을 방지합니다."
+    },
+    {
+      "type": "heading",
+      "text": "게임 호환성 및 플레이어 경험에 미치는 영향"
+    },
+    {
+      "type": "paragraph",
+      "text": "Shadow Man 2econd Coming은 역방향 시크 시 오래된 읽기 전용 버퍼로 인한 데이터 손상 문제를 더 이상 겪지 않습니다. Digital Devil Saga는 CAV에서 CLV로의 전환이 실제 하드웨어의 타이밍과 일치하게 되어 부드러운 풀모션 비디오 전환을 되찾았습니다. Nickelodeon Avatar – The Legend of Aang과 Silent Hill 2도 수정된 회전 속도 및 지연 모델링의 혜택을 볼 수 있는 타이틀로 나열되어 있습니다. 플레이어에게 이는 디스크 집약적인 시퀀스에서 게임별 핵 없이 더 적은 멈춤, 글리치, 끊김을 의미합니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 남은 작업"
+    },
+    {
+      "type": "paragraph",
+      "text": "작성자는 네 개의 명명된 타이틀을 수동으로 테스트하여 #10080에서 도입된 회귀가 해결되었음을 확인했습니다. CDVD 타이밍에 대한 자동화된 회귀 테스트 스위트는 아직 존재하지 않으므로, 추가 검증은 Grand Theft Auto: San Andreas나 Metal Gear Solid 3처럼 데이터를 많이 스트리밍하는 다른 타이틀에 대한 커뮤니티 테스트에 의존하여, 복원된 CLV 전환 로직이 새로운 예외 상황을 유발하지 않는지 확인해야 합니다. 변경 사항은 단일 파일(CDVD.cpp)에 국한되며 타이밍 상수와 버퍼 무효화 로직만 조정하므로 위험 표면이 작습니다."
+    }
+  ]
+}

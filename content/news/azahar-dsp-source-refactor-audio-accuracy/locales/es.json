@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-dsp-source-refactor-audio-accuracy",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar refactoriza el manejo de fuentes DSP para un audio de 3DS preciso",
+  "summary": "Una reescritura importante de la emulación de alto nivel del DSP corrige la gestión de búferes, la decodificación ADPCM y el comportamiento de reinicio, resolviendo el audio silenciado en Ultimate NES Remix y otros títulos.",
+  "heroAlt": "Consola Nintendo 3DS con un cartucho de juego insertado, mostrando el distintivo diseño plegable de doble pantalla del sistema",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS",
+    "emulador",
+    "DSP",
+    "audio",
+    "ADPCM",
+    "precisión"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Pull request de Azahar #2978",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "El manejo de búferes anterior causaba fallos de audio"
+    },
+    {
+      "type": "paragraph",
+      "text": "La implementación original de la fuente DSP decodificaba un búfer de audio completo en una sola pasada y gestionaba los búferes en cola con una cola de prioridad que no coincidía con el orden del hardware. Los juegos que sobrescriben el búfer que se está reproduciendo actualmente en la FCRAM, como Ultimate NES Remix, escuchaban datos obsoletos porque el emulador ya había consumido toda la región. Las operaciones de reinicio también borraban demasiado estado, descartando el búfer activo, su posición de reproducción, los ajustes de volumen y el historial del interpolador, lo que causaba interrupciones audibles o desajustes de formato cuando el juego reutilizaba la fuente."
+    },
+    {
+      "type": "heading",
+      "text": "Decodificación por streaming y semántica de cola corregida"
+    },
+    {
+      "type": "paragraph",
+      "text": "La refactorización cambia la interfaz del códec para que la decodificación ADPCM acepte un desplazamiento de muestra, permitiendo que la fuente lea solo el fragmento de FCRAM que necesita en cada intervalo de mezcla. La cola de búferes ahora utiliza un búfer circular simple con índices explícitos de siguiente y llenado, preservando el orden que el hardware espera. Cuando un juego escribe un búfer embebido, este reemplaza inmediatamente al búfer en reproducción y limpia la cola, mientras que las actualizaciones parciales de un búfer cuyo ID coincide con el slot actual, embebido o en cola surten efecto sobre la marcha. Los cambios de formato o de mono/estéreo también se aplican al búfer activo sin esperar a la siguiente entrada de la cola."
+    },
+    {
+      "type": "heading",
+      "text": "El comportamiento de reinicio ahora coincide con el del hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "En un reinicio, la fuente se deshabilita y sus IDs de búfer se borran, pero el búfer actual, su posición de reproducción, el volumen y todos los demás parámetros permanecen intactos. Para las fuentes PCM, se borra el historial del interpolador de dos muestras, mientras que las fuentes ADPCM conservan su estado de predictor. Esto coincide con el comportamiento observado en una 3DS real, donde se utiliza un reinicio para pausar la reproducción sin perder la configuración del búfer, evitando los clics y los huecos de silencio que ocurrían anteriormente en títulos que dependen de esta secuencia."
+    },
+    {
+      "type": "heading",
+      "text": "Correcciones del historial ADPCM y verificación"
+    },
+    {
+      "type": "paragraph",
+      "text": "Se han corregido varias imprecisiones de ADPCM relacionadas con el historial del predictor (yn1/yn2), y un búfer embebido escrito sin una posición de reproducción explícita ahora preserva la posición anterior mientras borra el historial del interpolador. Las nuevas funciones auxiliares InputSamplesNeeded y ClearHistory en la capa de interpolación hacen que la ventana de entrada requerida y el reinicio del historial sean explícitos. Los jugadores pueden verificar las mejoras probando Ultimate NES Remix para comprobar el audio restaurado, y revisando juegos que reescriben dinámicamente los búferes o emiten reinicios de fuente frecuentes para observar menos artefactos."
+    }
+  ]
+}

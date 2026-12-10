@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-dsp-source-refactor-audio-accuracy",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar überarbeitet DSP-Quellen-Handhabung für präzises 3DS-Audio",
+  "summary": "Eine umfassende Neugestaltung der DSP-High-Level-Emulation behebt Probleme bei der Pufferverwaltung, der ADPCM-Dekodierung und dem Reset-Verhalten, wodurch stummes Audio in Ultimate NES Remix und anderen Titeln behoben wird.",
+  "heroAlt": "Nintendo 3DS-Konsole mit eingesetztem Spielmodul, die das charakteristische Dual-Screen-Clamshell-Design des Systems zeigt",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS",
+    "Emulator",
+    "DSP",
+    "Audio",
+    "ADPCM",
+    "Genauigkeit",
+    "Präzision"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Azahar Pull Request #2978",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Bisherige Pufferverwaltung verursachte Audio-Glitches"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die ursprüngliche DSP-Quellen-Implementierung dekodierte einen gesamten Audio-Puffer in einem Durchgang und verwaltete wartende Puffer mit einer Prioritätswarteschlange, die nicht der Hardware-Reihenfolge entsprach. Spiele, die den aktuell abgespielten Puffer im FCRAM überschreiben, wie etwa Ultimate NES Remix, gaben veraltete Daten wieder, da der Emulator bereits den gesamten Bereich verarbeitet hatte. Reset-Operationen löschten zudem zu viel Status und verwarfen den aktiven Puffer, seine Wiedergabeposition, Lautstärkeeinstellungen und die Interpolator-Historie, was zu hörbaren Aussetzern oder Formatfehlern führte, wenn das Spiel die Quelle erneut verwendete."
+    },
+    {
+      "type": "heading",
+      "text": "Streaming-Dekodierung und korrigierte Warteschlangen-Semantik"
+    },
+    {
+      "type": "paragraph",
+      "text": "Das Refactoring ändert die Codec-Schnittstelle so, dass die ADPCM-Dekodierung einen Sample-Offset akzeptiert, wodurch die Quelle bei jedem Mix-Intervall nur den benötigten Ausschnitt des FCRAM lesen kann. Das Puffer-Queuing verwendet nun einen einfachen Ringpuffer mit expliziten Next- und Filled-Indizes, was die von der Hardware erwartete Reihenfolge beibehält. Wenn ein Spiel einen eingebetteten Puffer schreibt, ersetzt dieser sofort den spielenden Puffer und leert die Warteschlange, während partielle Aktualisierungen eines Puffers, dessen ID mit dem aktuellen, eingebetteten oder wartenden Slot übereinstimmt, sofort wirksam werden. Format- oder Mono/Stereo-Änderungen werden ebenfalls auf den aktiven Puffer angewendet, ohne auf den nächsten Warteschlangeneintrag zu warten."
+    },
+    {
+      "type": "heading",
+      "text": "Reset-Verhalten entspricht nun der Hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bei einem Reset wird die Quelle deaktiviert und ihre Puffer-IDs werden gelöscht, aber der aktuelle Puffer, seine Wiedergabeposition, die Lautstärke und alle anderen Parameter bleiben erhalten. Bei PCM-Quellen wird die Zwei-Sample-Interpolator-Historie gelöscht, während ADPCM-Quellen ihren Predictor-Status beibehalten. Dies entspricht dem beobachteten Verhalten auf einem echten 3DS, wo ein Reset verwendet wird, um die Wiedergabe zu pausieren, ohne die Pufferkonfiguration zu verlieren, wodurch Klicks und stille Lücken vermieden werden, die zuvor in Titeln auftraten, die auf diese Sequenz angewiesen sind."
+    },
+    {
+      "type": "heading",
+      "text": "ADPCM-Historie-Fixes und Verifizierung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Mehrere ADPCM-Ungenauigkeiten im Zusammenhang mit der Predictor-Historie (yn1/yn2) wurden korrigiert, und ein eingebetteter Puffer, der ohne explizite Wiedergabeposition geschrieben wird, behält nun die vorherige Position bei, während die Interpolator-Historie gelöscht wird. Die neuen Hilfsfunktionen InputSamplesNeeded und ClearHistory in der Interpolationsschicht machen das erforderliche Eingabefenster und den Historien-Reset explizit. Spieler können die Verbesserungen verifizieren, indem sie Ultimate NES Remix auf wiederhergestelltes Audio testen und Spiele prüfen, die Puffer dynamisch umschreiben oder häufige Quellen-Resets durchführen, um weniger Artefakte festzustellen."
+    }
+  ]
+}

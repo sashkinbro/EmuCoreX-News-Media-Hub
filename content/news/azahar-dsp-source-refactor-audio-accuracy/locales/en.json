@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-dsp-source-refactor-audio-accuracy",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Refactors DSP Source Handling for Accurate 3DS Audio",
+  "summary": "A major rewrite of the DSP high-level emulation fixes buffer management, ADPCM decoding, and reset behavior, resolving muted audio in Ultimate NES Remix and other titles.",
+  "heroAlt": "Nintendo 3DS console with game cartridge inserted, showing the system's distinctive dual-screen clamshell design",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS",
+    "emulator",
+    "DSP",
+    "audio",
+    "ADPCM",
+    "accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2978",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Previous buffer handling caused audio glitches"
+    },
+    {
+      "type": "paragraph",
+      "text": "The original DSP source implementation decoded an entire audio buffer in one pass and managed queued buffers with a priority queue that did not match hardware ordering. Games that overwrite the currently playing buffer in FCRAM, such as Ultimate NES Remix, would hear stale data because the emulator had already consumed the whole region. Reset operations also cleared too much state, discarding the active buffer, its playback position, volume settings, and interpolator history, which caused audible dropouts or format mismatches when the game re-used the source."
+    },
+    {
+      "type": "heading",
+      "text": "Streaming decode and corrected queue semantics"
+    },
+    {
+      "type": "paragraph",
+      "text": "The refactor changes the codec interface so ADPCM decoding accepts a sample offset, allowing the source to read only the slice of FCRAM it needs at each mix interval. Buffer queuing now uses a simple ring buffer with explicit next and filled indices, preserving the order the hardware expects. When a game writes an embedded buffer, it immediately replaces the playing buffer and clears the queue, while partial updates to a buffer whose ID matches the current, embedded, or queued slot take effect on the fly. Format or mono/stereo changes also apply to the active buffer without waiting for the next queue entry."
+    },
+    {
+      "type": "heading",
+      "text": "Reset behavior now matches hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "On a reset the source is disabled and its buffer IDs are cleared, but the current buffer, its playback position, volume, and all other parameters remain intact. For PCM sources the two-sample interpolator history is cleared, while ADPCM sources retain their predictor state. This matches the observed behavior on a real 3DS where a reset is used to pause playback without losing the buffer configuration, preventing the clicks and silent gaps that previously occurred in titles that rely on this sequence."
+    },
+    {
+      "type": "heading",
+      "text": "ADPCM history fixes and verification"
+    },
+    {
+      "type": "paragraph",
+      "text": "Several ADPCM inaccuracies related to predictor history (yn1/yn2) have been corrected, and an embedded buffer written without an explicit play position now preserves the previous position while clearing the interpolator history. The new helper functions InputSamplesNeeded and ClearHistory in the interpolation layer make the required input window and history reset explicit. Players can verify the improvements by testing Ultimate NES Remix for restored audio, and by checking games that dynamically rewrite buffers or issue frequent source resets for fewer artifacts."
+    }
+  ]
+}

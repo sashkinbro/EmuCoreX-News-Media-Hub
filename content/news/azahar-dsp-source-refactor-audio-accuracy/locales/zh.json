@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-dsp-source-refactor-audio-accuracy",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar 重构 DSP 源处理以实现精确的 3DS 音频",
+  "summary": "对 DSP 高级模拟的一次重大重写修复了缓冲管理、ADPCM 解码和重置行为，解决了 Ultimate NES Remix 及其他作品中音频静音的问题。",
+  "heroAlt": "插入了游戏卡带的 Nintendo 3DS 掌机，展示了该系统独特的双屏翻盖设计",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS",
+    "模拟器",
+    "DSP",
+    "音频",
+    "ADPCM",
+    "精确度"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "audio": "音频"
+  },
+  "sourceLabels": {
+    "change": "Azahar 合并请求 #2978",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "之前的缓冲处理导致音频异常"
+    },
+    {
+      "type": "paragraph",
+      "text": "原始的 DSP 源实现会一次性解码整个音频缓冲，并使用与硬件顺序不符的优先级队列来管理排队的缓冲。在 FCRAM 中覆盖当前播放缓冲的游戏（例如 Ultimate NES Remix）会听到过时的数据，因为模拟器已经消耗了整个区域。重置操作也会清除过多的状态，丢弃活动缓冲、其播放位置、音量设置和插值器历史记录，这导致游戏重新使用该源时出现明显的音频中断或格式不匹配。"
+    },
+    {
+      "type": "heading",
+      "text": "流式解码与修正的队列语义"
+    },
+    {
+      "type": "paragraph",
+      "text": "此次重构更改了编解码器接口，使 ADPCM 解码能够接受采样偏移量，从而允许源在每个混音间隔仅读取所需的 FCRAM 切片。缓冲排队现在使用具有明确的“下一个”和“已填充”索引的简单环形缓冲区，保留了硬件预期的顺序。当游戏写入嵌入式缓冲时，它会立即替换正在播放的缓冲并清除队列，而对 ID 与当前、嵌入或排队槽位匹配的缓冲进行的局部更新会立即生效。格式或单声道/立体声的更改也会应用到活动缓冲，而无需等待下一个队列条目。"
+    },
+    {
+      "type": "heading",
+      "text": "重置行为现在与硬件一致"
+    },
+    {
+      "type": "paragraph",
+      "text": "在重置时，源被禁用且其缓冲 ID 被清除，但当前缓冲、其播放位置、音量和所有其他参数保持不变。对于 PCM 源，两采样的插值器历史记录会被清除，而 ADPCM 源则保留其预测器状态。这与在真实 3DS 上观察到的行为一致，即重置用于暂停播放而不丢失缓冲配置，从而防止了之前在依赖此序列的作品中出现的爆音和静音间隙。"
+    },
+    {
+      "type": "heading",
+      "text": "ADPCM 历史记录修复与验证"
+    },
+    {
+      "type": "paragraph",
+      "text": "修复了与预测器历史记录 (yn1/yn2) 相关的若干 ADPCM 不准确之处，并且在没有明确播放位置的情况下写入的嵌入式缓冲现在会保留之前的位置，同时清除插值器历史记录。插值层中新的辅助函数 InputSamplesNeeded 和 ClearHistory 使所需的输入窗口和历史记录重置变得明确。玩家可以通过测试 Ultimate NES Remix 以确认音频恢复，并通过检查动态重写缓冲或频繁发出源重置的游戏来验证杂音的减少。"
+    }
+  ]
+}

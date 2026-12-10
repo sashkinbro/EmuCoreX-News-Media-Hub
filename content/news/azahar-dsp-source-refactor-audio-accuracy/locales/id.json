@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-dsp-source-refactor-audio-accuracy",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Melakukan Refactor Penanganan Sumber DSP untuk Audio 3DS yang Akurat",
+  "summary": "Penulisan ulang besar-besaran pada emulasi tingkat tinggi DSP memperbaiki manajemen buffer, decoding ADPCM, dan perilaku reset, menyelesaikan masalah audio yang terhenti di Ultimate NES Remix dan judul lainnya.",
+  "heroAlt": "Konsol Nintendo 3DS dengan kartrid game yang terpasang, menunjukkan desain clamshell layar ganda yang khas dari sistem tersebut",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS",
+    "emulator",
+    "DSP",
+    "audio",
+    "ADPCM",
+    "akurasi"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2978",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Penanganan buffer sebelumnya menyebabkan gangguan audio"
+    },
+    {
+      "type": "paragraph",
+      "text": "Implementasi sumber DSP yang asli melakukan decoding seluruh buffer audio dalam satu lintasan dan mengelola buffer yang antre dengan priority queue yang tidak sesuai dengan urutan hardware. Game yang menimpa buffer yang sedang diputar di FCRAM, seperti Ultimate NES Remix, akan mendengar data lama karena emulator telah mengonsumsi seluruh wilayah tersebut. Operasi reset juga menghapus terlalu banyak status, membuang buffer aktif, posisi pemutaran, pengaturan volume, dan riwayat interpolator, yang menyebabkan dropout yang terdengar atau ketidakcocokan format saat game menggunakan kembali sumber tersebut."
+    },
+    {
+      "type": "heading",
+      "text": "Decoding streaming dan semantik antrean yang diperbaiki"
+    },
+    {
+      "type": "paragraph",
+      "text": "Refactor ini mengubah antarmuka codec sehingga decoding ADPCM menerima offset sampel, memungkinkan sumber untuk membaca hanya bagian FCRAM yang dibutuhkannya pada setiap interval pencampuran. Antrean buffer sekarang menggunakan ring buffer sederhana dengan indeks next dan filled yang eksplisit, menjaga urutan yang diharapkan hardware. Saat game menulis buffer tertanam, ia segera mengganti buffer yang sedang diputar dan menghapus antrean, sementara pembaruan parsial pada buffer yang ID-nya cocok dengan slot saat ini, tertanam, atau yang antre akan langsung berlaku. Perubahan format atau mono/stereo juga diterapkan pada buffer aktif tanpa menunggu entri antrean berikutnya."
+    },
+    {
+      "type": "heading",
+      "text": "Perilaku reset sekarang sesuai dengan hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "Saat reset, sumber dinonaktifkan dan ID buffer-nya dihapus, tetapi buffer saat ini, posisi pemutaran, volume, dan semua parameter lainnya tetap utuh. Untuk sumber PCM, riwayat interpolator dua sampel dihapus, sementara sumber ADPCM mempertahankan status prediktornya. Ini sesuai dengan perilaku yang diamati pada 3DS asli di mana reset digunakan untuk menjeda pemutaran tanpa kehilangan konfigurasi buffer, mencegah bunyi klik dan celah hening yang sebelumnya terjadi pada judul-judul yang mengandalkan urutan ini."
+    },
+    {
+      "type": "heading",
+      "text": "Perbaikan riwayat ADPCM dan verifikasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Beberapa ketidakakuratan ADPCM terkait riwayat prediktor (yn1/yn2) telah diperbaiki, dan buffer tertanam yang ditulis tanpa posisi putar eksplisit sekarang mempertahankan posisi sebelumnya sambil menghapus riwayat interpolator. Fungsi pembantu baru InputSamplesNeeded dan ClearHistory di lapisan interpolasi membuat jendela input yang diperlukan dan reset riwayat menjadi eksplisit. Pemain dapat memverifikasi peningkatan ini dengan menguji Ultimate NES Remix untuk audio yang telah pulih, dan dengan memeriksa game yang secara dinamis menulis ulang buffer atau sering melakukan reset sumber untuk melihat berkurangnya artefak."
+    }
+  ]
+}

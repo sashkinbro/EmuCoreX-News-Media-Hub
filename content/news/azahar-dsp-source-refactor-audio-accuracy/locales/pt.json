@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-dsp-source-refactor-audio-accuracy",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Refatora o Manuseio de Fontes DSP para Áudio Preciso de 3DS",
+  "summary": "Uma grande reescrita da emulação de alto nível do DSP corrige o gerenciamento de buffers, a decodificação ADPCM e o comportamento de reset, resolvendo o áudio mudo em Ultimate NES Remix e outros títulos.",
+  "heroAlt": "Console Nintendo 3DS com cartucho de jogo inserido, mostrando o design dobrável de tela dupla característico do sistema",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS",
+    "emulador",
+    "DSP",
+    "áudio",
+    "ADPCM",
+    "precisão"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "audio": "Áudio"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2978",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "O manuseio anterior de buffers causava falhas de áudio"
+    },
+    {
+      "type": "paragraph",
+      "text": "A implementação original da fonte DSP decodificava um buffer de áudio inteiro em uma única passagem e gerenciava buffers enfileirados com uma fila de prioridade que não correspondia à ordenação do hardware. Jogos que sobrescrevem o buffer em reprodução na FCRAM, como Ultimate NES Remix, reproduziam dados obsoletos porque o emulador já havia consumido toda a região. Operações de reset também limpavam estado excessivo, descartando o buffer ativo, sua posição de reprodução, configurações de volume e o histórico do interpolador, o que causava interrupções audíveis ou incompatibilidades de formato quando o jogo reutilizava a fonte."
+    },
+    {
+      "type": "heading",
+      "text": "Decodificação via streaming e semântica de fila corrigida"
+    },
+    {
+      "type": "paragraph",
+      "text": "A refatoração altera a interface do codec para que a decodificação ADPCM aceite um deslocamento de amostra (sample offset), permitindo que a fonte leia apenas a fatia da FCRAM necessária em cada intervalo de mixagem. O enfileiramento de buffers agora utiliza um buffer circular simples com índices explícitos de próximo e preenchido, preservando a ordem esperada pelo hardware. Quando um jogo grava um buffer incorporado, ele substitui imediatamente o buffer em reprodução e limpa a fila, enquanto atualizações parciais em um buffer cujo ID corresponda ao slot atual, incorporado ou enfileirado entram em vigor em tempo real. Mudanças de formato ou mono/estéreo também se aplicam ao buffer ativo sem esperar pela próxima entrada na fila."
+    },
+    {
+      "type": "heading",
+      "text": "O comportamento de reset agora corresponde ao hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "Em um reset, a fonte é desativada e seus IDs de buffer são limpos, mas o buffer atual, sua posição de reprodução, volume e todos os outros parâmetros permanecem intactos. Para fontes PCM, o histórico do interpolador de duas amostras é limpo, enquanto fontes ADPCM mantêm seu estado preditor. Isso corresponde ao comportamento observado em um 3DS real, onde um reset é usado para pausar a reprodução sem perder a configuração do buffer, evitando os cliques e lacunas silenciosas que ocorriam anteriormente em títulos que dependem dessa sequência."
+    },
+    {
+      "type": "heading",
+      "text": "Correções de histórico ADPCM e verificação"
+    },
+    {
+      "type": "paragraph",
+      "text": "Diversas imprecisões de ADPCM relacionadas ao histórico do preditor (yn1/yn2) foram corrigidas, e um buffer incorporado gravado sem uma posição de reprodução explícita agora preserva a posição anterior enquanto limpa o histórico do interpolador. As novas funções auxiliares InputSamplesNeeded e ClearHistory na camada de interpolação tornam explícitos a janela de entrada necessária e o reset de histórico. Os jogadores podem verificar as melhorias testando Ultimate NES Remix para o áudio restaurado e verificando jogos que reescrevem buffers dinamicamente ou emitem resets de fonte frequentes para notar menos artefatos."
+    }
+  ]
+}

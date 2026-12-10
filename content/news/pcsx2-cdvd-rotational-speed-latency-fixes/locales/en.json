@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-cdvd-rotational-speed-latency-fixes",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 Fixes CDVD Rotational Speed and Seek Latency for Better Game Compatibility",
+  "summary": "A merged pull request corrects CAV rotation speed calculations, read-ahead buffer handling during backward seeks, and CLV transition timing in the CDVD subsystem, resolving issues in several PlayStation 2 titles.",
+  "heroAlt": "Photo of a PlayStation 2 console with its disc tray open, showing the optical drive mechanism",
+  "searchKeywords": [
+    "PCSX2",
+    "CDVD",
+    "rotational speed",
+    "CAV",
+    "CLV",
+    "emulation accuracy",
+    "Shadow Man 2econd Coming",
+    "Digital Devil Saga"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "storage": "Storage"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15258",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "What was wrong with the CDVD timing model"
+    },
+    {
+      "type": "paragraph",
+      "text": "An earlier change in pull request #10080 introduced a regression in the Constant Angular Velocity (CAV) rotation speed calculation. The code used the maximum rotation rate (CD_MAX_ROTATION_X1 / DVD_MAX_ROTATION_X1) when it should have used the minimum rate (CD_MIN_ROTATION_X1 / DVD_MIN_ROTATION_X1). In CAV mode the drive keeps the outer-track angular velocity constant to satisfy the peak data rate for the current speed multiplier, so the correct baseline is the minimum RPM. A second problem was that the read-ahead buffer was only invalidated when the requested sector jumped too far forward; a backward seek — used by Shadow Man 2econd Coming — left stale data in the buffer. Finally, the transition from CAV to Constant Linear Velocity (CLV) was shortened unintentionally, reviving FMV stutter problems in Digital Devil Saga."
+    },
+    {
+      "type": "heading",
+      "text": "How the fix restores correct drive behaviour"
+    },
+    {
+      "type": "paragraph",
+      "text": "The patch changes the CAV rotation-speed formula in cdvdRotationTime() to multiply the speed multiplier by the minimum single-speed RPM instead of the maximum, yielding the proper rotations-per-second value for the outer track. In cdvdStartSeek(), a new check invalidates the read-ahead buffer whenever the new sector number is lower than the current position, not only when it exceeds a forward threshold. The CLV-transition delay calculation is also restored: the code now recomputes the cycle cost from the old and new rotation speeds using the full spin-up time constant, preventing the premature transition that broke FMV playback."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on game compatibility and player experience"
+    },
+    {
+      "type": "paragraph",
+      "text": "Shadow Man 2econd Coming no longer suffers from data corruption caused by stale read-ahead buffers during backward seeks. Digital Devil Saga regains smooth full-motion video transitions because the CAV-to-CLV handover now matches the real hardware's timing. Nickelodeon Avatar – The Legend of Aang and Silent Hill 2 are also listed as titles that may benefit from the corrected rotational-speed and latency modelling. For players, this means fewer freezes, glitches, or stutters during disc-intensive sequences without needing game-specific hacks."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and remaining work"
+    },
+    {
+      "type": "paragraph",
+      "text": "The author tested the four named titles manually and confirmed the regressions introduced by #10080 are resolved. No automated regression suite for CDVD timing exists yet, so further validation relies on community testing of other titles that stream data heavily — such as Grand Theft Auto: San Andreas or Metal Gear Solid 3 — to ensure the restored CLV transition logic does not introduce new edge cases. The changes are confined to a single file (CDVD.cpp) and adjust only timing constants and buffer invalidation logic, keeping the risk surface small."
+    }
+  ]
+}

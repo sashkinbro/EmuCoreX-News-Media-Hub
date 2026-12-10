@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-cdvd-rotational-speed-latency-fixes",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 corrige la vitesse de rotation CDVD et la latence de recherche pour une meilleure compatibilité des jeux",
+  "summary": "Une pull request fusionnée corrige les calculs de vitesse de rotation CAV, la gestion du tampon de lecture anticipée lors des recherches arrière, et le timing de transition CLV dans le sous-système CDVD, résolvant des problèmes dans plusieurs titres PlayStation 2.",
+  "heroAlt": "Photo d'une console PlayStation 2 avec son tiroir de disque ouvert, montrant le mécanisme du lecteur optique",
+  "searchKeywords": [
+    "PCSX2",
+    "CDVD",
+    "vitesse de rotation",
+    "CAV",
+    "CLV",
+    "précision d'émulation",
+    "Shadow Man 2econd Coming",
+    "Digital Devil Saga"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "storage": "Stockage"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15258",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Ce qui n'allait pas avec le modèle de timing CDVD"
+    },
+    {
+      "type": "paragraph",
+      "text": "Un changement antérieur dans la pull request #10080 a introduit une régression dans le calcul de la vitesse de rotation à vitesse angulaire constante (CAV). Le code utilisait le taux de rotation maximal (CD_MAX_ROTATION_X1 / DVD_MAX_ROTATION_X1) alors qu'il aurait dû utiliser le taux minimal (CD_MIN_ROTATION_X1 / DVD_MIN_ROTATION_X1). En mode CAV, le lecteur maintient la vitesse angulaire de la piste externe constante pour satisfaire le débit de données maximal pour le multiplicateur de vitesse actuel, donc la référence correcte est le RPM minimal. Un second problème était que le tampon de lecture anticipée n'était invalidé que lorsque le secteur demandé sautait trop loin en avant ; une recherche arrière — utilisée par Shadow Man 2econd Coming — laissait des données obsolètes dans le tampon. Enfin, la transition de CAV vers la vitesse linéaire constante (CLV) a été raccourcie involontairement, ravivant les problèmes de saccades des FMV dans Digital Devil Saga."
+    },
+    {
+      "type": "heading",
+      "text": "Comment le correctif restaure le comportement correct du lecteur"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le correctif modifie la formule de vitesse de rotation CAV dans cdvdRotationTime() pour multiplier le multiplicateur de vitesse par le RPM minimal à vitesse simple au lieu du maximal, produisant la valeur appropriée de rotations par seconde pour la piste externe. Dans cdvdStartSeek(), une nouvelle vérification invalide le tampon de lecture anticipée chaque fois que le nouveau numéro de secteur est inférieur à la position actuelle, et non seulement lorsqu'il dépasse un seuil avant. Le calcul du délai de transition CLV est également restauré : le code recalcule maintenant le coût en cycles à partir des vitesses de rotation ancienne et nouvelle en utilisant la constante de temps de montée en régime complète, empêchant la transition prématurée qui cassait la lecture des FMV."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur la compatibilité des jeux et l'expérience joueur"
+    },
+    {
+      "type": "paragraph",
+      "text": "Shadow Man 2econd Coming ne souffre plus de corruption de données causée par des tampons de lecture anticipée obsolètes lors des recherches arrière. Digital Devil Saga retrouve des transitions fluides en full-motion video car le passage CAV-vers-CLV correspond maintenant au timing du matériel réel. Nickelodeon Avatar – The Legend of Aang et Silent Hill 2 sont également listés comme des titres qui pourraient bénéficier de la modélisation corrigée de la vitesse de rotation et de la latence. Pour les joueurs, cela signifie moins de gels, de glitches ou de saccades pendant les séquences intensives en lecture de disque sans avoir besoin de hacks spécifiques au jeu."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et travail restant"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'auteur a testé manuellement les quatre titres nommés et a confirmé que les régressions introduites par #10080 sont résolues. Aucune suite de régression automatisée pour le timing CDVD n'existe encore, donc la validation supplémentaire repose sur les tests communautaires d'autres titres qui streament heavily des données — tels que Grand Theft Auto: San Andreas ou Metal Gear Solid 3 — pour s'assurer que la logique de transition CLV restaurée n'introduit pas de nouveaux cas limites. Les modifications sont confinées à un seul fichier (CDVD.cpp) et n'ajustent que des constantes de timing et la logique d'invalidation de tampon, gardant la surface de risque petite."
+    }
+  ]
+}

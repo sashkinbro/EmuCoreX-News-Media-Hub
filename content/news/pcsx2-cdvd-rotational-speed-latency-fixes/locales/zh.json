@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-cdvd-rotational-speed-latency-fixes",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 修复 CDVD 旋转速度和寻道延迟以提升游戏兼容性",
+  "summary": "一个已合并的拉取请求修正了 CDVD 子系统中的 CAV 旋转速度计算、回溯寻道时的预读缓冲区处理以及 CLV 过渡时机，解决了多款 PlayStation 2 游戏中的问题。",
+  "heroAlt": "PlayStation 2 主机光盘托架打开的照片，展示光驱机构",
+  "searchKeywords": [
+    "PCSX2",
+    "CDVD",
+    "旋转速度",
+    "CAV",
+    "CLV",
+    "模拟准确性",
+    "Shadow Man 2econd Coming",
+    "Digital Devil Saga"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "storage": "存储"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 拉取请求 #15258",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "CDVD 时序模型存在的问题"
+    },
+    {
+      "type": "paragraph",
+      "text": "拉取请求 #10080 中的一个早期更改在恒定角速度 (CAV) 旋转速度计算中引入了回归。代码使用了最大旋转速率 (CD_MAX_ROTATION_X1 / DVD_MAX_ROTATION_X1)，而本应使用最小速率 (CD_MIN_ROTATION_X1 / DVD_MIN_ROTATION_X1)。在 CAV 模式下，驱动器保持外圈角速度恒定以满足当前倍速下的峰值数据率，因此正确的基准是最小 RPM。第二个问题是预读缓冲区仅在请求扇区向前跳跃过远时才会失效；回溯寻道 —— 由 Shadow Man 2econd Coming 使用 —— 会在缓冲区留下陈旧数据。最后，从 CAV 到恒定线速度 (CLV) 的过渡被无意中缩短，导致 Digital Devil Saga 中的 FMV 卡顿问题再次出现。"
+    },
+    {
+      "type": "heading",
+      "text": "修复如何恢复正确的驱动器行为"
+    },
+    {
+      "type": "paragraph",
+      "text": "补丁修改了 cdvdRotationTime() 中的 CAV 旋转速度公式，使其用倍速乘以单倍速最小 RPM 而非最大值，从而得出外圈正确的每秒旋转数值。在 cdvdStartSeek() 中，新增检查会在新扇区号低于当前位置时使预读缓冲区失效，而不仅限于超过前向阈值的情况。CLV 过渡延迟计算也已恢复：代码现在使用完整的启动时间常数，从旧和新的旋转速度重新计算周期开销，防止导致 FMV 播放中断的过早过渡。"
+    },
+    {
+      "type": "heading",
+      "text": "对游戏兼容性和玩家体验的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "Shadow Man 2econd Coming 不再因回溯寻道时的陈旧预读缓冲区导致数据损坏。Digital Devil Saga 重获流畅的全动态视频过渡，因为 CAV 到 CLV 的切换现在符合真实硬件的时序。Nickelodeon Avatar – The Legend of Aang 和 Silent Hill 2 也被列为可能从修正的旋转速度和延迟建模中受益的标题。对玩家而言，这意味着在密集读取光盘的场景中会减少卡顿、故障或停顿，且无需针对特定游戏的补丁。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与剩余工作"
+    },
+    {
+      "type": "paragraph",
+      "text": "作者手动测试了上述四款游戏，确认 #10080 引入的回归已解决。目前尚无 CDVD 时序的自动化回归测试套件，因此进一步验证依赖社区对其他大量流式传输数据的标题进行测试 —— 例如 Grand Theft Auto: San Andreas 或 Metal Gear Solid 3 —— 以确保恢复的 CLV 过渡逻辑不会引入新的边缘情况。更改仅限于单个文件 (CDVD.cpp)，且仅调整时序常量和缓冲区失效逻辑，保持风险面较小。"
+    }
+  ]
+}
