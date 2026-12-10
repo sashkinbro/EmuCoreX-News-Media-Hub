@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-metal-apple-gpu-family-checks-and-leak-fixes",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP affine son backend Metal avec des vérifications pour les anciens GPU Apple et des correctifs de mémoire",
+  "summary": "PPSSPP met à jour son pipeline graphique Metal avec des vérifications de capacité de famille matérielle pour les anciennes puces Apple, corrige des fuites de mémoire et déplace la compilation du pipeline vers un pool de threads partagé.",
+  "heroAlt": "Vue de face d'une console portable PlayStation Portable argentée montrant l'écran large, la croix directionnelle et les boutons d'action",
+  "searchKeywords": [
+    "PPSSPP",
+    "Metal",
+    "Apple GPU",
+    "émulation iOS",
+    "fuite de mémoire",
+    "cache de shaders",
+    "émulation",
+    "graphismes"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23337",
+    "implementation": "Correctif et revue"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Échecs au démarrage et fuites de ressources cachées"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'exécution de PPSSPP sur du matériel Apple plus ancien a révélé plusieurs problèmes de compatibilité critiques au sein du backend graphique Metal. Les appareils équipés de puces A8 et A8X, comme l'iPad Air 2 sous iOS 15.8, subissaient des plantages au démarrage car l'émulateur invoquait des fonctionnalités Metal non prises en charge par leur génération de GPU. Plus précisément, l'appel aux configurations de découpage de profondeur (depth clipping) lors de la liaison du pipeline déclenchait des plantages immédiats avant même que l'interface ne puisse apparaître. Au-delà des plantages des appareils, un audit interne a révélé des fuites de mémoire persistantes sur toutes les plateformes. Les vues de tableaux de textures en cache conservaient leurs textures parentes dans un cycle non collectable, les encodeurs de commandes fuyaient lors de la relecture de rendus sans threads de rendu dédiés, et les initialisations du cache de shaders généraient simultanément des centaines de threads de compilation non gérés."
+    },
+    {
+      "type": "heading",
+      "text": "Vérifications de capacité ciblées et refactorisation du pool de threads"
+    },
+    {
+      "type": "paragraph",
+      "text": "La solution implémente des requêtes explicites sur la famille de GPU Apple ainsi que plusieurs réparations structurelles de la gestion du pipeline Metal. PPSSPP limite désormais le découpage de profondeur, les fixations de profondeur (depth clamps) et les fonctions de comparaison d'échantillonneurs aux niveaux matériels Apple3, tout en plafonnant la taille maximale des textures à 8192 pixels sur les processeurs Apple1 et Apple2 hérités. La fixation de couleur de bordure non prise en charge revient gracieusement à une fixation de bord. En parallèle, les tâches de compilation de pipeline migrent des threads isolés du système d'exploitation vers le pool de threads de calcul partagé, évitant ainsi l'épuisement des threads système au démarrage. La mise en cache des vues de texture ne conserve plus de références circulaires, les pools d'autorelease encapsulent les boucles d'encodeur pendant la relecture, et les mises à jour d'uniformes conservent correctement l'état mappé en pixels et les verrous de table de recherche de couleurs CLUT8 sur les rendus transformés par logiciel."
+    },
+    {
+      "type": "heading",
+      "text": "Performances plus fluides et compatibilité matérielle restaurée"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour les joueurs utilisant l'émulation sur du matériel iOS et tvOS plus ancien, ces ajustements éliminent les plantages lors de la navigation dans les menus et de l'exécution des titres. La réduction de la création de threads de pointe lors du chargement des shaders stockés réduit considérablement les saccades du système, garantissant que l'émulateur démarre en douceur même avec des caches de shaders volumineux. La consommation de mémoire reste stable lors de longues sessions de jeu grâce à l'élimination des vues de texture persistantes et des encodeurs de commandes non collectés. De plus, les utilisateurs de Mac bénéficient d'une logique de clé de cible de rendu corrigée qui sépare correctement les états d'anticrénelage multisample 4x et 8x, tandis que les joueurs sous iOS 15 retrouvent la sortie vidéo AirPlay grâce à l'enregistrement de scène de fenêtre d'affichage externe héritée."
+    },
+    {
+      "type": "heading",
+      "text": "Tests sur différentes architectures et limites de vérification"
+    },
+    {
+      "type": "paragraph",
+      "text": "Garantir que la fidélité visuelle restait totalement intacte tout au long de cette refonte a nécessité une validation automatisée approfondie. L'exécution de l'émulateur par rapport à 1158 dumps de trames de référence sur Apple silicon a confirmé des résultats de rendu identiques au pixel près avant et après les modifications du code, tandis que les builds iOS ont été vérifiés sur du matériel iPad de huitième génération. Cependant, les appareils physiques basés sur A8 et les Mac Intel ou AMD discrets n'étaient pas disponibles pour des tests matériels directs pendant le développement. La vérification de la résolution du plantage au démarrage sur silicium A8X, ainsi que la gestion de la résolution de profondeur sur Mac non-Apple, dépendent des futurs tests sur le terrain effectués par les utilisateurs exécutant des configurations matérielles héritées sous iOS 15 et macOS."
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-x64-uwp-jit-memory-crash-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP 修复了 x64 UWP JIT 内存处理导致的启动崩溃问题",
+  "summary": "通过将掩码内存算术运算切换为专用基址寄存器，解决了导致 x64 Universal Windows Platform 构建版本在启动时崩溃的 JIT 错误。",
+  "heroAlt": "黑色 PlayStation Portable 手持游戏机的正面视图，显示其屏幕和控制器",
+  "searchKeywords": [
+    "PPSSPP",
+    "UWP",
+    "x64 JIT",
+    "中间表示",
+    "intermediate representation",
+    "掩码内存",
+    "masked memory",
+    "崩溃修复",
+    "crash fix"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23339",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "掩码内存中的立即数地址限制"
+    },
+    {
+      "type": "paragraph",
+      "text": "在将 MIPS 汇编编译为原生机器指令时，PPSSPP 依赖其中间表示 (Intermediate Representation) JIT 编译器来高效映射 PSP 内存访问。在包括 64 位 Universal Windows Platform 构建版本在内的某些目标平台上，模拟器定义了掩码 PSP 内存，而不是依赖未掩码的虚拟内存布局。在这些掩码代码路径中，地址转换例程尝试将基内存地址作为原始立即数操作数进行加减。虽然 32 位 x86 指令可以容纳完整的 32 位立即数指针，但 x86-64 指令集无法将任意 64 位常量直接编码到加法或减法等标准算术运算中，从而导致调试断言失败和位移截断。"
+    },
+    {
+      "type": "heading",
+      "text": "将转换路径切换至专用基址寄存器"
+    },
+    {
+      "type": "paragraph",
+      "text": "为了消除无效的 64 位立即数编码，x86-64 IR 后端现在将其掩码内存逻辑与标准的未掩码路径对齐。不再将内存基指针直接嵌入到生成的指令中，而是由原生寄存器缓存和系统验证例程使用名为 MEMBASEREG 的专用基址寄存器。在 PrepareSrc1Address 等例程中，复杂的寻址形式使用标准缩放索引模式将此基址寄存器与掩码暂存寄存器相结合。同样，寄存器指针调整函数会在 64 位架构上进行分支，以执行寄存器到寄存器的加法和减法运算。这确保了内存转换在 64 位地址空间中保持有效，而不会触发编译器断言或截断指针。"
+    },
+    {
+      "type": "heading",
+      "text": "恢复现代 Windows 应用目标的稳定性"
+    },
+    {
+      "type": "paragraph",
+      "text": "此修复程序恢复了使用 x64 Universal Windows Platform 二进制文件的玩家的启动能力，包括 Windows on UWP 和兼容的 Xbox 硬件模式等环境。该底层架构缺陷自 2023 年起就存在于代码库中，但由于模拟器之前优先使用传统的 x86 JIT，因此该问题被掩盖了。在开发人员于 10 月移除传统编译器后，通过 64 位 IR 编译器路由的现代构建版本在任何游戏开始执行时都会立即崩溃。除了 JIT 修正外，此次更新还清理了固件更新屏幕中的用户界面布局，并移除了触发不必要警告的冗余网络遥测调用。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与持续的自动化测试"
+    },
+    {
+      "type": "paragraph",
+      "text": "补丁的验证是通过在标准桌面 x64 构建版本中强制配置掩码内存来完成的，这重现了崩溃状态并确认修订后的寄存器逻辑解决了该问题。随着这些更改的实施，IR JIT 成功执行了项目测试套件，并通过了自动化 pspautotests，且没有出现内存故障回归。未来的测试覆盖范围将通过增加 mipunset 纹理测试来扩展，以跟踪 DXT1 纹理过滤行为。以 Universal Windows Platform 设备为目标的开发人员和用户可以通过直接启动商业游戏和自制程序包来确认修复效果，验证游戏是否进入交互式渲染循环，而不是在启动时崩溃。"
+    }
+  ]
+}

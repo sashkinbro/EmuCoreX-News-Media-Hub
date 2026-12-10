@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-x64-uwp-jit-memory-crash-fix",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP corrige travamento na inicialização no gerenciamento de memória JIT x64 UWP",
+  "summary": "Um bug no JIT que causava travamentos em compilações x64 da Universal Windows Platform durante a inicialização foi resolvido alterando a aritmética de memória mascarada para registros base dedicados.",
+  "heroAlt": "Vista frontal de um console portátil PlayStation Portable preto exibindo sua tela e controles",
+  "searchKeywords": [
+    "PPSSPP",
+    "UWP",
+    "x64 JIT",
+    "representação intermediária",
+    "memória mascarada",
+    "correção de travamento",
+    "intermediate representation",
+    "masked memory",
+    "crash fix"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "Pull request #23339 do PPSSPP",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Limitações de endereço imediato em memória mascarada"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ao compilar assembly MIPS para instruções de máquina nativas, o PPSSPP depende de seu compilador just-in-time de Representação Intermediária para mapear os acessos à memória do PSP de forma eficiente. Em certos alvos, incluindo a compilação de 64 bits da Universal Windows Platform, o emulador define memória PSP mascarada em vez de depender de um layout de memória virtual não mascarado. Nesses caminhos de código mascarados, as rotinas de tradução de endereço tentavam adicionar ou subtrair o endereço de memória base como um operando imediato bruto. Embora as instruções x86 de 32 bits possam acomodar um ponteiro imediato completo de 32 bits, o conjunto de instruções x86-64 não consegue codificar constantes arbitrárias de 64 bits diretamente em operações aritméticas padrão como adição ou subtração, causando asserções de depuração e deslocamentos truncados."
+    },
+    {
+      "type": "heading",
+      "text": "Mudança dos caminhos de tradução para registros base dedicados"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para eliminar as codificações imediatas de 64 bits inválidas, o backend de IR x86-64 agora alinha sua lógica de memória mascarada com os caminhos padrão não mascarados. Em vez de incorporar ponteiros de base de memória diretamente nas instruções emitidas, o cache de registro nativo e as rotinas de validação do sistema usam o registro base dedicado conhecido como MEMBASEREG. Em rotinas como PrepareSrc1Address, formas de endereçamento complexas combinam este registro base com o registro de rascunho mascarado usando modos de índice escalonado padrão. Da mesma forma, as funções de ajuste de ponteiro de registro ramificam em arquiteturas de 64 bits para executar adições e subtrações de registro para registro. Isso garante que as traduções de memória permaneçam válidas em espaços de endereço de 64 bits sem acionar asserções do compilador ou truncar ponteiros."
+    },
+    {
+      "type": "heading",
+      "text": "Restaurando a estabilidade em alvos modernos de aplicativos Windows"
+    },
+    {
+      "type": "paragraph",
+      "text": "Esta correção restaura a capacidade de inicialização para jogadores que usam binários x64 da Universal Windows Platform, incluindo ambientes como Windows on UWP e modos de hardware Xbox compatíveis. A falha arquitetural subjacente estava presente na base de código desde 2023, mas era mascarada porque o emulador priorizava anteriormente o JIT x86 legado. Após os desenvolvedores removerem o compilador legado em outubro, as compilações modernas que utilizam o compilador IR de 64 bits sofriam travamentos imediatos assim que qualquer título iniciava a execução. Juntamente com a correção do JIT, a atualização limpa os layouts da interface do usuário na tela de atualização de firmware e remove chamadas de telemetria de rede redundantes que acionavam avisos desnecessários."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e testes automatizados contínuos"
+    },
+    {
+      "type": "paragraph",
+      "text": "A validação do patch foi conduzida forçando configurações de memória mascarada em compilações desktop x64 padrão, replicando o estado de travamento e confirmando que a lógica de registro revisada resolve o problema. Com as mudanças implementadas, o IR JIT executa com sucesso a suíte de testes do projeto, passando pelos pspautotests automatizados sem regressões de falha de memória. A cobertura de testes futura se expande com a adição do teste de textura mipunset para rastrear comportamentos de filtragem de textura DXT1. Desenvolvedores e usuários que utilizam dispositivos Universal Windows Platform podem confirmar a correção iniciando jogos comerciais e pacotes homebrew diretamente, verificando se os títulos entram em loops de renderização interativos em vez de travar durante a inicialização."
+    }
+  ]
+}

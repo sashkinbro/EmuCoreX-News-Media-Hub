@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-x64-uwp-jit-memory-crash-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Fixes Crash on Boot in x64 UWP JIT Memory Handling",
+  "summary": "A JIT bug crashing x64 Universal Windows Platform builds on launch has been resolved by switching masked memory arithmetic to dedicated base registers.",
+  "heroAlt": "Front view of a black PlayStation Portable handheld gaming console displaying its screen and controls",
+  "searchKeywords": [
+    "PPSSPP",
+    "UWP",
+    "x64 JIT",
+    "intermediate representation",
+    "masked memory",
+    "crash fix"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23339",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Immediate Address Limitations in Masked Memory"
+    },
+    {
+      "type": "paragraph",
+      "text": "When compiling MIPS assembly to native machine instructions, PPSSPP relies on its Intermediate Representation just-in-time compiler to map PSP memory accesses efficiently. On certain targets, including the 64-bit Universal Windows Platform build, the emulator defines masked PSP memory rather than relying on an unmasked virtual memory layout. In these masked code paths, address translation routines attempted to add or subtract the base memory address as a raw immediate operand. While 32-bit x86 instructions can accommodate a full 32-bit immediate pointer, the x86-64 instruction set cannot encode arbitrary 64-bit constants directly into standard arithmetic operations like add or subtract, causing debug assertions and truncated displacements."
+    },
+    {
+      "type": "heading",
+      "text": "Switching Translation Paths to Dedicated Base Registers"
+    },
+    {
+      "type": "paragraph",
+      "text": "To eliminate the invalid 64-bit immediate encodings, the x86-64 IR backend now aligns its masked memory logic with the standard unmasked pathways. Instead of embedding memory base pointers directly into emitted instructions, the native register cache and system validation routines use the dedicated base register known as MEMBASEREG. In routines like PrepareSrc1Address, complex addressing forms combine this base register with the masked scratch register using standard scaled index modes. Similarly, register pointer adjustment functions branch on 64-bit architectures to execute register-to-register additions and subtractions. This ensures that memory translations remain valid across 64-bit address spaces without triggering compiler assertions or truncating pointers."
+    },
+    {
+      "type": "heading",
+      "text": "Restoring Stability Across Modern Windows App Targets"
+    },
+    {
+      "type": "paragraph",
+      "text": "This fix restores boot capability for players using x64 Universal Windows Platform binaries, including environments such as Windows on UWP and compatible Xbox hardware modes. The underlying architectural flaw had been present in the codebase since 2023, but it was masked because the emulator previously prioritized the legacy x86 JIT. After developers removed the legacy compiler in October, modern builds routing through the 64-bit IR compiler hit immediate crashes as soon as any title began execution. Alongside the JIT correction, the update cleans up user interface layouts in the firmware update screen and removes redundant network telemetry calls that triggered unneeded warnings."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and Continued Automated Testing"
+    },
+    {
+      "type": "paragraph",
+      "text": "Validation of the patch was conducted by forcing masked memory configurations within standard desktop x64 builds, replicating the crash state and confirming that the revised register logic clears the issue. With the changes in place, the IR JIT successfully executes the project test suite, passing the automated pspautotests without memory fault regressions. Future test coverage expands with the addition of the mipunset texture test to track DXT1 texture filtering behaviors. Developers and users targeting Universal Windows Platform devices can confirm the fix by launching commercial games and homebrew packages directly, verifying that titles enter interactive rendering loops instead of crashing during startup."
+    }
+  ]
+}

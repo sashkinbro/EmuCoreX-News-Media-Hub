@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-metal-apple-gpu-family-checks-and-leak-fixes",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP 改进 Metal 后端，加入旧款 Apple GPU 检查与内存修复",
+  "summary": "PPSSPP 更新了其 Metal 图形管线，针对旧款 Apple 芯片增加了硬件系列兼容性检查，修复了内存泄漏问题，并将管线编译迁移至共享工作线程池。",
+  "heroAlt": "银色 PlayStation Portable 手持游戏机正面视图，展示了宽屏显示器、方向键和操作按钮",
+  "searchKeywords": [
+    "PPSSPP",
+    "Metal",
+    "Apple GPU",
+    "iOS 模拟",
+    "iOS emulation",
+    "内存泄漏",
+    "memory leak",
+    "着色器缓存",
+    "shader cache"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23337",
+    "implementation": "补丁与审核"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "启动失败与隐藏的资源泄漏"
+    },
+    {
+      "type": "paragraph",
+      "text": "在旧款 Apple 硬件上运行 PPSSPP 时，Metal 图形后端暴露出几个关键的兼容性问题。搭载 A8 和 A8X 芯片的设备（例如运行 iOS 15.8 的 iPad Air 2）在启动时会崩溃，因为模拟器调用了其 GPU 架构不支持的 Metal 特性。具体而言，在管线绑定期间调用深度裁剪配置会导致程序在界面显示前立即崩溃。除了设备崩溃外，内部审计还发现各平台普遍存在内存泄漏问题。缓存的纹理数组视图在循环中保留了其父纹理导致无法回收，命令编码器在没有专用渲染线程的情况下重放绘制时发生泄漏，且着色器缓存初始化过程会同时产生数百个不受管理的编译器线程。"
+    },
+    {
+      "type": "heading",
+      "text": "针对性的能力检查与工作线程池重构"
+    },
+    {
+      "type": "paragraph",
+      "text": "该解决方案实现了显式的 Apple GPU 系列查询，并对 Metal 管线管理进行了多项结构性修复。PPSSPP 现在将深度裁剪、深度钳制和采样器比较功能限制在 Apple3 硬件层级，同时将旧款 Apple1 和 Apple2 处理器的最大纹理尺寸限制为 8192 像素。不支持的边框颜色钳制将优雅地回退至边缘钳制。与此同时，管线编译任务从独立的操作系统线程迁移至共享计算工作线程池，防止了启动期间系统线程耗尽。纹理视图缓存不再保留循环引用，自动释放池在重放期间包裹编码器循环，且统一更新正确保留了像素映射状态以及软件转换绘制时的 CLUT8 颜色查找表锁。"
+    },
+    {
+      "type": "heading",
+      "text": "更流畅的性能与恢复的硬件兼容性"
+    },
+    {
+      "type": "paragraph",
+      "text": "对于在旧款 iOS 和 tvOS 硬件上运行模拟器的玩家，这些调整消除了导航菜单和运行游戏时的崩溃问题。降低加载已存储着色器时的峰值线程创建数量，大幅减少了系统卡顿，确保即使在拥有庞大着色器缓存的情况下，模拟器也能平稳启动。由于消除了残留的纹理视图和未回收的命令编码器，内存占用在长时间游戏过程中保持稳定。此外，Mac 用户受益于修正后的渲染目标键逻辑，该逻辑正确区分了 4x 和 8x 多重采样抗锯齿状态，而 iOS 15 玩家则通过旧版外部显示窗口场景注册恢复了 AirPlay 视频输出功能。"
+    },
+    {
+      "type": "heading",
+      "text": "跨架构测试与验证限制"
+    },
+    {
+      "type": "paragraph",
+      "text": "为确保此次全面重构后的视觉保真度完全不受影响，团队进行了广泛的自动化验证。在 Apple silicon 上针对 1158 个参考帧转储运行模拟器，确认了代码更改前后的像素渲染结果完全一致，同时 iOS 构建版本也在第八代 iPad 硬件上进行了验证。然而，在开发过程中，无法直接使用基于 A8 的物理设备以及独立的 Intel 或 AMD Mac 进行硬件测试。验证 A8X 芯片上的启动崩溃修复，以及非 Apple Mac 的深度解析处理，仍需依赖未来使用 iOS 15 和 macOS 旧版硬件配置的用户进行实地测试。"
+    }
+  ]
+}

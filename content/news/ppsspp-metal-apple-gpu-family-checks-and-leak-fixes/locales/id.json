@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-metal-apple-gpu-family-checks-and-leak-fixes",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Menyempurnakan Backend Metal dengan Pengecekan GPU Apple Lawas dan Perbaikan Memori",
+  "summary": "PPSSPP memperbarui pipeline grafis Metal miliknya dengan pengecekan kapabilitas keluarga perangkat keras untuk chip Apple yang lebih tua, menambal kebocoran memori, dan memindahkan kompilasi pipeline ke shared worker pool.",
+  "heroAlt": "Tampilan depan konsol genggam PlayStation Portable berwarna perak yang memperlihatkan layar lebar, directional pad, dan tombol aksi",
+  "searchKeywords": [
+    "PPSSPP",
+    "Metal",
+    "Apple GPU",
+    "emulasi iOS",
+    "kebocoran memori",
+    "shader cache",
+    "emulasi",
+    "grafis"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23337",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Kegagalan Startup dan Kebocoran Sumber Daya Tersembunyi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Menjalankan PPSSPP pada perangkat keras Apple yang lebih tua mengungkap beberapa masalah kompatibilitas kritis di dalam backend grafis Metal. Perangkat yang ditenagai oleh chip A8 dan A8X, seperti iPad Air 2 pada iOS 15.8, mengalami crash saat booting karena emulator memanggil fitur Metal yang tidak didukung oleh generasi GPU mereka. Secara spesifik, pemanggilan konfigurasi depth clipping selama pengikatan pipeline memicu crash instan bahkan sebelum antarmuka muncul. Di luar crash perangkat, audit internal menemukan kebocoran memori persisten di semua platform. Tampilan array tekstur yang di-cache mempertahankan tekstur induknya dalam siklus yang tidak dapat dikumpulkan, command encoder bocor saat memutar ulang draw tanpa thread render khusus, dan inisialisasi shader cache memicu ratusan thread compiler yang tidak terkelola secara bersamaan."
+    },
+    {
+      "type": "heading",
+      "text": "Pengecekan Kapabilitas Terarah dan Refaktorisasi Worker Pool"
+    },
+    {
+      "type": "paragraph",
+      "text": "Solusi ini mengimplementasikan kueri keluarga Apple GPU secara eksplisit bersama dengan beberapa perbaikan struktural pada manajemen pipeline Metal. PPSSPP kini membatasi fungsi depth clipping, depth clamps, dan sampler compare di balik tingkat perangkat keras Apple3, sementara membatasi ukuran tekstur maksimum hingga 8192 piksel pada prosesor Apple1 dan Apple2 lawas. Border color clamping yang tidak didukung akan beralih ke edge clamping dengan lancar. Secara paralel, tugas kompilasi pipeline bermigrasi dari thread sistem operasi yang terisolasi ke shared compute worker pool, mencegah kelelahan thread sistem selama startup. Caching tampilan tekstur tidak lagi mempertahankan referensi melingkar, autorelease pool membungkus loop encoder selama pemutaran ulang, dan pembaruan uniform mempertahankan status pixel-mapped serta kunci tabel pencarian warna CLUT8 dengan benar pada draw yang ditransformasi oleh perangkat lunak."
+    },
+    {
+      "type": "heading",
+      "text": "Performa Lebih Mulus dan Kompatibilitas Perangkat Keras yang Dipulihkan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bagi pemain yang menjalankan emulasi pada perangkat keras iOS dan tvOS yang lebih tua, penyesuaian ini menghilangkan crash saat menavigasi menu dan menjalankan judul game. Menurunkan pembuatan thread puncak saat memuat shader yang tersimpan secara drastis mengurangi hambatan sistem, memastikan emulator dimulai dengan lancar bahkan dengan shader cache yang luas. Konsumsi memori tetap stabil selama sesi permainan yang panjang berkat penghilangan tampilan tekstur yang tertinggal dan command encoder yang tidak terkumpul. Selain itu, pengguna Mac mendapatkan manfaat dari logika kunci render target yang dikoreksi yang memisahkan status multisample antialiasing 4x dan 8x dengan benar, sementara pemain iOS 15 mendapatkan kembali output video AirPlay melalui pendaftaran scene jendela tampilan eksternal lawas."
+    },
+    {
+      "type": "heading",
+      "text": "Pengujian Lintas Arsitektur dan Batasan Verifikasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Memastikan fidelitas visual tetap utuh sepenuhnya selama perombakan ini memerlukan validasi otomatis yang ekstensif. Menjalankan emulator terhadap 1158 dump frame referensi pada Apple silicon mengonfirmasi hasil rendering yang identik secara piksel sebelum dan sesudah perubahan kode, sementara build iOS diverifikasi pada perangkat keras iPad generasi kedelapan. Namun, perangkat fisik berbasis A8 dan Mac dengan Intel atau AMD diskret tidak tersedia untuk pengujian perangkat keras langsung selama pengembangan. Memverifikasi penyelesaian crash startup pada A8X silicon, bersama dengan penanganan depth resolve Mac non-Apple, bergantung pada pengujian lapangan di masa mendatang dari pengguna yang menjalankan konfigurasi perangkat keras lawas di bawah iOS 15 dan macOS."
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-x64-uwp-jit-memory-crash-fix",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP naprawia awarię przy uruchamianiu w obsłudze pamięci JIT x64 UWP",
+  "summary": "Błąd JIT powodujący awarię kompilacji x64 Universal Windows Platform przy uruchamianiu został rozwiązany poprzez przejście z maskowanej arytmetyki pamięci na dedykowane rejestry bazowe.",
+  "heroAlt": "Widok z przodu czarnej konsoli przenośnej PlayStation Portable z widocznym ekranem i przyciskami sterującymi",
+  "searchKeywords": [
+    "PPSSPP",
+    "UWP",
+    "x64 JIT",
+    "intermediate representation",
+    "reprezentacja pośrednia",
+    "masked memory",
+    "maskowana pamięć",
+    "crash fix",
+    "naprawa awarii"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23339",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Ograniczenia adresów bezpośrednich w maskowanej pamięci"
+    },
+    {
+      "type": "paragraph",
+      "text": "Podczas kompilacji asemblera MIPS do natywnych instrukcji maszynowych, PPSSPP polega na swoim kompilatorze just-in-time Intermediate Representation, aby efektywnie mapować dostęp do pamięci PSP. Na niektórych platformach docelowych, w tym w 64-bitowej kompilacji Universal Windows Platform, emulator definiuje maskowaną pamięć PSP zamiast polegać na niemaskowanym układzie pamięci wirtualnej. W tych maskowanych ścieżkach kodu procedury translacji adresów próbowały dodawać lub odejmować bazowy adres pamięci jako surowy operand bezpośredni. Podczas gdy 32-bitowe instrukcje x86 mogą obsłużyć pełny 32-bitowy wskaźnik bezpośredni, zestaw instrukcji x86-64 nie może kodować dowolnych 64-bitowych stałych bezpośrednio w standardowych operacjach arytmetycznych, takich jak dodawanie lub odejmowanie, co powoduje asercje debugowania i obcinanie przesunięć."
+    },
+    {
+      "type": "heading",
+      "text": "Przełączenie ścieżek translacji na dedykowane rejestry bazowe"
+    },
+    {
+      "type": "paragraph",
+      "text": "Aby wyeliminować nieprawidłowe 64-bitowe kodowania bezpośrednie, backend IR x86-64 dostosowuje teraz swoją logikę maskowanej pamięci do standardowych ścieżek niemaskowanych. Zamiast osadzać wskaźniki bazowe pamięci bezpośrednio w wygenerowanych instrukcjach, natywna pamięć podręczna rejestrów i procedury walidacji systemu używają dedykowanego rejestru bazowego znanego jako MEMBASEREG. W procedurach takich jak PrepareSrc1Address, złożone formy adresowania łączą ten rejestr bazowy z maskowanym rejestrem tymczasowym przy użyciu standardowych trybów indeksowania skalowanego. Podobnie, funkcje dostosowywania wskaźników rejestrów rozgałęziają się na architekturach 64-bitowych, aby wykonywać dodawanie i odejmowanie rejestr-rejestr. Zapewnia to, że translacje pamięci pozostają poprawne w 64-bitowych przestrzeniach adresowych bez wyzwalania asercji kompilatora lub obcinania wskaźników."
+    },
+    {
+      "type": "heading",
+      "text": "Przywrócenie stabilności w nowoczesnych aplikacjach Windows"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ta poprawka przywraca możliwość uruchamiania dla graczy korzystających z binariów x64 Universal Windows Platform, w tym środowisk takich jak Windows on UWP i kompatybilne tryby sprzętowe Xbox. Podstawowa wada architektoniczna była obecna w bazie kodu od 2023 roku, ale była maskowana, ponieważ emulator wcześniej priorytetyzował starszy JIT x86. Po usunięciu starszego kompilatora przez programistów w październiku, nowoczesne kompilacje korzystające z 64-bitowego kompilatora IR napotykały natychmiastowe awarie, gdy tylko jakikolwiek tytuł rozpoczynał wykonywanie. Oprócz poprawki JIT, aktualizacja czyści układy interfejsu użytkownika na ekranie aktualizacji oprogramowania układowego i usuwa zbędne wywołania telemetrii sieciowej, które wywoływały niepotrzebne ostrzeżenia."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i ciągłe testy automatyczne"
+    },
+    {
+      "type": "paragraph",
+      "text": "Walidacja poprawki została przeprowadzona poprzez wymuszenie konfiguracji maskowanej pamięci w standardowych kompilacjach desktopowych x64, replikując stan awarii i potwierdzając, że poprawiona logika rejestrów rozwiązuje problem. Po wprowadzeniu zmian, IR JIT z powodzeniem wykonuje zestaw testowy projektu, przechodząc zautomatyzowane pspautotests bez regresji błędów pamięci. Przyszły zakres testów rozszerza się o dodanie testu tekstur mipunset w celu śledzenia zachowań filtrowania tekstur DXT1. Programiści i użytkownicy korzystający z urządzeń Universal Windows Platform mogą potwierdzić poprawkę, uruchamiając bezpośrednio gry komercyjne i pakiety homebrew, weryfikując, czy tytuły wchodzą w interaktywne pętle renderowania zamiast ulegać awarii podczas uruchamiania."
+    }
+  ]
+}

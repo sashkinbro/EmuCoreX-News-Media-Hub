@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-x64-uwp-jit-memory-crash-fix",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP behebt Absturz beim Start durch x64 UWP JIT-Speicherverwaltung",
+  "summary": "Ein JIT-Fehler, der x64 Universal Windows Platform-Builds beim Start zum Absturz brachte, wurde durch die Umstellung von maskierter Speicherarithmetik auf dedizierte Basisregister behoben.",
+  "heroAlt": "Vorderansicht einer schwarzen PlayStation Portable Handheld-Spielkonsole mit sichtbarem Bildschirm und Steuerelementen",
+  "searchKeywords": [
+    "PPSSPP",
+    "UWP",
+    "x64 JIT",
+    "Intermediate Representation",
+    "Zwischendarstellung",
+    "masked memory",
+    "maskierter Speicher",
+    "crash fix",
+    "Absturzbehebung"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP Pull Request #23339",
+    "implementation": "Patch und Überprüfung"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Adressbeschränkungen bei maskiertem Speicher"
+    },
+    {
+      "type": "paragraph",
+      "text": "Beim Kompilieren von MIPS-Assembly in native Maschinenbefehle verlässt sich PPSSPP auf seinen Intermediate Representation Just-in-Time-Compiler, um PSP-Speicherzugriffe effizient abzubilden. Auf bestimmten Zielplattformen, einschließlich des 64-Bit Universal Windows Platform-Builds, definiert der Emulator maskierten PSP-Speicher, anstatt sich auf ein unmaskiertes virtuelles Speicherlayout zu verlassen. In diesen maskierten Codepfaden versuchten Adressübersetzungsroutinen, die Basis-Speicheradresse als direkten unmittelbaren Operanden (Immediate Operand) zu addieren oder zu subtrahieren. Während 32-Bit x86-Befehle einen vollständigen 32-Bit Immediate-Zeiger aufnehmen können, kann der x86-64-Befehlssatz keine beliebigen 64-Bit-Konstanten direkt in Standard-Arithmetikoperationen wie Addition oder Subtraktion kodieren, was zu Debug-Assertionen und abgeschnittenen Verschiebungen führte."
+    },
+    {
+      "type": "heading",
+      "text": "Umstellung der Übersetzungspfade auf dedizierte Basisregister"
+    },
+    {
+      "type": "paragraph",
+      "text": "Um die ungültigen 64-Bit Immediate-Kodierungen zu eliminieren, gleicht das x86-64 IR-Backend nun seine Logik für maskierten Speicher an die standardmäßigen unmaskierten Pfade an. Anstatt Speicher-Basiszeiger direkt in die ausgegebenen Befehle einzubetten, verwenden der native Register-Cache und die Systemvalidierungsroutinen das dedizierte Basisregister, das als MEMBASEREG bekannt ist. In Routinen wie PrepareSrc1Address kombinieren komplexe Adressierungsformen dieses Basisregister mit dem maskierten Scratch-Register unter Verwendung standardmäßiger skalierter Indexmodi. Ähnlich verzweigen Registerzeiger-Anpassungsfunktionen auf 64-Bit-Architekturen, um Register-zu-Register-Additionen und -Subtraktionen auszuführen. Dies stellt sicher, dass Speicherübersetzungen über 64-Bit-Adressräume hinweg gültig bleiben, ohne Compiler-Assertionen auszulösen oder Zeiger abzuschneiden."
+    },
+    {
+      "type": "heading",
+      "text": "Wiederherstellung der Stabilität für moderne Windows-App-Ziele"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dieser Fix stellt die Startfähigkeit für Spieler wieder her, die x64 Universal Windows Platform-Binärdateien verwenden, einschließlich Umgebungen wie Windows on UWP und kompatiblen Xbox-Hardwaremodi. Der zugrunde liegende architektonische Fehler war seit 2023 im Quellcode vorhanden, wurde jedoch maskiert, da der Emulator zuvor den Legacy x86 JIT priorisierte. Nachdem Entwickler den Legacy-Compiler im Oktober entfernt hatten, stürzten moderne Builds, die über den 64-Bit IR-Compiler liefen, sofort ab, sobald ein Titel die Ausführung begann. Neben der JIT-Korrektur bereinigt das Update die Benutzeroberflächenlayouts im Firmware-Update-Bildschirm und entfernt redundante Netzwerk-Telemetrieaufrufe, die unnötige Warnungen auslösten."
+    },
+    {
+      "type": "heading",
+      "text": "Verifizierung und fortlaufende automatisierte Tests"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Validierung des Patches wurde durchgeführt, indem maskierte Speicherkonfigurationen innerhalb von Standard-Desktop x64-Builds erzwungen wurden, um den Absturzstatus zu replizieren und zu bestätigen, dass die überarbeitete Registerlogik das Problem behebt. Mit den vorgenommenen Änderungen führt der IR JIT die Projekttestsuite erfolgreich aus und besteht die automatisierten pspautotests ohne Speicherfehler-Regressionen. Die zukünftige Testabdeckung wird durch die Hinzufügung des mipunset-Texturtests erweitert, um DXT1-Texturfilterverhalten zu verfolgen. Entwickler und Benutzer, die auf Universal Windows Platform-Geräte abzielen, können den Fix bestätigen, indem sie kommerzielle Spiele und Homebrew-Pakete direkt starten und verifizieren, dass die Titel in interaktive Rendering-Schleifen eintreten, anstatt während des Starts abzustürzen."
+    }
+  ]
+}

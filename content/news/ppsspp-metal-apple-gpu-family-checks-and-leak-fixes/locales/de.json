@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-metal-apple-gpu-family-checks-and-leak-fixes",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP verbessert Metal-Backend mit Legacy-Apple-GPU-Prüfungen und Speicher-Fixes",
+  "summary": "PPSSPP aktualisiert seine Metal-Grafik-Pipeline mit Hardware-Familien-Kompatibilitätsprüfungen für ältere Apple-Chips, behebt Speicherlecks und verlagert die Pipeline-Kompilierung auf einen gemeinsamen Worker-Pool.",
+  "heroAlt": "Vorderansicht einer silbernen PlayStation Portable Handheld-Konsole mit Breitbild-Display, Steuerkreuz und Aktionstasten",
+  "searchKeywords": [
+    "PPSSPP",
+    "Metal",
+    "Apple GPU",
+    "iOS emulation",
+    "iOS-Emulation",
+    "memory leak",
+    "Speicherleck",
+    "shader cache",
+    "Shader-Cache"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23337",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Startfehler und versteckte Ressourcenlecks"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Ausführung von PPSSPP auf älterer Apple-Hardware offenbarte mehrere kritische Kompatibilitätsprobleme innerhalb des Metal-Grafik-Backends. Geräte mit A8- und A8X-Chips, wie das iPad Air 2 unter iOS 15.8, stürzten beim Start ab, da der Emulator Metal-Funktionen aufrief, die von ihrer GPU-Generation nicht unterstützt wurden. Insbesondere der Aufruf von Depth-Clipping-Konfigurationen während der Pipeline-Bindung löste sofortige Abstürze aus, noch bevor die Benutzeroberfläche erscheinen konnte. Über die Geräteabstürze hinaus deckte eine interne Prüfung anhaltende Speicherlecks auf allen Plattformen auf. Zwischengespeicherte Texture-Array-Views behielten ihre übergeordneten Texturen in einem nicht bereinigbaren Zyklus bei, Command-Encoder leckten bei der Wiedergabe von Draws ohne dedizierte Render-Threads, und Shader-Cache-Initialisierungen erzeugten hunderte unverwaltete Compiler-Threads gleichzeitig."
+    },
+    {
+      "type": "heading",
+      "text": "Gezielte Fähigkeitsprüfungen und Refactoring des Worker-Pools"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Lösung implementiert explizite Apple-GPU-Familienabfragen sowie mehrere strukturelle Reparaturen am Metal-Pipeline-Management. PPSSPP schränkt nun Depth-Clipping, Depth-Clamps und Sampler-Compare-Funktionen auf Apple3-Hardware-Stufen ein, während die maximale Texturgröße auf älteren Apple1- und Apple2-Prozessoren auf 8192 Pixel begrenzt wird. Nicht unterstütztes Border-Color-Clamping greift nun sauber auf Edge-Clamping zurück. Parallel dazu werden Pipeline-Kompilierungsaufgaben von isolierten Betriebssystem-Threads in den gemeinsamen Compute-Worker-Pool migriert, was eine Erschöpfung der System-Threads während des Starts verhindert. Texture-View-Caching behält keine zirkulären Referenzen mehr bei, Autorelease-Pools umschließen Encoder-Schleifen während der Wiedergabe, und Uniform-Updates behalten bei software-transformierten Draws korrekt den Pixel-Mapped-Status und die CLUT8-Color-Lookup-Table-Sperren bei."
+    },
+    {
+      "type": "heading",
+      "text": "Flüssigere Leistung und wiederhergestellte Hardware-Kompatibilität"
+    },
+    {
+      "type": "paragraph",
+      "text": "Für Spieler, die Emulation auf älterer iOS- und tvOS-Hardware betreiben, eliminieren diese Anpassungen Abstürze beim Navigieren durch Menüs und beim Ausführen von Titeln. Die Reduzierung der Spitzenwerte bei der Thread-Erstellung während des Ladens gespeicherter Shader verringert System-Hitchings drastisch und stellt sicher, dass der Emulator auch mit umfangreichen Shader-Caches reibungslos startet. Der Speicherverbrauch bleibt dank der Beseitigung verbleibender Texture-Views und nicht bereinigter Command-Encoder über lange Spielsitzungen hinweg stabil. Darüber hinaus profitieren Mac-Nutzer von einer korrigierten Render-Target-Key-Logik, die 4x- und 8x-Multisample-Antialiasing-Zustände korrekt trennt, während iOS 15-Spieler die AirPlay-Videoausgabe durch die Registrierung von Legacy-Szenen für externe Anzeigefenster zurückerhalten."
+    },
+    {
+      "type": "heading",
+      "text": "Tests über Architekturen hinweg und Verifizierungsgrenzen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Um sicherzustellen, dass die visuelle Wiedergabetreue während dieser Überarbeitung vollständig erhalten blieb, waren umfangreiche automatisierte Validierungen erforderlich. Der Test des Emulators gegen 1158 Referenz-Frame-Dumps auf Apple Silicon bestätigte pixelidentische Rendering-Ergebnisse vor und nach den Code-Änderungen, während iOS-Builds auf Hardware der achten iPad-Generation verifiziert wurden. Physische A8-basierte Geräte sowie dedizierte Intel- oder AMD-Macs standen jedoch während der Entwicklung für direkte Hardwaretests nicht zur Verfügung. Die Verifizierung der Behebung des Startabsturzes auf A8X-Silicon sowie die Handhabung von Depth-Resolve auf Nicht-Apple-Macs hängt von zukünftigen Praxistests durch Benutzer ab, die Legacy-Hardwarekonfigurationen unter iOS 15 und macOS verwenden."
+    }
+  ]
+}

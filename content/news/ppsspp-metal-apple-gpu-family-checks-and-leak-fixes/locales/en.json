@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-metal-apple-gpu-family-checks-and-leak-fixes",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Refines Metal Backend with Legacy Apple GPU Checks and Memory Fixes",
+  "summary": "PPSSPP updates its Metal graphics pipeline with hardware family capability checks for older Apple chips, patches memory leaks, and moves pipeline compilation onto a shared worker pool.",
+  "heroAlt": "Front view of a silver PlayStation Portable handheld console showing the widescreen display, directional pad, and action buttons",
+  "searchKeywords": [
+    "PPSSPP",
+    "Metal",
+    "Apple GPU",
+    "iOS emulation",
+    "memory leak",
+    "shader cache"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23337",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Startup Failures and Hidden Resource Leaks"
+    },
+    {
+      "type": "paragraph",
+      "text": "Running PPSSPP on older Apple hardware revealed several critical compatibility issues within the Metal graphics backend. Devices powered by A8 and A8X chips, such as the iPad Air 2 on iOS 15.8, suffered crashes at boot because the emulator invoked Metal features unsupported by their GPU generation. Specifically, calling depth clipping configurations during pipeline binding triggered immediate crashes before the interface could even appear. Beyond device crashes, an internal audit uncovered persistent memory leaks across all platforms. Cached texture array views retained their parent textures in an uncollectable cycle, command encoders leaked when replaying draws without dedicated render threads, and shader cache initializations spawned hundreds of unmanaged compiler threads simultaneously."
+    },
+    {
+      "type": "heading",
+      "text": "Targeted Capability Checks and Worker Pool Refactoring"
+    },
+    {
+      "type": "paragraph",
+      "text": "The solution implements explicit Apple GPU family queries alongside several structural repairs to Metal pipeline management. PPSSPP now gates depth clipping, depth clamps, and sampler compare functions behind Apple3 hardware tiers, while capping maximum texture sizes to 8192 pixels on legacy Apple1 and Apple2 processors. Unsupported border color clamping falls back to edge clamping gracefully. In parallel, pipeline compilation tasks migrate from isolated operating system threads to the shared compute worker pool, preventing system thread exhaustion during startup. Texture view caching no longer retains circular references, autorelease pools encase encoder loops during replay, and uniform updates correctly retain pixel-mapped state and CLUT8 color lookup table locks on software-transformed draws."
+    },
+    {
+      "type": "heading",
+      "text": "Smoother Performance and Restored Hardware Compatibility"
+    },
+    {
+      "type": "paragraph",
+      "text": "For players running emulation on older iOS and tvOS hardware, these adjustments eliminate crashes while navigating menus and running titles. Lowering peak thread creation when loading stored shaders drastically reduces system hitching, ensuring the emulator starts smoothly even with expansive shader caches. Memory consumption remains stable across long play sessions thanks to the elimination of lingering texture views and uncollected command encoders. Furthermore, Mac users benefit from corrected render target key logic that properly separates 4x and 8x multisample antialiasing states, while iOS 15 players regain AirPlay video output through legacy external display window scene registration."
+    },
+    {
+      "type": "heading",
+      "text": "Testing Across Architectures and Verification Limits"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ensuring visual fidelity remained completely intact across this overhaul required extensive automated validation. Running the emulator against 1158 reference frame dumps on Apple silicon confirmed pixel-identical rendering results before and after the code changes, while iOS builds were verified on eighth-generation iPad hardware. However, physical A8-based devices and discrete Intel or AMD Macs were unavailable for direct hardware testing during development. Verifying the resolution of the startup crash on A8X silicon, along with non-Apple Mac depth resolve handling, relies on future field testing from users running legacy hardware configurations under iOS 15 and macOS."
+    }
+  ]
+}

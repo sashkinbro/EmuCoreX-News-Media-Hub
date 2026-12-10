@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-x64-uwp-jit-memory-crash-fix",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP, x64 UWP JIT 메모리 처리 시 부팅 충돌 수정",
+  "summary": "마스킹된 메모리 연산을 전용 베이스 레지스터로 전환하여 x64 Universal Windows Platform 빌드 실행 시 발생하는 JIT 버그 충돌 문제를 해결했습니다.",
+  "heroAlt": "화면과 컨트롤이 표시된 검은색 PlayStation Portable 휴대용 게임기의 정면 모습",
+  "searchKeywords": [
+    "PPSSPP",
+    "UWP",
+    "x64 JIT",
+    "중간 표현",
+    "Intermediate Representation",
+    "마스킹된 메모리",
+    "masked memory",
+    "충돌 수정",
+    "crash fix"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23339",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "마스킹된 메모리의 즉시 주소 지정 제한"
+    },
+    {
+      "type": "paragraph",
+      "text": "MIPS 어셈블리를 네이티브 기계어 명령어로 컴파일할 때, PPSSPP는 PSP 메모리 액세스를 효율적으로 매핑하기 위해 중간 표현(Intermediate Representation) JIT 컴파일러에 의존합니다. 64비트 Universal Windows Platform 빌드를 포함한 특정 대상에서 에뮬레이터는 마스킹되지 않은 가상 메모리 레이아웃 대신 마스킹된 PSP 메모리를 정의합니다. 이러한 마스킹된 코드 경로에서 주소 변환 루틴은 베이스 메모리 주소를 원시 즉시 피연산자(immediate operand)로 더하거나 빼려고 시도했습니다. 32비트 x86 명령어는 전체 32비트 즉시 포인터를 수용할 수 있지만, x86-64 명령어 세트는 임의의 64비트 상수를 더하기나 빼기와 같은 표준 산술 연산에 직접 인코딩할 수 없어 디버그 어설션 및 변위 값 잘림 현상을 유발합니다."
+    },
+    {
+      "type": "heading",
+      "text": "전용 베이스 레지스터로의 변환 경로 전환"
+    },
+    {
+      "type": "paragraph",
+      "text": "유효하지 않은 64비트 즉시 인코딩을 제거하기 위해, x86-64 IR 백엔드는 이제 마스킹된 메모리 로직을 표준 마스킹되지 않은 경로와 일치시킵니다. 메모리 베이스 포인터를 생성된 명령어에 직접 삽입하는 대신, 네이티브 레지스터 캐시와 시스템 검증 루틴은 MEMBASEREG로 알려진 전용 베이스 레지스터를 사용합니다. PrepareSrc1Address와 같은 루틴에서 복잡한 주소 지정 형식은 이 베이스 레지스터와 마스킹된 스크래치 레지스터를 표준 스케일 인덱스 모드를 사용하여 결합합니다. 마찬가지로, 레지스터 포인터 조정 함수는 64비트 아키텍처에서 분기하여 레지스터 간 덧셈 및 뺄셈을 실행합니다. 이를 통해 메모리 변환은 컴파일러 어설션을 트리거하거나 포인터를 자르지 않고도 64비트 주소 공간 전체에서 유효하게 유지됩니다."
+    },
+    {
+      "type": "heading",
+      "text": "최신 Windows 앱 대상에서의 안정성 복구"
+    },
+    {
+      "type": "paragraph",
+      "text": "이번 수정으로 Windows on UWP 및 호환되는 Xbox 하드웨어 모드와 같은 환경을 포함하여 x64 Universal Windows Platform 바이너리를 사용하는 플레이어의 부팅 기능이 복구되었습니다. 근본적인 아키텍처 결함은 2023년부터 코드베이스에 존재했지만, 에뮬레이터가 이전에는 레거시 x86 JIT를 우선시했기 때문에 마스킹되어 있었습니다. 개발자들이 10월에 레거시 컴파일러를 제거한 후, 64비트 IR 컴파일러를 거치는 최신 빌드들은 타이틀 실행 즉시 충돌을 일으켰습니다. JIT 수정과 함께 이번 업데이트는 펌웨어 업데이트 화면의 사용자 인터페이스 레이아웃을 정리하고 불필요한 경고를 유발하던 중복 네트워크 원격 측정 호출을 제거합니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 지속적인 자동화 테스트"
+    },
+    {
+      "type": "paragraph",
+      "text": "패치 검증은 표준 데스크톱 x64 빌드 내에서 마스킹된 메모리 구성을 강제하여 충돌 상태를 재현하고, 수정된 레지스터 로직이 문제를 해결함을 확인하는 방식으로 진행되었습니다. 변경 사항이 적용됨에 따라 IR JIT는 프로젝트 테스트 스위트를 성공적으로 실행하며, 메모리 오류 회귀 없이 자동화된 pspautotests를 통과합니다. 향후 테스트 범위는 DXT1 텍스처 필터링 동작을 추적하기 위한 mipunset 텍스처 테스트 추가와 함께 확장됩니다. Universal Windows Platform 기기를 대상으로 하는 개발자와 사용자는 상용 게임 및 홈브류 패키지를 직접 실행하여 타이틀이 시작 중 충돌하는 대신 대화형 렌더링 루프로 진입하는지 확인함으로써 수정 사항을 검증할 수 있습니다."
+    }
+  ]
+}
