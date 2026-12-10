@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-dsp-fixed-point-accuracy-improvements",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar verbessert DSP-Genauigkeit durch Festkommaarithmetik und Soft Clipping",
+  "summary": "Der Audio-Core des Nintendo 3DS-Emulators verwendet nun Festkomma-Mathematik, die dem Hardware-Verhalten entspricht, und erreicht bitgenaue Ausgabe im Vergleich zum Low-Level-Backend, während hardware-genaues Soft Clipping hinzugefügt wird.",
+  "heroAlt": "Nintendo 3DS-Handheld-Konsole mit ihren zwei Bildschirmen und Lautsprecher-Gittern",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS",
+    "Emulator",
+    "DSP",
+    "Audio",
+    "Festkomma",
+    "Genauigkeit",
+    "emulator",
+    "audio",
+    "fixed-point"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Azahar Pull Request #2980",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Vorheriger Gleitkomma-Ansatz wich von der Hardware ab"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der HLE-Audio-Core führte zuvor Misch- und Filterberechnungen mit Gleitkommaarithmetik durch, was nicht der Festkomma-Implementierung der Nintendo 3DS DSP-Firmware entspricht. Die Hardware arbeitet mit 40-Bit-Akkumulatoren, spezifischem Rundungsverhalten und Multiplikations-Eigenheiten wie dem Auslassen des Produkts zweier hoher 16-Bit-Hälften. Diese Unterschiede verursachten hörbare Abweichungen von der echten Hardware, besonders bei Filterresonanz, Gain-Ramping und Clipping-Verhalten. Die PR-Beschreibung merkt an, dass der alte Code auch die Soft-Clip-Funktion des DSPs fehlte, die Signale, die den Vollausschlag überschreiten, komprimiert, anstatt sie hart abzuschneiden."
+    },
+    {
+      "type": "heading",
+      "text": "Festkomma-Konvertierung und Operationen-Neuanordnung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Änderungen führen ein FloatToFixed-Utility ein, das den Konvertierungspfad der Firmware nachbildet, einschließlich Exponenten-Bias-Behandlung und Mantissen-Verschiebung mit Wrap-Around für große Werte. Mixer-Lautstärken und Quell-Gains werden nun im unsigned Q15-Format (15 Fractional Bits) gespeichert und angewendet. Die Biquad-Filter-Zustandsvariablen y1 und y2 wurden von 16-Bit auf 32-Bit erweitert, um der internen Präzision der Hardware zu entsprechen. Multiplikationsreihenfolge und Rundungsschritte wurden neu angeordnet, um der DSP-Drei-Teilprodukt-Multiplikation und Rundung-um-7-Bits-Sequenz zu folgen. Eine neue SoftClip-Funktion implementiert die kubische Kurve y = 1,5u - 0,5u³ mit u = 2x/3, alles ausgewertet in Q15-Arithmetik."
+    },
+    {
+      "type": "heading",
+      "text": "Bitgenaue Ausgabe unter bestimmten Bedingungen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Mit diesen Änderungen erzeugt das HLE-Backend eine Sample-Ausgabe, die bitgenau zum LLE-Backend ist, wenn AAC-Decodierung deaktiviert ist, Polyphase-Resampling nicht verwendet wird und Surround-Modus nicht ausgewählt ist. Das bedeutet, dass Spiele, die einfaches PCM- oder ADPCM-Playback über den Haupt-Mix-Pfad verwenden, nun identisch zum genauerem, aber langsamerem LLE-Pfad klingen. Die Test-Suite wurde aktualisiert, um das 32-Bit-Akkumulator-Verhalten des Biquad-Filters an hardware-erfassten Referenzdaten zu verifizieren, was bestätigt, dass die neue Festkomma-Implementierung die Sättigungs- und Rundungseigenschaften des DSPs trifft."
+    },
+    {
+      "type": "heading",
+      "text": "Performance-Kosten und zukünftige Optimierung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der genaue Festkomma-Pfad fügt etwa 2 % mehr Verarbeitungszeit pro Audio-Frame hinzu. Der Autor plant, diesen Overhead durch SIMD-Vektorisierung wo möglich wieder hereinzuholen und könnte einen Genauigkeit-gegen-Performance-Schalter für Nutzer auf Low-End-Geräten einführen. Bis dahin können Entwickler die Änderungen verifizieren, indem sie die Audio-Test-Suite (merryhime_3ds_audio) ausführen und HLE-Ausgabe mit LLE-Aufnahmen für Titel vergleichen, die keine AAC-, Polyphase- oder Surround-Features verwenden."
+    }
+  ]
+}

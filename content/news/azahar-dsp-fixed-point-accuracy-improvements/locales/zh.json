@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-dsp-fixed-point-accuracy-improvements",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar 通过定点运算和软削波提升 DSP 精度",
+  "summary": "Nintendo 3DS 模拟器的音频核心现采用与硬件行为匹配的定点数学运算，实现了与低级后端逐位精确的输出，同时增加了硬件精确的软削波。",
+  "heroAlt": "显示双屏幕和扬声器格栅的 Nintendo 3DS 手持游戏机",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS",
+    "emulator",
+    "模拟器",
+    "DSP",
+    "audio",
+    "音频",
+    "fixed-point",
+    "定点",
+    "accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "仿真",
+    "audio": "音频"
+  },
+  "sourceLabels": {
+    "change": "Azahar 拉取请求 #2980",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "先前的浮点数方法偏离硬件行为"
+    },
+    {
+      "type": "paragraph",
+      "text": "HLE 音频核心此前使用浮点运算执行混合和滤波器计算，这与 Nintendo 3DS DSP 固件的定点实现不符。硬件使用 40 位累加器、特定的舍入行为，以及乘法怪癖（如省略两个高 16 位半字的乘积）。这些差异导致与真实硬件存在可听的偏差，特别是在滤波器共振、增益渐变和削波行为方面。PR 描述指出，旧代码也缺少 DSP 的软削波功能，该功能会压缩超过全量程的信号，而不是对其进行硬削波。"
+    },
+    {
+      "type": "heading",
+      "text": "定点转换与运算重排序"
+    },
+    {
+      "type": "paragraph",
+      "text": "这些更改引入了一个 FloatToFixed 实用程序，复制固件的转换路径，包括指数偏移处理和大数值的尾数移位环绕。混音器音量和源增益现在以无符号 Q15 格式（15 位小数位）存储和应用。双二阶滤波器状态变量 y1 和 y2 从 16 位扩展到 32 位，以匹配硬件的内部精度。乘法顺序和舍入步骤被重新排列，以遵循 DSP 的三部分乘积相乘和按 7 位舍入的序列。新的 SoftClip 函数实现了三次曲线 y = 1.5u - 0.5u³，其中 u = 2x/3，全部在 Q15 算术中求值。"
+    },
+    {
+      "type": "heading",
+      "text": "特定条件下的逐位精确输出"
+    },
+    {
+      "type": "paragraph",
+      "text": "有了这些更改，当禁用 AAC 解码、不使用多相重采样、未选择环绕模式时，HLE 后端产生的采样输出与 LLE 后端逐位精确。这意味着通过主混音路径进行直接 PCM 或 ADPCM 播放的游戏，现在听起来将与更精确但较慢的 LLE 路径完全相同。测试套件已更新，以根据硬件捕获的参考数据验证双二阶滤波器的 32 位累加器行为，确认新的定点实现与 DSP 的饱和和舍入特性相匹配。"
+    },
+    {
+      "type": "heading",
+      "text": "性能开销与未来优化"
+    },
+    {
+      "type": "paragraph",
+      "text": "精确的定点路径每音频帧增加约 2% 的处理时间。作者计划在可能的情况下通过 SIMD 向量化回收此开销，并可能为低端设备用户引入精度与性能的切换开关。在此之前，开发者可以通过运行音频测试套件 (merryhime_3ds_audio) 并对比不使用 AAC、多相或环绕功能的标题的 HLE 输出与 LLE 捕获来验证这些更改。"
+    }
+  ]
+}

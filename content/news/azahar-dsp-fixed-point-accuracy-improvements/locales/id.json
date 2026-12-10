@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-dsp-fixed-point-accuracy-improvements",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Meningkatkan Akurasi DSP Dengan Aritmatika Fixed-Point Dan Soft Clipping",
+  "summary": "Inti audio emulator Nintendo 3DS kini menggunakan matematika fixed-point yang cocok dengan perilaku perangkat keras, mencapai output bit-exact dibandingkan backend low-level sambil menambahkan soft clipping yang akurat secara perangkat keras.",
+  "heroAlt": "Konsol genggam Nintendo 3DS menampilkan layar ganda dan grilles speakernya",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS",
+    "emulator",
+    "DSP",
+    "audio",
+    "fixed-point",
+    "akurasi"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2980",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Pendekatan Floating-Point Sebelumnya Menyimpang Dari Perangkat Keras"
+    },
+    {
+      "type": "paragraph",
+      "text": "Inti audio HLE sebelumnya melakukan perhitungan pencampuran dan filter menggunakan aritmatika floating-point, yang tidak cocok dengan implementasi fixed-point firmware DSP Nintendo 3DS. Perangkat keras beroperasi dengan akumulator 40-bit, perilaku pembulatan spesifik, dan kekhususan perkalian seperti mengabaikan hasil kali dua separuh 16-bit tinggi. Perbedaan ini menyebabkan deviasi yang terdengar dari perangkat keras asli, terutama dalam resonansi filter, ramping gain, dan perilaku clipping. Deskripsi PR mencatat bahwa kode lama juga tidak memiliki fungsi soft clip DSP, yang mengompresi sinyal yang melebihi skala penuh daripada hard-clipping mereka."
+    },
+    {
+      "type": "heading",
+      "text": "Konversi Fixed-Point Dan Penyusunan Ulang Operasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perubahan ini memperkenalkan utilitas FloatToFixed yang mereplikasi jalur konversi firmware, termasuk penanganan bias eksponen dan pergeseran mantissa dengan wrap-around untuk nilai besar. Volume mixer dan gain sumber kini disimpan dan diterapkan dalam format Q15 unsigned (15 bit pecahan). Variabel status filter biquad y1 dan y2 diperlebar dari 16-bit menjadi 32-bit untuk mencocokkan presisi internal perangkat keras. Urutan perkalian dan langkah pembulatan disusun ulang untuk mengikuti urutan perkalian tiga-produk-parsial DSP dan pembulatan-7-bit. Fungsi SoftClip baru mengimplementasikan kurva kubik y = 1,5u - 0,5u³ dengan u = 2x/3, semuanya dievaluasi dalam aritmatika Q15."
+    },
+    {
+      "type": "heading",
+      "text": "Output Bit-Exact Di Bawah Kondisi Tertentu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dengan perubahan ini, backend HLE menghasilkan output sampel yang bit-exact dibandingkan backend LLE saat decoding AAC dinonaktifkan, resampling polyphase tidak digunakan, dan mode surround tidak dipilih. Artinya game yang menggunakan pemutaran PCM atau ADPCM langsung melalui jalur mix utama kini akan terdengar identik dengan jalur LLE yang lebih akurat namun lebih lambat. Suite pengujian diperbarui untuk memverifikasi perilaku akumulator 32-bit filter biquad terhadap data referensi yang ditangkap dari perangkat keras, mengonfirmasi implementasi fixed-point baru cocok dengan karakteristik saturasi dan pembulatan DSP."
+    },
+    {
+      "type": "heading",
+      "text": "Biaya Performa Dan Optimasi Masa Depan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jalur fixed-point yang akurat menambahkan sekitar 2% waktu pemrosesan lebih per frame audio. Penulis berencana untuk memulihkan overhead ini melalui vektorisasi SIMD jika memungkinkan dan mungkin memperkenalkan toggle akurasi-versus-performa untuk pengguna pada perangkat low-end. Sampai saat itu, pengembang dapat memverifikasi perubahan dengan menjalankan suite pengujian audio (merryhime_3ds_audio) dan membandingkan output HLE dengan tangkapan LLE untuk judul yang tidak menggunakan fitur AAC, polyphase, atau surround."
+    }
+  ]
+}

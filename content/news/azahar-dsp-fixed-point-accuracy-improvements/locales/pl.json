@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-dsp-fixed-point-accuracy-improvements",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar poprawia dokładność DSP arytmetyką stałoprzecinkową i miękkim cięciem",
+  "summary": "Rdzeń audio emulatora Nintendo 3DS teraz używa matematyki stałoprzecinkowej odpowiadającej zachowaniu sprzętu, osiągając wyjście bitowo identyczne w porównaniu do backendu niskiego poziomu, jednocześnie dodając sprzętowo dokładne miękkie cięcie.",
+  "heroAlt": "Konsola przenośna Nintendo 3DS pokazująca swoje dwa ekrany i kratki głośników",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS",
+    "emulator",
+    "DSP",
+    "audio",
+    "fixed-point",
+    "dokładność"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Pull request #2980 Azahar",
+    "implementation": "Patch i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Poprzednie podejście zmiennoprzecinkowe odbiegało od sprzętu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Rdzeń audio HLE wcześniej wykonywał obliczenia mieszania i filtrów za pomocą arytmetyki zmiennoprzecinkowej, co nie odpowiada implementacji stałoprzecinkowej firmware'u DSP Nintendo 3DS. Sprzęt działa z akumulatorami 40-bitowymi, specyficznym zachowaniem zaokrąglania i dziwactwami mnożenia, takimi jak pomijanie iloczynu dwóch starszych połówek 16-bitowych. Te różnice powodowały słyszalne odchylenia od prawdziwego sprzętu, zwłaszcza w rezonancji filtra, regulacji wzmocnienia i zachowaniu cięcia. Opis PR zauważa, że stary kod również nie posiadał funkcji miękkiego cięcia DSP, która kompresuje sygnały przekraczające pełną skalę zamiast twardzego cięcia."
+    },
+    {
+      "type": "heading",
+      "text": "Konwersja stałoprzecinkowa i zmiana kolejności operacji"
+    },
+    {
+      "type": "paragraph",
+      "text": "Zmiany wprowadzają narzędzie FloatToFixed, które replikuje ścieżkę konwersji firmware'u, w tym obsługę przesunięcia wykładnika i przesuwanie mantysy z zawijaniem dla dużych wartości. Głośności miksera i wzmocnienia źródła są teraz przechowywane i stosowane w formacie Q15 bez znaku (15 bitów ułamkowych). Zmienne stanu filtra biquad y1 i y2 zostały rozszerzone z 16-bitowych na 32-bitowe, aby dopasować wewnętrzną precyzję sprzętu. Kolejność mnożenia i kroki zaokrąglania zostały przestawione, aby podążać za sekwencją mnożenia trzech produktów częściowych i zaokrąglania o 7 bitów DSP. Nowa funkcja SoftClip implementuje krzywą sześcienną y = 1,5u - 0,5u³ z u = 2x/3, wszystko obliczane w arytmetyce Q15."
+    },
+    {
+      "type": "heading",
+      "text": "Wyjście bitowo identyczne pod specyficznymi warunkami"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dzięki tym zmianom backend HLE generuje wyjście próbek bitowo identyczne w porównaniu do backendu LLE, gdy dekodowanie AAC jest wyłączone, resampling polifazowy nie jest używany, a tryb surround nie jest wybrany. Oznacza to, że gry używające prostego odtwarzania PCM lub ADPCM przez główną ścieżkę mieszania będą teraz brzmiały identycznie do bardziej dokładnego, ale wolniejszego backendu LLE. Zestaw testów został zaktualizowany, aby zweryfikować zachowanie 32-bitowego akumulatora filtra biquad w odniesieniu do danych referencyjnych pobranych ze sprzętu, potwierdzając, że nowa implementacja stałoprzecinkowa odpowiada charakterystykom nasycenia i zaokrąglania DSP."
+    },
+    {
+      "type": "heading",
+      "text": "Koszt wydajności i przyszła optymalizacja"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dokładna ścieżka stałoprzecinkowa dodaje około 2% więcej czasu przetwarzania na klatkę audio. Autor planuje odzyskać ten narzut poprzez wektoryzację SIMD, gdzie to możliwe, i może wprowadzić przełącznik dokładności-wydajności dla użytkowników urządzeń niższej klasy. Do tego czasu deweloperzy mogą zweryfikować zmiany, uruchamiając zestaw testów audio (merryhime_3ds_audio) i porównując wyjście HLE z przechwyceniami LLE dla tytułów, które nie używają AAC, polifazy ani funkcji surround."
+    }
+  ]
+}

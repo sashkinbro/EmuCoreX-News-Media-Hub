@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-dsp-fixed-point-accuracy-improvements",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar migliora la precisione del DSP con aritmetica a virgola fissa e soft clipping",
+  "summary": "Il core audio dell'emulatore Nintendo 3DS ora usa matematica a virgola fissa che corrisponde al comportamento hardware, ottenendo un output bit-exact rispetto al backend low-level aggiungendo al contempo soft clipping accurato all'hardware.",
+  "heroAlt": "Console portatile Nintendo 3DS che mostra i suoi due schermi e le griglie degli altoparlanti",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS",
+    "emulator",
+    "emulatore",
+    "DSP",
+    "audio",
+    "fixed-point",
+    "virgola fissa",
+    "accuracy",
+    "precisione"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Pull request #2980 di Azahar",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "L'approccio precedente a virgola mobile divergeva dall'hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il core audio HLE eseguiva precedentemente calcoli di mixing e filtri usando aritmetica a virgola mobile, che non corrisponde all'implementazione a virgola fissa del firmware DSP del Nintendo 3DS. L'hardware opera con accumulatori a 40 bit, comportamento di arrotondamento specifico e particolarità nella moltiplicazione come l'omissione del prodotto delle due metà alte a 16 bit. Queste differenze causavano deviazioni udibili dall'hardware reale, specialmente in risonanza del filtro, ramp di guadagno e comportamento di clipping. La descrizione della PR nota che il vecchio codice mancava anche della funzione di soft clip del DSP, che comprime i segnali che superano la piena scala invece di fare hard-clipping."
+    },
+    {
+      "type": "heading",
+      "text": "Conversione a virgola fissa e riordinamento delle operazioni"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le modifiche introducono un'utilità FloatToFixed che replica il percorso di conversione del firmware, inclusa la gestione del bias dell'esponente e lo spostamento della mantissa con wrap-around per valori grandi. Volumi del mixer e guadagni delle sorgenti sono ora memorizzati e applicati in formato Q15 senza segno (15 bit frazionari). Le variabili di stato y1 e y2 del filtro biquad sono state estese da 16-bit a 32-bit per corrispondere alla precisione interna dell'hardware. L'ordine delle moltiplicazioni e i passi di arrotondamento sono stati riordinati per seguire la sequenza del DSP di moltiplicazione a tre prodotti parziali e arrotondamento a 7 bit. Una nuova funzione SoftClip implementa la curva cubica y = 1.5u - 0.5u³ con u = 2x/3, tutto valutato in aritmetica Q15."
+    },
+    {
+      "type": "heading",
+      "text": "Output bit-exact sotto condizioni specifiche"
+    },
+    {
+      "type": "paragraph",
+      "text": "Con queste modifiche, il backend HLE produce un output di campioni bit-exact rispetto al backend LLE quando la decodifica AAC è disabilitata, il resampling polifase non è usato e la modalità surround non è selezionata. Ciò significa che i giochi che usano riproduzione PCM o ADPCM semplice attraverso il percorso di mix principale ora suoneranno identici al percorso LLE più accurato ma più lento. La suite di test è stata aggiornata per verificare il comportamento dell'accumulatore a 32 bit del filtro biquad contro dati di riferimento catturati dall'hardware, confermando che la nuova implementazione a virgola fissa corrisponde alle caratteristiche di saturazione e arrotondamento del DSP."
+    },
+    {
+      "type": "heading",
+      "text": "Costo prestazionale e ottimizzazioni future"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il percorso accurato a virgola fissa aggiunge circa il 2% in più di tempo di elaborazione per frame audio. L'autore prevede di recuperare questo overhead attraverso vettorizzazione SIMD dove possibile e potrebbe introdurre un toggle precisione-vs-prestazioni per utenti su dispositivi di fascia bassa. Fino ad allora, gli sviluppatori possono verificare le modifiche eseguendo la suite di test audio (merryhime_3ds_audio) e confrontando l'output HLE con le catture LLE per titoli che non usano funzionalità AAC, polifase o surround."
+    }
+  ]
+}

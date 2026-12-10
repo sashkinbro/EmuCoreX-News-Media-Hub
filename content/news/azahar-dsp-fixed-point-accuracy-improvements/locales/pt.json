@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-dsp-fixed-point-accuracy-improvements",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Melhora Precisão do DSP Com Aritmética de Ponto Fixo E Soft Clipping",
+  "summary": "O núcleo de áudio do emulador de Nintendo 3DS agora usa matemática de ponto fixo correspondente ao comportamento do hardware, alcançando saída bit-exata comparada ao backend de baixo nível enquanto adiciona soft clipping preciso ao hardware.",
+  "heroAlt": "Console portátil Nintendo 3DS mostrando suas telas duplas e grades de alto-falante",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS",
+    "emulador",
+    "DSP",
+    "áudio",
+    "ponto fixo",
+    "precisão",
+    "emulator",
+    "audio",
+    "fixed-point"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "audio": "Áudio"
+  },
+  "sourceLabels": {
+    "change": "Pull request #2980 do Azahar",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Abordagem Anterior de Ponto Flutuante Divergia do Hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "O núcleo de áudio HLE anteriormente realizava cálculos de mixagem e filtro usando aritmética de ponto flutuante, o que não corresponde à implementação de ponto fixo do firmware do DSP do Nintendo 3DS. O hardware opera com acumuladores de 40 bits, comportamento de arredondamento específico e peculiaridades de multiplicação, como omitir o produto de duas metades altas de 16 bits. Essas diferenças causavam desvios audíveis do hardware real, especialmente na ressonância do filtro, rampagem de ganho e comportamento de clipping. A descrição do PR observa que o código antigo também não possuía a função de soft clip do DSP, que comprime sinais que excedem a escala completa em vez de fazer hard-clipping neles."
+    },
+    {
+      "type": "heading",
+      "text": "Conversão de Ponto Fixo E Reordenação de Operações"
+    },
+    {
+      "type": "paragraph",
+      "text": "As mudanças introduzem um utilitário FloatToFixed que replica o caminho de conversão do firmware, incluindo tratamento de viés de expoente e deslocamento de mantissa com wrap-around para valores grandes. Volumes do mixer e ganhos de fonte agora são armazenados e aplicados em formato Q15 não assinado (15 bits fracionários). As variáveis de estado y1 e y2 do filtro biquad foram ampliadas de 16 bits para 32 bits para corresponder à precisão interna do hardware. A ordem de multiplicação e os passos de arredondamento foram reorganizados para seguir a sequência de multiplicação de três produtos parciais e arredondamento por 7 bits do DSP. Uma nova função SoftClip implementa a curva cúbica y = 1,5u - 0,5u³ com u = 2x/3, toda avaliada em aritmética Q15."
+    },
+    {
+      "type": "heading",
+      "text": "Saída Bit-Exata Sob Condições Específicas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Com essas mudanças, o backend HLE produz saída de amostras que é bit-exata comparada ao backend LLE quando a decodificação AAC está desabilitada, o resampling polifásico não é usado e o modo surround não é selecionado. Isso significa que jogos usando reprodução direta de PCM ou ADPCM pelo caminho principal de mixagem agora soarão idênticos ao caminho LLE mais preciso, mas mais lento. A suíte de testes foi atualizada para verificar o comportamento do acumulador de 32 bits do filtro biquad contra dados de referência capturados do hardware, confirmando que a nova implementação de ponto fixo corresponde às características de saturação e arredondamento do DSP."
+    },
+    {
+      "type": "heading",
+      "text": "Custo de Desempenho E Otimização Futura"
+    },
+    {
+      "type": "paragraph",
+      "text": "O caminho preciso de ponto fixo adiciona aproximadamente 2% mais tempo de processamento por frame de áudio. O autor planeja recuperar essa sobrecarga através de vetorização SIMD onde possível e pode introduzir uma alternância precisão-versus-desempenho para usuários em dispositivos de entrada. Até lá, desenvolvedores podem verificar as mudanças executando a suíte de testes de áudio (merryhime_3ds_audio) e comparando a saída HLE contra capturas LLE para títulos que não usam recursos AAC, polifásicos ou surround."
+    }
+  ]
+}

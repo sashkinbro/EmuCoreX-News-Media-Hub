@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-dsp-fixed-point-accuracy-improvements",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar améliore la précision du DSP avec l'arithmétique à virgule fixe et le soft clipping",
+  "summary": "Le noyau audio de l'émulateur Nintendo 3DS utilise désormais des mathématiques à virgule fixe correspondant au comportement du matériel, atteignant une sortie bit-exacte par rapport au backend de bas niveau tout en ajoutant un soft clipping fidèle au matériel.",
+  "heroAlt": "Console portable Nintendo 3DS montrant ses deux écrans et ses grilles de haut-parleurs",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS",
+    "emulator",
+    "émulateur",
+    "DSP",
+    "audio",
+    "son",
+    "fixed-point",
+    "virgule fixe",
+    "accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Pull request Azahar #2980",
+    "implementation": "Patch et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "L'approche précédente en virgule flottante divergeait du matériel"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le noyau audio HLE effectuait auparavant les calculs de mixage et de filtrage en utilisant l'arithmétique à virgule flottante, ce qui ne correspond pas à l'implémentation à virgule fixe du firmware DSP de la Nintendo 3DS. Le matériel fonctionne avec des accumulateurs de 40 bits, un comportement d'arrondi spécifique, et des particularités de multiplication telles que l'omission du produit des deux moitiés hautes de 16 bits. Ces différences causaient des déviations audibles par rapport au matériel réel, particulièrement dans la résonance des filtres, la rampe de gain et le comportement de clipping. La description de la PR note que l'ancien code manquait également de la fonction de soft clip du DSP, qui compresse les signaux dépassant l'échelle maximale au lieu de les hard-clipper."
+    },
+    {
+      "type": "heading",
+      "text": "Conversion en virgule fixe et réordonnancement des opérations"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les changements introduisent un utilitaire FloatToFixed qui reproduit le chemin de conversion du firmware, y compris la gestion du biais d'exposant et le décalage de mantissa avec wrap-around pour les grandes valeurs. Les volumes du mixeur et les gains des sources sont désormais stockés et appliqués au format Q15 non signé (15 bits fractionnaires). Les variables d'état y1 et y2 du filtre biquad ont été élargies de 16 bits à 32 bits pour correspondre à la précision interne du matériel. L'ordre des multiplications et les étapes d'arrondi ont été réorganisés pour suivre la séquence de multiplication en trois produits partiels et d'arrondi par 7 bits du DSP. Une nouvelle fonction SoftClip implémente la courbe cubique y = 1,5u - 0,5u³ avec u = 2x/3, le tout évalué en arithmétique Q15."
+    },
+    {
+      "type": "heading",
+      "text": "Sortie bit-exacte sous conditions spécifiques"
+    },
+    {
+      "type": "paragraph",
+      "text": "Avec ces changements, le backend HLE produit une sortie d'échantillons bit-exacte par rapport au backend LLE lorsque le décodage AAC est désactivé, le rééchantillonnage polyphase n'est pas utilisé et le mode surround n'est pas sélectionné. Cela signifie que les jeux utilisant une lecture PCM ou ADPCM simple via le chemin de mixage principal sonneront désormais de manière identique au chemin LLE plus précis mais plus lent. La suite de tests a été mise à jour pour vérifier le comportement de l'accumulateur 32 bits du filtre biquad par rapport aux données de référence capturées sur le matériel, confirmant que la nouvelle implémentation à virgule fixe correspond aux caractéristiques de saturation et d'arrondi du DSP."
+    },
+    {
+      "type": "heading",
+      "text": "Coût de performance et optimisation future"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le chemin précis à virgule fixe ajoute environ 2 % de temps de traitement supplémentaire par trame audio. L'auteur prévoit de récupérer cette surcharge par vectorisation SIMD là où c'est possible et pourrait introduire un commutateur précision-contre-performance pour les utilisateurs sur appareils d'entrée de gamme. D'ici là, les développeurs peuvent vérifier les changements en exécutant la suite de tests audio (merryhime_3ds_audio) et en comparant la sortie HLE aux captures LLE pour les titres qui n'utilisent pas les fonctionnalités AAC, polyphase ou surround."
+    }
+  ]
+}

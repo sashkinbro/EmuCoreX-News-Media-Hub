@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-dsp-fixed-point-accuracy-improvements",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Improves DSP Accuracy With Fixed-Point Arithmetic And Soft Clipping",
+  "summary": "The Nintendo 3DS emulator's audio core now uses fixed-point math matching hardware behavior, achieving bit-exact output compared to the low-level backend while adding hardware-accurate soft clipping.",
+  "heroAlt": "Nintendo 3DS handheld console showing its dual screens and speaker grilles",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS",
+    "emulator",
+    "DSP",
+    "audio",
+    "fixed-point",
+    "accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #2980",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Previous Floating-Point Approach Diverged From Hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "The HLE audio core previously performed mixing and filter calculations using floating-point arithmetic, which does not match the Nintendo 3DS DSP firmware's fixed-point implementation. The hardware operates with 40-bit accumulators, specific rounding behavior, and multiplication quirks such as omitting the product of two high 16-bit halves. These differences caused audible deviations from real hardware, especially in filter resonance, gain ramping, and clipping behavior. The PR description notes that the old code also lacked the DSP's soft clip function, which compresses signals exceeding full scale rather than hard-clipping them."
+    },
+    {
+      "type": "heading",
+      "text": "Fixed-Point Conversion And Operation Reordering"
+    },
+    {
+      "type": "paragraph",
+      "text": "The changes introduce a FloatToFixed utility that replicates the firmware's conversion path, including exponent bias handling and mantissa shifting with wrap-around for large values. Mixer volumes and source gains are now stored and applied in unsigned Q15 format (15 fractional bits). The biquad filter state variables y1 and y2 were widened from 16-bit to 32-bit to match the hardware's internal precision. Multiplication order and rounding steps were rearranged to follow the DSP's three-partial-product multiply and round-by-7-bits sequence. A new SoftClip function implements the cubic curve y = 1.5u - 0.5u³ with u = 2x/3, all evaluated in Q15 arithmetic."
+    },
+    {
+      "type": "heading",
+      "text": "Bit-Exact Output Under Specific Conditions"
+    },
+    {
+      "type": "paragraph",
+      "text": "With these changes, the HLE backend produces sample output that is bit-exact compared to the LLE backend when AAC decoding is disabled, polyphase resampling is not used, and surround mode is not selected. This means games using straightforward PCM or ADPCM playback through the main mix path will now sound identical to the more accurate but slower LLE path. The test suite was updated to verify the biquad filter's 32-bit accumulator behavior against hardware-captured reference data, confirming the new fixed-point implementation matches the DSP's saturation and rounding characteristics."
+    },
+    {
+      "type": "heading",
+      "text": "Performance Cost And Future Optimization"
+    },
+    {
+      "type": "paragraph",
+      "text": "The accurate fixed-point path adds roughly 2% more processing time per audio frame. The author plans to recover this overhead through SIMD vectorization where possible and may introduce an accuracy-versus-performance toggle for users on lower-end devices. Until then, developers can verify the changes by running the audio test suite (merryhime_3ds_audio) and comparing HLE output against LLE captures for titles that do not use AAC, polyphase, or surround features."
+    }
+  ]
+}
