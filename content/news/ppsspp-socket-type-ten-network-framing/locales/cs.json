@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-socket-type-ten-network-framing",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP přidává rámování záznamů typu socketu 10 pro síťovou emulaci",
+  "summary": "PPSSPP nyní podporuje PSP socket typu 10, který obaluje TCP streamy do hranic záznamů, čímž opravuje komunikaci s CPU hráči a postup ve hře UNO.",
+  "heroAlt": "Klasická černá kapesní konzole PlayStation Portable zobrazující svůj displej a ovládací tlačítka",
+  "searchKeywords": [
+    "PPSSPP",
+    "sceNetInet",
+    "socket type 10",
+    "UNO minis",
+    "PSP networking",
+    "pspautotests",
+    "síťování PSP",
+    "emulace sítě"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "network": "Síť"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23346",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Odmítnuté typy socketů a zamrzlé hry"
+    },
+    {
+      "type": "paragraph",
+      "text": "Koncem října 2026 PPSSPP zpřísnilo svou vysokoúrovňovou emulaci sceNetInetSocket tak, aby odmítala neobsloužené typy socketů chybou EPROTONOSUPPORT. I když toto opatření přesně blokovalo nepodporované síťové operace, nečekaně narušilo digitální karetní titul UNO (PSP Minis). Během lokálního hraní UNO komunikuje s interními CPU hráči pomocí loopback připojení na adrese 127.0.0.1, které je specificky přiřazeno socketu typu 10. Protože emulátor považoval typ 10 za nepodporovaný socket, požadavky na vytvoření okamžitě selhaly, což hře zabránilo v obsluze logiky soupeřů a zanechalo virtuální stůl trvale zaseknutý dříve, než mohly být rozdány karty."
+    },
+    {
+      "type": "heading",
+      "text": "Modelování TCP streamů založených na záznamech"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hardwarová validace na firmwaru 6.61 pomocí testu net/inet/socktypes odhalila, že typ 10 je v jádru v podstatě TCP, sdílející standardní streamové protokoly, životní cykly připojení, možnosti socketů a výchozí hodnoty bufferů. Typ 10 však mění sémantiku přenosu tak, že každé jednotlivé volání pro příjem (receive) vrací maximálně data z jednoho odeslání (send). PPSSPP toto chování hranic replikuje přenosem zpráv přes hostitelské TCP sockety, které jsou rámovány záznamem s prefixovanou délkou. Operace příjmu se zastavují na hranicích záznamů, zatímco jakékoli neúplné přenosy záznamů jsou zařazeny do fronty a vyprázdněny, takže čekající síťová vlákna nikdy neuvíznou na neurčito."
+    },
+    {
+      "type": "heading",
+      "text": "Obnovení UNO bez síťových regresí"
+    },
+    {
+      "type": "paragraph",
+      "text": "Toto přesné rámování řeší zamrznutí ve hře UNO, aniž by narušilo širší síťové funkce. Hráči mohou opět zahájit zápasy ve Free Play proti počítačem řízeným botům, přičemž smyčka tahů a rozdávání karet probíhají normálně. Protože se tato nová logika rámování dotýká pouze her vyžadujících socket typu 10, standardní síťové cesty TCP a UDP zůstávají nedotčeny. Tituly spoléhající na tradiční streamové nebo datagramové sockety kód pro překlad záznamů zcela obcházejí, čímž se eliminují rizika regrese u stávajících multiplayerových nastavení a zároveň se obnovuje funkčnost pro hry využívající specializované lokální síťové smyčky mezi procesy."
+    },
+    {
+      "type": "heading",
+      "text": "Hardwarové rozdíly a ověření testy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Zatímco typ 10 nyní odpovídá skutečnému chování PSP pro herní logiku, v automatizovaném testování zůstávají zdokumentovány drobné architekturní nesrovnalosti. V test.py pokusy o neblokující připojení na typu 10 stále vrací hostitelské errno 11 namísto nativního chybového kódu 119 z PSP a emulátor zatím neodmítá smíšená připojení mezi TCP a koncovými body typu 10. Kromě toho zůstává socket typu 6 nemapovaný a odmítaný, dokud hardwarové záznamy neobjasní jeho účel. Oprava byla ověřena pomocí automatizovaného skriptu v sadě adhoc-games, který úspěšně spouští UNO až do plně rozehraného karetního zápasu."
+    }
+  ]
+}

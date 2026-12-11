@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-socket-type-ten-network-framing",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Menambahkan Pembingkaian Rekam Tipe Soket 10 untuk Emulasi Jaringan",
+  "summary": "PPSSPP kini mendukung soket PSP tipe 10, membungkus aliran TCP dalam batas rekam untuk memperbaiki komunikasi pemain CPU dan progres permainan di UNO.",
+  "heroAlt": "Konsol genggam PlayStation Portable hitam klasik yang menampilkan layar dan tombol kontrolnya",
+  "searchKeywords": [
+    "PPSSPP",
+    "sceNetInet",
+    "socket type 10",
+    "tipe soket 10",
+    "UNO minis",
+    "PSP networking",
+    "jaringan PSP",
+    "pspautotests"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "network": "Jaringan"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23346",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Tipe Soket yang Ditolak dan Permainan yang Terhenti"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pada akhir Oktober 2026, PPSSPP memperketat emulasi tingkat tinggi sceNetInetSocket miliknya untuk menolak tipe soket yang tidak ditangani dengan kesalahan EPROTONOSUPPORT. Meskipun hal ini secara akurat memblokir operasi jaringan yang tidak didukung, tindakan tersebut secara tidak terduga merusak judul kartu digital UNO (PSP Minis). Selama permainan lokal, UNO berkomunikasi dengan pemain CPU internal menggunakan koneksi loopback melalui 127.0.0.1 yang ditetapkan secara khusus ke soket tipe 10. Karena emulator memperlakukan tipe 10 sebagai soket yang tidak didukung, permintaan pembuatan segera gagal, mencegah permainan menangani logika lawan dan membiarkan meja virtual macet secara permanen sebelum kartu sempat dibagikan."
+    },
+    {
+      "type": "heading",
+      "text": "Memodelkan Aliran TCP Berbasis Rekam"
+    },
+    {
+      "type": "paragraph",
+      "text": "Validasi perangkat keras pada firmware 6.61 menggunakan pengujian net/inet/socktypes mengungkapkan bahwa tipe 10 pada dasarnya adalah TCP, yang berbagi protokol aliran standar, siklus hidup koneksi, opsi soket, dan default buffer. Namun, tipe 10 mengubah semantik transfer sehingga setiap panggilan terima (receive) individual mengembalikan paling banyak data dari satu pengiriman (send). PPSSPP mereplikasi perilaku batas ini dengan mentransmisikan pesan melalui soket TCP host yang dibingkai dengan rekam panjang yang diawali (prefixed length record). Operasi penerimaan berhenti pada batas rekam, sementara transmisi rekam yang tidak lengkap diantrekan dan dikosongkan sehingga thread jaringan yang menunggu tidak pernah terhenti tanpa batas waktu."
+    },
+    {
+      "type": "heading",
+      "text": "Memulihkan UNO Tanpa Regresi Jaringan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pembingkaian yang akurat ini menyelesaikan pembekuan di UNO tanpa mengganggu fitur jaringan yang lebih luas. Pemain dapat sekali lagi memulai pertandingan Free Play melawan bot yang dikendalikan komputer, dengan putaran giliran dan pembagian kartu yang berjalan normal. Karena hanya permainan yang meminta soket tipe 10 yang menyentuh logika pembingkaian baru ini, jalur jaringan TCP dan UDP standar tetap tidak terpengaruh. Judul yang mengandalkan soket aliran atau datagram tradisional melewati kode terjemahan rekam sepenuhnya, menghilangkan risiko regresi di seluruh pengaturan multipemain yang ada sekaligus memulihkan fungsionalitas untuk permainan yang menggunakan loop jaringan antar-proses lokal yang khusus."
+    },
+    {
+      "type": "heading",
+      "text": "Perbedaan Perangkat Keras dan Verifikasi Pengujian"
+    },
+    {
+      "type": "paragraph",
+      "text": "Meskipun tipe 10 sekarang cocok dengan perilaku PSP asli untuk logika permainan, perbedaan arsitektur yang halus tetap didokumentasikan dalam pengujian otomatis. Dalam test.py, upaya koneksi non-pemblokiran pada tipe 10 masih menghasilkan errno 11 host alih-alih kode kesalahan 119 asli PSP, dan emulator belum menolak koneksi campuran antara titik akhir TCP dan tipe 10. Selain itu, soket tipe 6 tetap tidak dipetakan dan ditolak sampai tangkapan perangkat keras memperjelas tujuannya. Perbaikan ini diverifikasi menggunakan skrip otomatis dalam rangkaian adhoc-games yang berhasil menjalankan UNO hingga pertandingan kartu yang selesai dibagikan."
+    }
+  ]
+}

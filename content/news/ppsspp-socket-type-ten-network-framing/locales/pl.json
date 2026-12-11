@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-socket-type-ten-network-framing",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP dodaje obsługę ramkowania rekordów dla gniazd typu 10 w emulacji sieciowej",
+  "summary": "PPSSPP obsługuje teraz gniazda PSP typu 10, opakowując strumienie TCP w granice rekordów, co naprawia komunikację z graczami CPU oraz postępy w grze UNO.",
+  "heroAlt": "Klasyczna czarna konsola przenośna PlayStation Portable pokazująca swój wyświetlacz i przyciski sterujące",
+  "searchKeywords": [
+    "PPSSPP",
+    "sceNetInet",
+    "socket type 10",
+    "gniazdo typu 10",
+    "UNO minis",
+    "PSP networking",
+    "sieć PSP",
+    "pspautotests"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "network": "Sieć"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23346",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Odrzucone typy gniazd i zawieszone gry"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pod koniec października 2026 roku PPSSPP zaostrzyło wysokopoziomową emulację sceNetInetSocket, aby odrzucać nieobsługiwane typy gniazd z błędem EPROTONOSUPPORT. Choć dokładnie blokowało to nieobsługiwane operacje sieciowe, nieoczekiwanie zepsuło cyfrową grę karcianą UNO (PSP Minis). Podczas gry lokalnej UNO komunikuje się z wewnętrznymi graczami CPU za pomocą połączeń loopback przez 127.0.0.1, przypisanych specjalnie do gniazda typu 10. Ponieważ emulator traktował typ 10 jako nieobsługiwane gniazdo, żądania utworzenia natychmiast kończyły się niepowodzeniem, uniemożliwiając grze obsługę logiki przeciwników i pozostawiając wirtualny stół trwale zawieszony, zanim karty mogły zostać rozdane."
+    },
+    {
+      "type": "heading",
+      "text": "Modelowanie strumieni TCP opartych na rekordach"
+    },
+    {
+      "type": "paragraph",
+      "text": "Weryfikacja sprzętowa na oprogramowaniu układowym 6.61 przy użyciu testu net/inet/socktypes wykazała, że typ 10 to w rzeczywistości TCP, współdzielący standardowe protokoły strumieniowe, cykle życia połączeń, opcje gniazd i domyślne bufory. Jednak typ 10 zmienia semantykę transferu tak, że każde pojedyncze wywołanie odbioru zwraca co najwyżej dane z pojedynczego wysłania. PPSSPP replikuje to zachowanie graniczne poprzez przesyłanie wiadomości przez gniazda TCP hosta, opakowane w rekordy z prefiksem długości. Operacje odbioru zatrzymują się na granicach rekordów, podczas gdy wszelkie niekompletne transmisje rekordów są kolejkowane i opróżniane, dzięki czemu oczekujące wątki sieciowe nigdy nie zawieszają się w nieskończoność."
+    },
+    {
+      "type": "heading",
+      "text": "Przywracanie UNO bez regresji sieciowych"
+    },
+    {
+      "type": "paragraph",
+      "text": "To precyzyjne ramkowanie rozwiązuje problem zawieszania się w UNO bez zakłócania szerszych funkcji sieciowych. Gracze mogą ponownie rozpoczynać mecze w trybie Free Play przeciwko botom sterowanym przez komputer, przy czym pętla tur i rozdawanie kart przebiegają normalnie. Ponieważ tylko gry żądające gniazda typu 10 korzystają z tej nowej logiki ramkowania, standardowe ścieżki sieciowe TCP i UDP pozostają nienaruszone. Tytuły polegające na tradycyjnych gniazdach strumieniowych lub datagramowych całkowicie pomijają kod translacji rekordów, eliminując ryzyko regresji w istniejących konfiguracjach dla wielu graczy, jednocześnie przywracając funkcjonalność grom wykorzystującym specjalistyczne lokalne pętle sieciowe międzyprocesowe."
+    },
+    {
+      "type": "heading",
+      "text": "Różnice sprzętowe i weryfikacja testowa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Chociaż typ 10 odpowiada teraz rzeczywistemu zachowaniu PSP w logice gry, subtelne rozbieżności architektoniczne pozostają udokumentowane w testach automatycznych. W pliku test.py nieblokujące próby połączenia na typie 10 nadal zwracają errno 11 hosta zamiast natywnego kodu błędu 119 z PSP, a emulator nie odrzuca jeszcze mieszanych połączeń między punktami końcowymi TCP i typu 10. Ponadto gniazdo typu 6 pozostaje niezmapowane i odrzucane, dopóki przechwycenia sprzętowe nie wyjaśnią jego przeznaczenia. Poprawka została zweryfikowana za pomocą automatycznego skryptu w pakiecie adhoc-games, który z powodzeniem uruchamia UNO aż do w pełni rozdanej partii kart."
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-socket-type-ten-network-framing",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP ajoute le cadrage d'enregistrement de type 10 pour l'émulation réseau",
+  "summary": "PPSSPP prend désormais en charge le type de socket 10 de la PSP, encapsulant les flux TCP dans des limites d'enregistrement pour corriger la communication avec les joueurs CPU et la progression du jeu dans UNO.",
+  "heroAlt": "Une console portable PlayStation Portable noire classique montrant son écran et ses boutons de contrôle",
+  "searchKeywords": [
+    "PPSSPP",
+    "sceNetInet",
+    "socket type 10",
+    "type de socket 10",
+    "UNO minis",
+    "PSP networking",
+    "mise en réseau PSP",
+    "pspautotests"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "network": "Réseau"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23346",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Types de sockets refusés et jeux figés"
+    },
+    {
+      "type": "paragraph",
+      "text": "Fin octobre 2026, PPSSPP a renforcé son émulation de haut niveau de sceNetInetSocket pour rejeter les types de sockets non gérés avec une erreur EPROTONOSUPPORT. Bien que cela ait bloqué avec précision les opérations réseau non prises en charge, cela a brisé de manière inattendue le titre de cartes numérique UNO (PSP Minis). Lors du jeu local, UNO communique avec les joueurs CPU internes en utilisant des connexions loopback sur 127.0.0.1 assignées spécifiquement au type de socket 10. Parce que l'émulateur traitait le type 10 comme un socket non pris en charge, les demandes de création échouaient immédiatement, empêchant le jeu de gérer la logique des adversaires et laissant la table virtuelle bloquée en permanence avant même que les cartes ne puissent être distribuées."
+    },
+    {
+      "type": "heading",
+      "text": "Modélisation des flux TCP basés sur des enregistrements"
+    },
+    {
+      "type": "paragraph",
+      "text": "La validation matérielle sur le firmware 6.61 utilisant le test net/inet/socktypes a révélé que le type 10 est essentiellement du TCP sous le capot, partageant les protocoles de flux standard, les cycles de vie de connexion, les options de socket et les valeurs par défaut des tampons. Cependant, le type 10 modifie la sémantique de transfert de sorte que chaque appel de réception individuel renvoie au maximum les données d'un seul envoi. PPSSPP reproduit ce comportement de limite en transmettant des messages sur des sockets TCP hôtes encadrés par un enregistrement de longueur préfixée. Les opérations de réception s'arrêtent aux limites d'enregistrement, tandis que toute transmission d'enregistrement incomplète est mise en file d'attente et vidée afin que les threads réseau en attente ne se bloquent jamais indéfiniment."
+    },
+    {
+      "type": "heading",
+      "text": "Restauration de UNO sans régressions réseau"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ce cadrage précis résout le blocage dans UNO sans perturber les fonctionnalités réseau plus larges. Les joueurs peuvent à nouveau lancer des matchs en jeu libre contre des bots contrôlés par ordinateur, avec la boucle de tour et la distribution des cartes s'exécutant normalement. Étant donné que seuls les jeux demandant le type de socket 10 touchent cette nouvelle logique de cadrage, les chemins réseau TCP et UDP standard restent intacts. Les titres reposant sur des sockets de flux ou de datagramme traditionnels contournent entièrement le code de traduction d'enregistrement, éliminant les risques de régression sur les configurations multijoueurs existantes tout en restaurant la fonctionnalité pour les jeux utilisant des boucles réseau inter-processus locales spécialisées."
+    },
+    {
+      "type": "heading",
+      "text": "Différences matérielles et vérification des tests"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bien que le type 10 corresponde désormais au comportement réel de la PSP pour la logique de jeu, des divergences architecturales subtiles restent documentées dans les tests automatisés. Dans test.py, les tentatives de connexion non bloquantes sur le type 10 produisent toujours l'errno 11 de l'hôte plutôt que le code d'erreur natif 119 de la PSP, et l'émulateur ne rejette pas encore les connexions mixtes entre les points de terminaison TCP et de type 10. De plus, le type de socket 6 reste non mappé et rejeté jusqu'à ce que des captures matérielles clarifient son objectif. Le correctif a été vérifié à l'aide d'un script automatisé dans la suite adhoc-games qui démarre avec succès UNO via un match de cartes entièrement distribuées."
+    }
+  ]
+}

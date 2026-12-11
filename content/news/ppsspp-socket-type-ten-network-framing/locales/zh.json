@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-socket-type-ten-network-framing",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP 添加了用于网络模拟的 Socket 类型 10 记录帧",
+  "summary": "PPSSPP 现在支持 PSP socket 类型 10，通过在记录边界内封装 TCP 流，修复了 UNO 游戏中的 CPU 玩家通信和游戏进程问题。",
+  "heroAlt": "一台经典的黑色 PlayStation Portable 手持游戏机，展示了其显示屏和控制按钮",
+  "searchKeywords": [
+    "PPSSPP",
+    "sceNetInet",
+    "socket type 10",
+    "socket 类型 10",
+    "UNO minis",
+    "PSP networking",
+    "PSP 网络",
+    "pspautotests"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "network": "网络"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23346",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "拒绝的 Socket 类型与游戏卡死"
+    },
+    {
+      "type": "paragraph",
+      "text": "2026 年 10 月下旬，PPSSPP 加强了对 sceNetInetSocket 的高层模拟，开始拒绝未处理的 socket 类型并返回 EPROTONOSUPPORT 错误。虽然这准确地拦截了不支持的网络操作，但意外导致数字卡牌游戏 UNO (PSP Minis) 无法运行。在本地游戏过程中，UNO 使用分配给 socket 类型 10 的 127.0.0.1 回环连接与内部 CPU 玩家进行通信。由于模拟器将类型 10 视为不支持的 socket，创建请求会立即失败，导致游戏无法处理对手逻辑，使得虚拟牌桌在发牌前永久卡死。"
+    },
+    {
+      "type": "heading",
+      "text": "模拟基于记录的 TCP 流"
+    },
+    {
+      "type": "paragraph",
+      "text": "在固件 6.61 上使用 net/inet/socktypes 测试进行的硬件验证显示，类型 10 本质上就是 TCP，共享标准的流协议、连接生命周期、socket 选项和默认缓冲区。然而，类型 10 修改了传输语义，使得每次接收调用最多只能返回单次发送的数据。PPSSPP 通过在主机 TCP socket 上传输带有前缀长度记录的消息来复制这种边界行为。接收操作会在记录边界处停止，而任何不完整的记录传输都会被排队并刷新，从而确保等待的网络线程永远不会无限期停滞。"
+    },
+    {
+      "type": "heading",
+      "text": "在不产生网络回归的情况下恢复 UNO"
+    },
+    {
+      "type": "paragraph",
+      "text": "这种精确的帧处理解决了 UNO 中的卡死问题，且不会干扰更广泛的网络功能。玩家现在可以再次开始与电脑控制的机器人进行自由对战，回合循环和发牌过程均可正常执行。由于只有请求 socket 类型 10 的游戏才会触发这种新的帧处理逻辑，标准的 TCP 和 UDP 网络路径保持不变。依赖传统流或数据报 socket 的游戏完全绕过了记录转换代码，在恢复使用专用本地进程间网络循环的游戏功能的同时，消除了现有多人游戏设置中的回归风险。"
+    },
+    {
+      "type": "heading",
+      "text": "硬件差异与测试验证"
+    },
+    {
+      "type": "paragraph",
+      "text": "虽然类型 10 现在匹配了游戏逻辑的真实 PSP 行为，但自动化测试中仍记录了一些细微的架构差异。在 test.py 中，类型 10 上的非阻塞连接尝试仍然产生主机 errno 11，而不是 PSP 原生的错误代码 119，且模拟器尚未拒绝 TCP 和类型 10 端点之间的混合连接。此外，socket 类型 6 仍未映射并被拒绝，直到硬件捕获能够阐明其用途。该修复已通过 adhoc-games 套件中的自动化脚本进行了验证，成功引导 UNO 完成了一场完整的发牌对局。"
+    }
+  ]
+}

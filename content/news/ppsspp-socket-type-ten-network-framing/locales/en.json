@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-socket-type-ten-network-framing",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Adds Socket Type 10 Record Framing for Network Emulation",
+  "summary": "PPSSPP now supports PSP socket type 10, wrapping TCP streams in record boundaries to fix CPU player communication and game progression in UNO.",
+  "heroAlt": "A classic black PlayStation Portable handheld console showing its display and control buttons",
+  "searchKeywords": [
+    "PPSSPP",
+    "sceNetInet",
+    "socket type 10",
+    "UNO minis",
+    "PSP networking",
+    "pspautotests"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "network": "Network"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23346",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Refused Socket Types and Frozen Games"
+    },
+    {
+      "type": "paragraph",
+      "text": "In late October 2026, PPSSPP tightened its high-level emulation of sceNetInetSocket to reject unhandled socket types with an EPROTONOSUPPORT error. While this accurately blocked unsupported network operations, it unexpectedly broke the digital card title UNO (PSP Minis). During local play, UNO communicates with internal CPU players using loopback connections over 127.0.0.1 assigned specifically to socket type 10. Because the emulator treated type 10 as an unsupported socket, creation requests immediately failed, preventing the game from handling opponent logic and leaving the virtual table permanently stuck before cards could ever be dealt."
+    },
+    {
+      "type": "heading",
+      "text": "Modeling Record-Based TCP Streams"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hardware validation on firmware 6.61 using the net/inet/socktypes test revealed that type 10 is essentially TCP under the hood, sharing standard stream protocols, connection lifecycles, socket options, and buffer defaults. However, type 10 alters transfer semantics so that each individual receive call returns at most the data from a single send. PPSSPP replicates this boundary behavior by transmitting messages over host TCP sockets framed with a prefixed length record. Receiving operations stop at record boundaries, while any incomplete record transmissions are queued and flushed so waiting network threads never stall indefinitely."
+    },
+    {
+      "type": "heading",
+      "text": "Restoring UNO Without Network Regressions"
+    },
+    {
+      "type": "paragraph",
+      "text": "This accurate framing resolves the freeze in UNO without disrupting broader networking features. Players can once again start Free Play matches against computer-controlled bots, with the turn loop and card deals executing normally. Because only games requesting socket type 10 touch this new framing logic, standard TCP and UDP network paths remain untouched. Titles relying on traditional stream or datagram sockets bypass the record translation code entirely, eliminating regression risks across existing multiplayer setups while restoring functionality for games utilizing specialized local inter-process network loops."
+    },
+    {
+      "type": "heading",
+      "text": "Hardware Differences and Test Verification"
+    },
+    {
+      "type": "paragraph",
+      "text": "While type 10 now matches real PSP behavior for game logic, subtle architectural discrepancies remain documented in automated testing. In test.py, non-blocking connection attempts on type 10 still yield host errno 11 rather than the PSP's native error code 119, and the emulator does not yet reject mixed connections between TCP and type 10 endpoints. Additionally, socket type 6 remains unmapped and rejected until hardware captures clarify its purpose. The fix was verified using an automated script in the adhoc-games suite that successfully boots UNO through a fully dealt card match."
+    }
+  ]
+}
