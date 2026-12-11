@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-implements-sceclibmspace-malloc-usable-size",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K, Reel 엔진 홈브류를 망가뜨리는 메모리 할당자 버그 수정",
+  "summary": "누락된 커널 익스포트 때문에 Reel 기반 비주얼 노벨이 부팅 시 충돌했습니다. 기존 dlmalloc 백엔드로 sceClibMspaceMallocUsableSize를 구현하여 올바른 realloc 동작을 복원했습니다.",
+  "heroAlt": "어두운 표면 위에 놓여 있는 PlayStation Vita 휴대용 콘솔, OLED 화면과 아날로그 스틱이 보임",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator (PlayStation Vita 에뮬레이터)",
+    "sceClibMspaceMallocUsableSize",
+    "Reel engine (Reel 엔진)",
+    "vita-native",
+    "homebrew compatibility (홈브류 호환성)",
+    "memory allocator (메모리 할당자)"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "compatibility": "호환성"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 풀 리퀘스트 #4563",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "모든 realloc을 0으로 만든 누락된 익스포트"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K는 커널 익스포트 sceClibMspaceMallocUsableSize를 항상 0을 반환하는 UNIMPLEMENTED 스텁으로 남겨두었습니다. 이 함수는 mspace 아레나에서 할당된 메모리 블록의 사용 가능한 크기를 보고해야 합니다. Reel 비주얼 노벨 엔진으로 빌드된 홈브류는 vita-native 할당자에 의존하는데, 그 realloc 구현은 블록을 제자리에서 확장할 수 없을 때 이 익스포트를 호출합니다. 이전 크기를 읽고, 새 블록을 할당하고, 이전 크기와 요청된 크기 중 작은 쪽을 복사합니다. Vita3K가 0을 반환했기 때문에 복사 길이가 0이 되었고, 따라서 모든 재할당된 버퍼(문자열, 벡터 및 기타 동적 배열)가 완전히 0으로 채워져 돌아왔습니다. 게임은 실행 후 거의 즉시 접근 위반과 파일 경로에서 예기치 않은 NUL 바이트에 대한 Rust 표준 라이브러리 오류와 함께 중단되었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "기존 dlmalloc 백엔드에 익스포트 연결"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 수정은 dlmalloc의 mspace_usable_size에 위임하여 sceClibMspaceMallocUsableSize를 구현합니다. 이는 Vita3K가 다른 sceClibMspace* 익스포트에 이미 사용하는 것과 같은 할당자입니다. 새 코드는 포인터 인자를 받고, 커널 뮤텍스로 호출을 보호하며, 널 포인터를 확인하고, 반환된 크기를 SceSize로 캐스팅합니다. 새로운 할당자 로직은 도입되지 않았으며, 이 변경은 기본 메모리 관리자에 이미 존재하던 기능을 단순히 노출할 뿐입니다. 동반 익스포트인 sceClibMspaceIsHeapEmpty는 vita-native가 빈 아레나를 해제할지 결정하는 데에만 사용하며, 0을 반환하면 아레나가 더 오래 할당된 상태로 유지될 뿐이므로(무해한 보수적 동작) 여전히 미구현 상태로 남아 있습니다."
+    },
+    {
+      "type": "heading",
+      "text": "Reel 엔진 타이틀이 이제 부팅되고 실행됨"
+    },
+    {
+      "type": "paragraph",
+      "text": "테스트는 Yosuga no Sora의 Reel 엔진 포트(타이틀 ID REELYOSUG)에 집중되었습니다. 수정 전에는 위와 같이 표시된 접근 위반 및 NUL 바이트 로그와 함께 Windows x64와 Android 모두에서 실행 직후 타이틀이 종료되었습니다. 변경 후에는 게임이 퍼블리셔 로고를 지나 정상적으로 실행되며, Windows에서는 Vulkan 백엔드로, Android에서는 Galaxy S26 Ultra에서 작동합니다. 이 수정은 vita-native가 사용하는 할당자 경로에 국한되며, sceClibMspaceMallocUsableSize에 의존하지 않는 다른 홈브류는 영향을 받지 않습니다. 구현이 기존 mspace 인프라를 재사용하기 때문에 스레드 안전을 위해 이미 필요한 뮤텍스 락 외에 추가적인 런타임 오버헤드는 없습니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 남은 격차"
+    },
+    {
+      "type": "paragraph",
+      "text": "개발자는 Reel 기반 타이틀이나 vita-native를 링크하는 다른 홈브류를 실행하여 realloc이 많은 워크로드가 더 이상 제로화된 버퍼를 생성하지 않는지 관찰함으로써 변경 사항을 검증할 수 있습니다. 풀 리퀘스트 브랜치의 CI 아티팩트는 데스크톱과 Android 모두에 대한 테스트 준비가 된 빌드를 제공합니다. 이 제품군에서 알려진 유일한 남은 스텁은 현재 0을 반환하는 sceClibMspaceIsHeapEmpty입니다. 향후 홈브류가 아레나 해제 로직을 위해 이 함수의 true/false 결과에 의존한다면, dlmalloc의 mspace_inspect나 동등한 인트로스펙션을 사용하여 후속 구현이 간단할 것입니다. 테스트된 타이틀에 대해 다른 커널 메모리 익스포트가 누락되었다는 보고는 없습니다."
+    }
+  ]
+}

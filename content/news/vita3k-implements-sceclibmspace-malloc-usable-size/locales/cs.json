@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-implements-sceclibmspace-malloc-usable-size",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K opravuje chybu paměťového alokéru, která zlomila homebrew pro Reel engine",
+  "summary": "Chybějící kernelový export způsobil, že vizuální novely založené na Reel spadly při startu. Implementace sceClibMspaceMallocUsableSize s existujícím dlmalloc backendem obnovuje správné chování realloc.",
+  "heroAlt": "Rukojmí konzol PlayStation Vita ležící na tmavém povrchu, ukazující její OLED obrazovku a analogové hýbátka",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulátor",
+    "sceClibMspaceMallocUsableSize",
+    "Reel engine",
+    "vita-native",
+    "kompatibilita homebrew",
+    "paměťový alokér"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "compatibility": "Kompatibilita"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4563",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Chybějící export, který vynuloval každý realloc"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K nechal kernelový export sceClibMspaceMallocUsableSize jako UNIMPLEMENTED stub, který vždy vrátil nulu. Funkce by měla hlásit použitelnou velikost bloku paměti alokovaného z mspace arény. Homebrew postavené na vizuálnovelovém enginu Reel spoléhá na vita-native alokér, jehož implementace realloc volá tento export, když nelze blok rozšířit na místě. Přečte starou velikost, alokuje nový blok a zkopíruje menší z původní a požadované velikosti. Protože Vita3K vrátilo nulu, délka kopírování se stala nulou, takže každý realokovaný buffer — řetězce, vektory a další dynamická pole — se vrátily zcela vynulované. Hra pak skoro okamžitě po spuštění skončila s narušením přístupu a chybou standardní knihovny Rust o neočekávaném NUL bytu v cestě k souboru."
+    },
+    {
+      "type": "heading",
+      "text": "Propojení exportu s existujícím dlmalloc backendem"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oprava implementuje sceClibMspaceMallocUsableSize delegováním na dlmalloc's mspace_usable_size, stejný alokér, který Vita3K již používá pro ostatní sceClibMspace* exporty. Nový kód přijímá argument ukazatele, chrání volání kernelovým mutexem, kontroluje nulový ukazatel a přetypuje vrácenou velikost na SceSize. Nebyla zavedená žádná nová logika alokéru; změna pouze vystavuje schopnost, která byla již přítomna v podkladovém správci paměti. Související export sceClibMspaceIsHeapEmpty zůstává neimplementovaný, protože vita-native ho používá jen k rozhodnutí, zda uvolnit prázdnou arénu, a vrácení nuly pouze drží arény alokované déle — bezpečné konzervativní chování."
+    },
+    {
+      "type": "heading",
+      "text": "Tituly Reel enginu nyní nabíhají a běží"
+    },
+    {
+      "type": "paragraph",
+      "text": "Testování se zaměřilo na port Yosuga no Sora pro Reel engine (title ID REELYOSUG). Před opravou titul skončil hned po spuštění na Windows x64 i Androidu s výše uvedenými logy narušení přístupu a NUL bytu. Po změně hra naběhne přes logo vydavatele a běží normálně na Windows s Vulkan backendem a na Androidu na Galaxy S26 Ultra. Oprava je specifická pro cestu alokéru používanou vita-native; ostatní homebrew, které nezaávisí na sceClibMspaceMallocUsableSize, je neovlivněno. Protože implementace znovu používá existující mspace infrastrukturu, neexistuje žádný dodatekový runtime overhead kromě mutex zámku již vyžadovaného pro bezpečnost vláken."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a zbývající mezery"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vývojáři mohou ověřit změnu spuštěním libovolného Reel-based titulu nebo jiného homebrew, které linkuje vita-native, a pozorováním, že realloc-náročné úlohy již nevytvářejí vynulované buffery. CI artefakty z pull request vět poskytují připravený k testování build pro desktop i Android. Jediným známým zbývajícím stubem v této rodině je sceClibMspaceIsHeapEmpty, který v současnosti vrací nulu; pokud budoucí homebrew bude záviset na jeho true/false výsledku pro logiku uvolnění arény, následná implementace bude přímočará pomocí dlmalloc's mspace_inspect nebo ekvivalentní introspekce. Žádné další kernelové memory exporty nejsou hlášeny jako chybějící pro testované tituly."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-implements-sceclibmspace-malloc-usable-size",
+  "locale": "ja",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3KがReelエンジンのホームブレークを引き起こすメモリアロケータバグを修正",
+  "summary": "不足していたカーネルエクスポートが原因で、Reelベースのビジュアルノベルが起動時にクラッシュしていました。既存のdlmallocバックエンドでsceClibMspaceMallocUsableSizeを実装することで、正しいreallocの動作が復元されました。",
+  "heroAlt": "暗い表面の上に置かれたPlayStation Vita携帯ゲーム機で、OLED画面とアナログスティックが見えている",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita エミュレータ",
+    "sceClibMspaceMallocUsableSize",
+    "Reelエンジン",
+    "vita-native",
+    "ホームブレ互換性",
+    "メモリアロケータ"
+  ],
+  "categoryLabels": {
+    "emulation": "エミュレーション",
+    "compatibility": "互換性"
+  },
+  "sourceLabels": {
+    "change": "Vita3K プルリクエスト #4563",
+    "implementation": "パッチとレビュー"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "すべてのreallocをゼロにする不足エクスポート"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3Kは、カーネルエクスポートのsceClibMspaceMallocUsableSizeを、常にゼロを返すUNIMPLEMENTEDスタブのままにしていました。この関数は、mspaceアリーナから割り当てられたメモリブロックの使用可能サイズを報告するものです。Reelビジュアルノベルエンジンで構築されたホームブレはvita-nativeアロケータに依存しており、そのrealloc実装はブロックをその場で拡張できないときにこのエクスポートを呼び出します。古いサイズを読み取り、新しいブロックを割り当て、古いサイズと要求されたサイズの小さい方をコピーします。Vita3Kがゼロを返したため、コピー長がゼロになり、再割り当てされたすべてのバッファ（文字列、ベクトル、その他の動的配列）が完全にゼロクリアされて返ってきました。その後、ゲームは起動後ほぼ即座に、アクセス違反とファイルパスに予期しないNULバイトがあるというRust標準ライブラリのエラーで中断しました。"
+    },
+    {
+      "type": "heading",
+      "text": "既存のdlmallocバックエンドにエクスポートを接続"
+    },
+    {
+      "type": "paragraph",
+      "text": "この修正では、sceClibMspaceMallocUsableSizeをdlmallocのmspace_usable_sizeに委譲することで実装しています。これは、Vita3Kが他のsceClibMspace*エクスポートで既に使用している同じアロケータです。新しいコードはポインタ引数を取り、カーネルミューテックスで呼び出しを保護し、ヌルポインタをチェックし、返されたサイズをSceSizeにキャストします。新しいアロケータロジックは導入されていません。この変更は、基盤となるメモリマネージャに既に存在していた機能を単に公開するだけです。関連エクスポートのsceClibMspaceIsHeapEmptyは未実装のままです。vita-nativeがこれを空のアリーナを解放するかどうかの判断にのみ使用しており、ゼロを返すことは単にアリーナをより長く確保し続けるだけで、無害な保守的な動作だからです。"
+    },
+    {
+      "type": "heading",
+      "text": "Reelエンジンタイトルが起動して動作するように"
+    },
+    {
+      "type": "paragraph",
+      "text": "テストは、ヨスガノソラのReelエンジン移植版（タイトルID: REELYOSUG）に焦点を当てました。修正前は、上記のアクセス違反とNULバイトのログとともに、Windows x64とAndroidの両方で起動直後にタイトルが終了していました。変更後、ゲームはパブリッシャーロゴを過ぎて正常に起動し、Vulkanバックエンドを使用したWindowsと、Galaxy S26 UltraでのAndroidで正常にプレイできるようになりました。この修正はvita-nativeが使用するアロケータパスに特化したものであり、sceClibMspaceMallocUsableSizeに依存しない他のホームブレには影響ありません。実装が既存のmspaceインフラストラクチャを再利用しているため、スレッドセーフティのために既に必要とされているミューテックスロック以外に、追加のランタイムオーバーヘッドはありません。"
+    },
+    {
+      "type": "heading",
+      "text": "検証と残された課題"
+    },
+    {
+      "type": "paragraph",
+      "text": "開発者は、vita-nativeをリンクしている任意のReelベースのタイトルや他のホームブレを実行し、reallocを多用するワークロードがもはやゼロクリアされたバッファを生成しないことを確認することで、この変更を検証できます。プルリクエストブランチからのCI成果物が、デスクトップとAndroidの両方で即座にテスト可能なビルドを提供しています。このファミリで唯一知られている残りのスタブはsceClibMspaceIsHeapEmptyで、現在はゼロを返します。将来的にホームブレがアリーナ解放ロジックのためにその真偽値に依存する場合、dlmallocのmspace_inspectや同等のイントロスペクションを使用して、フォローアップ実装を容易に行えるでしょう。テストされたタイトルでは、他のカーネルメモリエクスポートが不足しているという報告はありません。"
+    }
+  ]
+}

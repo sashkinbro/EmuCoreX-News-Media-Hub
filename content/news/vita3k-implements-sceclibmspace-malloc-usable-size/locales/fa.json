@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-implements-sceclibmspace-malloc-usable-size",
+  "locale": "fa",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K باگ تخصیص حافظه را که موتور Reel را در homebrew می‌شکند، برطرف می‌کند",
+  "summary": "یک صادرات هسته (kernel export) گمشده باعث می‌شد رمان‌های بصری مبتنی بر Reel در هنگام بوت کرش کنند. پیاده‌سازی sceClibMspaceMallocUsableSize با بک‌اند dlmalloc موجود، رفتار صحیح realloc را بازیابی می‌کند.",
+  "heroAlt": "یک کنسول دستی PlayStation Vita روی یک سطح تیره قرار دارد، صفحه OLED و استیک‌های آنالوگ آن را نشان می‌دهد",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "امولاتور PlayStation Vita",
+    "sceClibMspaceMallocUsableSize",
+    "Reel engine",
+    "موتور Reel",
+    "vita-native",
+    "homebrew compatibility",
+    "سازگاری homebrew",
+    "memory allocator"
+  ],
+  "categoryLabels": {
+    "emulation": "امولاسیون",
+    "compatibility": "سازگاری"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4563",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "صادرات گمشده که هر realloc را صفر می‌کرد"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K صادرات هسته sceClibMspaceMallocUsableSize را به عنوان یک stub UNIMPLEMENTED رها کرده بود که همیشه صفر برمی‌گرداند. این تابع باید اندازه قابل استفاده یک بلوک حافظه تخصیص‌یافته از یک آرنا mspace را گزارش دهد. Homebrewهای ساخته شده با موتور رمان بصری Reel به تخصیص‌دهنده vita-native وابسته هستند، که پیاده‌سازی realloc آن هنگام عدم امکان گسترش بلوک در جای خود، این صادرات را فراخوانی می‌کند. آن اندازه قدیمی را می‌خواند، یک بلوک جدید تخصیص می‌دهد، و کوچکتر از دو اندازه (قدیمی و درخواستی) را کپی می‌کند. از آنجا که Vita3K صفر برمی‌گرداند، طول کپی صفر شد، بنابراین هر بافر realloc شده — رشته‌ها، وکتورها، و سایر آرایه‌های پویا — به طور کامل صفر شده برمی‌گرداند. بازی سپس تقریبا بلافاصله پس از اجرا با یک نقض دسترسی (access violation) و یک خطای کتابخانه استاندارد Rust در مورد بایت NUL غیرمنتظره در مسیر فایل متوقف می‌شد."
+    },
+    {
+      "type": "heading",
+      "text": "اتصال صادرات به بک‌اند dlmalloc موجود"
+    },
+    {
+      "type": "paragraph",
+      "text": "اصلاح sceClibMspaceMallocUsableSize را با تفویض به mspace_usable_size dlmalloc پیاده‌سازی می‌کند، همان تخصیص‌دهنده‌ای که Vita3K از قبل برای سایر صادرات sceClibMspace* استفاده می‌کند. کد جدید یک آرگومان اشاره‌گر می‌گیرد، فراخوانی را با mutex هسته محافظت می‌کند، اشاره‌گر null را بررسی می‌کند، و اندازه برگردانده شده را به SceSize کست می‌کند. هیچ منطق تخصیص‌دهنده جدیدی معرفی نشد؛ تغییر صرفاً قابلیتی را که از قبل در مدیر حافظه زیرین وجود داشت، آشکار می‌کند. صادرات همراه sceClibMspaceIsHeapEmpty همچنان پیاده‌سازی نشده باقی می‌ماند زیرا vita-native تنها از آن برای تصمیم‌گیری درباره رها کردن یک آرنای خالی استفاده می‌کند، و برگرداندن صفر صرفاً باعث می‌شود آرناها برای مدتی طولانی‌تر تخصیص‌یافته بمانند — یک رفتار محافظه‌کارانه بی‌ضرر."
+    },
+    {
+      "type": "heading",
+      "text": "عنوان‌های موتور Reel اکنون بوت و اجرا می‌شوند"
+    },
+    {
+      "type": "paragraph",
+      "text": "تست‌ها بر روی پورت موتور Reel بازی Yosuga no Sora (شناسه عنوان REELYOSUG) متمرکز بود. قبل از اصلاح، عنوان بلافاصله پس از اجرا روی هر دو Windows x64 و Android با لاگ‌های نقض دسترسی و بایت NUL نشان داده شده خارج می‌شد. پس از تغییر، بازی از لوگو ناشر گذشته و به طور طبیعی روی Windows با بک‌اند Vulkan و روی Android روی Galaxy S26 Ultra اجرا می‌شود. اصلاح منحصر به مسیر تخصیص‌دهنده استفاده شده توسط vita-native است؛ سایر homebrewهایی که به sceClibMspaceMallocUsableSize وابسته نیستند، تحت تأثیر قرار نمی‌گیرند. از آنجا که پیاده‌سازی زیرساخت mspace موجود را مجدداً استفاده می‌کند، هیچ سربار زمان اجرا اضافه‌ای فراتر از قفل mutex که قبلاً برای ایمنی نخ (thread safety) لازم بود، وجود ندارد."
+    },
+    {
+      "type": "heading",
+      "text": "تأیید و شکاف‌های باقی‌مانده"
+    },
+    {
+      "type": "paragraph",
+      "text": "توسعه‌دهندگان می‌توانند تغییر را با اجرای هر عنوان مبتنی بر Reel یا homebrew دیگری که به vita-native لینک شده و مشاهده اینکه بارهای کاری سنگین realloc دیگر بافرهای صفرشده تولید نمی‌کنند، تأیید کنند. مصنوعات CI از شاخه pull request یک بیلد آماده برای تست برای هر دو دسکتاپ و Android فراهم می‌کند. تنها stub شناخته شده باقی‌مانده در این خانواده sceClibMspaceIsHeapEmpty است که در حال حاضر صفر برمی‌گرداند؛ اگر homebrewهای آینده برای منطق رها کردن آرنا به نتیجه true/false آن وابسته شوند، پیاده‌سازی پیگیری با استفاده از mspace_inspect dlmalloc یا معادل آن برای بازبینی (introspection) ساده خواهد بود. هیچ صادرات حافظه هسته دیگری برای عنوان‌های تست شده گمشده گزارش نشده است."
+    }
+  ]
+}

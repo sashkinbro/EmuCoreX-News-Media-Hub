@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-implements-sceclibmspace-malloc-usable-size",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K corrige bug no alocador de memória que quebra homebrew do motor Reel",
+  "summary": "Uma exportação de kernel ausente fazia com que visual novels baseadas no Reel travassem na inicialização. A implementação de sceClibMspaceMallocUsableSize com o backend dlmalloc existente restaura o comportamento correto do realloc.",
+  "heroAlt": "Um console portátil PlayStation Vita repousando sobre uma superfície escura, mostrando sua tela OLED e analógicos",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "emulador PlayStation Vita",
+    "sceClibMspaceMallocUsableSize",
+    "Reel engine",
+    "motor Reel",
+    "vita-native",
+    "homebrew compatibility",
+    "compatibilidade homebrew",
+    "memory allocator"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "compatibility": "Compatibilidade"
+  },
+  "sourceLabels": {
+    "change": "Pull request #4563 do Vita3K",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "A exportação ausente que zerava todo realloc"
+    },
+    {
+      "type": "paragraph",
+      "text": "O Vita3K deixou a exportação de kernel sceClibMspaceMallocUsableSize como um stub UNIMPLEMENTED que sempre retornava zero. A função deveria relatar o tamanho utilizável de um bloco de memória alocado de uma arena mspace. Homebrew construído com o motor de visual novel Reel depende do alocador vita-native, cuja implementação de realloc chama esta exportação quando um bloco não pode ser expandido no local. Ela lê o tamanho antigo, aloca um novo bloco e copia o menor entre o tamanho antigo e o solicitado. Como o Vita3K retornava zero, o comprimento da cópia tornava-se zero, fazendo com que todo buffer realocado — strings, vetores e outros arrays dinâmicos — voltasse completamente zerado. O jogo então abortava quase imediatamente após o lançamento com uma violação de acesso e um erro da biblioteca padrão do Rust sobre um byte NUL inesperado em um caminho de arquivo."
+    },
+    {
+      "type": "heading",
+      "text": "Conectando a exportação ao backend dlmalloc existente"
+    },
+    {
+      "type": "paragraph",
+      "text": "A correção implementa sceClibMspaceMallocUsableSize delegando para mspace_usable_size do dlmalloc, o mesmo alocador que o Vita3K já usa para as outras exportações sceClibMspace*. O novo código recebe um argumento de ponteiro, protege a chamada com o mutex do kernel, verifica se há ponteiro nulo e converte o tamanho retornado para SceSize. Nenhuma nova lógica de alocador foi introduzida; a mudança simplesmente expõe a capacidade que já estava presente no gerenciador de memória subjacente. A exportação complementar sceClibMspaceIsHeapEmpty permanece não implementada porque o vita-native só a usa para decidir se libera uma arena vazia, e retornar zero apenas mantém as arenas alocadas por mais tempo — um comportamento conservador inofensivo."
+    },
+    {
+      "type": "heading",
+      "text": "Títulos do motor Reel agora inicializam e rodam"
+    },
+    {
+      "type": "paragraph",
+      "text": "Os testes focaram no port do motor Reel de Yosuga no Sora (title ID REELYOSUG). Antes da correção, o título saía logo após o lançamento tanto no Windows x64 quanto no Android com os logs de violação de acesso e byte NUL mostrados acima. Após a mudança, o jogo inicializa além do logotipo da editora e roda normalmente no Windows com backend Vulkan e no Android em um Galaxy S26 Ultra. A correção é específica ao caminho do alocador usado pelo vita-native; outros homebrew que não dependem de sceClibMspaceMallocUsableSize não são afetados. Como a implementação reutiliza a infraestrutura mspace existente, não há sobrecarga adicional de tempo de execução além do lock do mutex já necessário para segurança de threads."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e lacunas restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "Desenvolvedores podem verificar a mudança executando qualquer título baseado no Reel ou outro homebrew que vincule o vita-native e observando que cargas de trabalho intensivas em realloc não produzem mais buffers zerados. Os artefatos de CI do branch do pull request fornecem um build pronto para teste tanto para desktop quanto para Android. O único stub conhecido restante nesta família é sceClibMspaceIsHeapEmpty, que atualmente retorna zero; se futuros homebrew dependerem de seu resultado verdadeiro/falso para lógica de liberação de arena, uma implementação subsequente será direta usando mspace_inspect do dlmalloc ou introspecção equivalente. Nenhuma outra exportação de memória de kernel é reportada como ausente para os títulos testados."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-implements-sceclibmspace-malloc-usable-size",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K, Reel motoru homebrew'ını bozan bellek ayırıcı hatasını düzeltiyor",
+  "summary": "Eksik bir kernel export'u, Reel tabanlı görsel romanların başlangıçta çökmesine neden oldu. Mevcut dlmalloc backend'i ile sceClibMspaceMallocUsableSize'ın uygulanması, doğru realloc davranışını geri getiriyor.",
+  "heroAlt": "Koyu bir yüzeyde duran bir PlayStation Vita el konsolu, OLED ekranını ve analog çubuklarını gösteriyor",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "PlayStation Vita emülatörü",
+    "sceClibMspaceMallocUsableSize",
+    "Reel engine",
+    "Reel motoru",
+    "vita-native",
+    "homebrew compatibility",
+    "homebrew uyumluluğu",
+    "memory allocator"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "compatibility": "Uyumluluk"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4563",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Her realloc'u sıfırlayan eksik export"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K, kernel export'u olan sceClibMspaceMallocUsableSize'ı her zaman sıfır döndüren bir UNIMPLEMENTED stub'ı olarak bıraktı. Bu fonksiyon, bir mspace arena'sından ayrılan bir bellek bloğunun kullanılabilir boyutunu bildirmek için tasarlanmıştır. Reel görsel roman motoru ile derlenen homebrew, vita-native ayırıcıya güvenir; bu ayırının realloc uygulaması, bir blok yerinde genişletilemediğinde bu export'u çağırır. Eski boyutu okur, yeni bir blok ayırır ve eski ile istenen boyutların küçük olanını kopyalar. Vita3K sıfır döndürdüğü için, kopyalama uzunluğu sıfır oldu; bu yüzden her yeniden ayrılan tampon — dizeler, vektörler ve diğer dinamik diziler — tamamen sıfırlanmış olarak döndü. Oyun, bir erişim ihlali ve bir dosya yolunda beklenmeyen NUL baytı hakkında Rust standart kütüphanesi hatasıyla başlatma hemen sonra neredeyse anında durdu."
+    },
+    {
+      "type": "heading",
+      "text": "Export'u mevcut dlmalloc backend'ine bağlama"
+    },
+    {
+      "type": "paragraph",
+      "text": "Düzeltme, Vita3K'nın diğer sceClibMspace* export'ları için zaten kullandığı aynı ayırıcı olan dlmalloc'un mspace_usable_size'ına delege ederek sceClibMspaceMallocUsableSize'ı uygular. Yeni kod bir pointer argümanı alır, çağrıyı kernel mutex'i ile korur, null pointer kontrolü yapar ve dönen boyutu SceSize'a cast eder. Yeni ayırıcı mantığı eklenmedi; değişiklik sadece temel bellek yöneticisinde zaten mevcut olan yeteneği ortaya çıkarır. Eşlik eden export olan sceClibMspaceIsHeapEmpty, vita-native'in bunu sadece boş bir arena serbest bırakılıp bırakılmayacağına karar vermek için kullandığı ve sıfır dönmenin sadece arena'ların daha uzun süre ayrılmış kalmasına neden olması — zararsız bir muhafazakar davranış — nedeniyle uygulanmamış olarak kalıyor."
+    },
+    {
+      "type": "heading",
+      "text": "Reel motoru başlıkları artık boot ediyor ve çalışıyor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Testler, Yosuga no Sora'nın Reel motoru portuna (title ID REELYOSUG) odaklandı. Düzeltmeden önce başlık, yukarıda gösterilen erişim ihlali ve NUL-bayt loglarıyla hem Windows x64 hem de Android'de başlatma hemen sonra çıkıyordu. Değişiklikten sonra oyun, yayıncı logosu sonrasına boot ediyor ve Vulkan backend'i ile Windows'ta ve Galaxy S26 Ultra'da Android'de normal oynuyor. Düzeltme, vita-native'in kullandığı ayırıcı yoluna özgü; sceClibMspaceMallocUsableSize'a bağımlı olmayan diğer homebrew'lar etkilenmiyor. Uygulama mevcut mspace altyapısını yeniden kullandığı için, thread safety için zaten gereken mutex kilidinin ötesinde ek bir runtime overhead'i yok."
+    },
+    {
+      "type": "heading",
+      "text": "Doğrulama ve kalan boşluklar"
+    },
+    {
+      "type": "paragraph",
+      "text": "Geliştiriciler, vita-native'e link eden herhangi bir Reel tabanlı başlığı veya diğer homebrew'ı çalıştırarak ve realloc-ağır iş yüklerinin artık sıfırlanmış tampon üretmediğini gözleyerek değişikliği doğrulayabilir. Pull request branch'inden gelen CI artifact'ları, hem masaüstü hem de Android için test edilmeye hazır bir build sağlar. Bu ailedeki tek bilinen kalan stub, şu anda sıfır döndüren sceClibMspaceIsHeapEmpty'dir; eğer gelecekteki homebrew, arena serbest bırakma mantığı için onun true/false sonucuna bağımlı olursa, dlmalloc'un mspace_inspect veya eşdeğer introspection kullanılarak bir takip uygulaması basit olacaktır. Test edilen başlıklar için başka hiçbir kernel memory export'u eksik olarak bildirilmemiştir."
+    }
+  ]
+}

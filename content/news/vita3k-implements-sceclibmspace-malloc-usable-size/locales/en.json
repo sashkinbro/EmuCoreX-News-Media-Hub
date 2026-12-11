@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-implements-sceclibmspace-malloc-usable-size",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K fixes memory allocator bug breaking Reel engine homebrew",
+  "summary": "A missing kernel export caused Reel-based visual novels to crash on boot. Implementing sceClibMspaceMallocUsableSize with the existing dlmalloc backend restores correct realloc behavior.",
+  "heroAlt": "A PlayStation Vita handheld console resting on a dark surface, showing its OLED screen and analog sticks",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "sceClibMspaceMallocUsableSize",
+    "Reel engine",
+    "vita-native",
+    "homebrew compatibility",
+    "memory allocator"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "compatibility": "Compatibility"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4563",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "The missing export that zeroed every realloc"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K left the kernel export sceClibMspaceMallocUsableSize as an UNIMPLEMENTED stub that always returned zero. The function is supposed to report the usable size of a memory block allocated from an mspace arena. Homebrew built with the Reel visual novel engine relies on the vita-native allocator, whose realloc implementation calls this export when a block cannot be expanded in place. It reads the old size, allocates a new block, and copies the smaller of the old and requested sizes. Because Vita3K returned zero, the copy length became zero, so every reallocated buffer — strings, vectors, and other dynamic arrays — came back completely zeroed. The game then aborted almost immediately after launch with an access violation and a Rust standard library error about an unexpected NUL byte in a file path."
+    },
+    {
+      "type": "heading",
+      "text": "Wiring the export to the existing dlmalloc backend"
+    },
+    {
+      "type": "paragraph",
+      "text": "The fix implements sceClibMspaceMallocUsableSize by delegating to dlmalloc's mspace_usable_size, the same allocator Vita3K already uses for the other sceClibMspace* exports. The new code takes a pointer argument, guards the call with the kernel mutex, checks for a null pointer, and casts the returned size to SceSize. No new allocator logic was introduced; the change simply exposes the capability that was already present in the underlying memory manager. The companion export sceClibMspaceIsHeapEmpty remains unimplemented because vita-native only uses it to decide whether to release an empty arena, and returning zero merely keeps arenas allocated longer — a harmless conservative behavior."
+    },
+    {
+      "type": "heading",
+      "text": "Reel engine titles now boot and run"
+    },
+    {
+      "type": "paragraph",
+      "text": "Testing focused on the Reel engine port of Yosuga no Sora (title ID REELYOSUG). Before the fix the title exited right after launch on both Windows x64 and Android with the access violation and NUL-byte logs shown above. After the change the game boots past the publisher logo and plays normally on Windows with a Vulkan backend and on Android on a Galaxy S26 Ultra. The fix is specific to the allocator path used by vita-native; other homebrew that does not depend on sceClibMspaceMallocUsableSize is unaffected. Because the implementation reuses the existing mspace infrastructure, there is no additional runtime overhead beyond the mutex lock already required for thread safety."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and remaining gaps"
+    },
+    {
+      "type": "paragraph",
+      "text": "Developers can verify the change by running any Reel-based title or other homebrew that links vita-native and observing that realloc-heavy workloads no longer produce zeroed buffers. The CI artifacts from the pull request branch provide a ready-to-test build for both desktop and Android. The only known remaining stub in this family is sceClibMspaceIsHeapEmpty, which currently returns zero; if future homebrew depends on its true/false result for arena release logic, a follow-up implementation will be straightforward using dlmalloc's mspace_inspect or equivalent introspection. No other kernel memory exports are reported missing for the tested titles."
+    }
+  ]
+}

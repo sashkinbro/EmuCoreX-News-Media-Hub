@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-implements-sceclibmspace-malloc-usable-size",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K 修复导致 Reel 引擎自制软件崩溃的内存分配器 Bug",
+  "summary": "缺失的内核导出导致基于 Reel 的视觉小说启动时崩溃。使用现有的 dlmalloc 后端实现 sceClibMspaceMallocUsableSize 恢复了正确的 realloc 行为。",
+  "heroAlt": "一台放置在深色表面上的 PlayStation Vita 手持游戏机，显示其 OLED 屏幕和模拟摇杆",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita 模拟器",
+    "sceClibMspaceMallocUsableSize",
+    "Reel 引擎",
+    "vita-native",
+    "自制软件兼容性",
+    "内存分配器"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "compatibility": "兼容性"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 拉取请求 #4563",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "导致每次 realloc 归零的缺失导出"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K 将内核导出 sceClibMspaceMallocUsableSize 留作 UNIMPLEMENTED 存根，始终返回零。该函数本应报告从 mspace 竞技场分配的内存块的可用大小。使用 Reel 视觉小说引擎构建的自制软件依赖 vita-native 分配器，其 realloc 实现在块无法就地扩展时会调用此导出。它读取旧大小，分配新块，并复制旧大小和请求大小中的较小值。因为 Vita3K 返回零，复制长度变为零，因此每个重新分配的缓冲区——字符串、向量和其他动态数组——都完全归零。游戏随后在启动后几乎立即因访问冲突和 Rust 标准库关于文件路径中意外 NUL 字节的错误而中止。"
+    },
+    {
+      "type": "heading",
+      "text": "将导出连接到现有的 dlmalloc 后端"
+    },
+    {
+      "type": "paragraph",
+      "text": "该修复通过委托给 dlmalloc 的 mspace_usable_size 来实现 sceClibMspaceMallocUsableSize，这是 Vita3K 已用于其他 sceClibMspace* 导出的相同分配器。新代码接受指针参数，使用内核互斥锁保护调用，检查空指针，并将返回的大小转换为 SceSize。未引入新的分配器逻辑；该更改仅暴露底层内存管理器中已存在的能力。配套导出 sceClibMspaceIsHeapEmpty 保持未实现，因为 vita-native 仅用它来决定是否释放空竞技场，返回零仅会使竞技场保持分配状态更久——这是一种无害的保守行为。"
+    },
+    {
+      "type": "heading",
+      "text": "Reel 引擎标题现可启动并运行"
+    },
+    {
+      "type": "paragraph",
+      "text": "测试重点关注 Reel 引擎移植的《夜明前的琉璃色》（标题 ID REELYOSUG）。修复前，该标题在 Windows x64 和 Android 上启动后立即退出，出现上述的访问冲突和 NUL 字节日志。更改后，游戏在搭载 Vulkan 后端的 Windows 和搭载 Galaxy S26 Ultra 的 Android 上均能通过发行商 Logo 并正常运行。该修复针对 vita-native 使用的分配器路径；不依赖 sceClibMspaceMallocUsableSize 的其他自制软件不受影响。由于实现复用了现有的 mspace 基础设施，除了线程安全所需的互斥锁外，没有额外的运行时开销。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与剩余缺口"
+    },
+    {
+      "type": "paragraph",
+      "text": "开发者可通过运行任意基于 Reel 的标题或链接 vita-native 的其他自制软件来验证该更改，观察 realloc 密集型工作负载不再产生零化缓冲区。拉取请求分支的 CI 构建产物为桌面端和 Android 提供了可直接测试的构建。该家族中唯一已知的剩余存根是 sceClibMspaceIsHeapEmpty，目前返回零；若未来自制软件依赖其真/假结果进行竞技场释放逻辑，后续实现将使用 dlmalloc 的 mspace_inspect 或等效内省机制，十分直观。测试标题未报告其他内核内存导出缺失。"
+    }
+  ]
+}

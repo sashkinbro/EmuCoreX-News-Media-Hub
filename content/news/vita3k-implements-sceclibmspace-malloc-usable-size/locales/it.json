@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-implements-sceclibmspace-malloc-usable-size",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K corregge un bug dell'allocatore di memoria che impediva l'esecuzione degli homebrew basati su Reel engine",
+  "summary": "Un'esportazione del kernel mancante causava il crash all'avvio delle visual novel basate su Reel. L'implementazione di sceClibMspaceMallocUsableSize con il backend dlmalloc esistente ripristina il corretto comportamento di realloc.",
+  "heroAlt": "Una console portatile PlayStation Vita appoggiata su una superficie scura, che mostra il suo schermo OLED e gli stick analogici",
+  "searchKeywords": [
+    "Vita3K",
+    "emulatore PlayStation Vita",
+    "sceClibMspaceMallocUsableSize",
+    "Reel engine",
+    "vita-native",
+    "compatibilità homebrew",
+    "allocatore di memoria"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "compatibility": "Compatibilità"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4563",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "L'esportazione mancante che azzerava ogni realloc"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K lasciava l'esportazione del kernel sceClibMspaceMallocUsableSize come stub UNIMPLEMENTED che restituiva sempre zero. La funzione dovrebbe riportare la dimensione utilizzabile di un blocco di memoria allocato da un'arena mspace. Gli homebrew costruiti con il motore per visual novel Reel si basano sull'allocatore vita-native, la cui implementazione di realloc chiama questa esportazione quando un blocco non può essere espanso sul posto. Essa legge la dimensione precedente, alloca un nuovo blocco e copia il minore tra la dimensione precedente e quella richiesta. Poiché Vita3K restituiva zero, la lunghezza della copia diventava zero, quindi ogni buffer riallocato — stringhe, vettori e altri array dinamici — tornava completamente azzerato. Il gioco si interrompeva quasi immediatamente dopo l'avvio con una violazione di accesso e un errore della libreria standard Rust riguardante un byte NUL inaspettato in un percorso di file."
+    },
+    {
+      "type": "heading",
+      "text": "Collegamento dell'esportazione al backend dlmalloc esistente"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correzione implementa sceClibMspaceMallocUsableSize delegando a mspace_usable_size di dlmalloc, lo stesso allocatore che Vita3K usa già per le altre esportazioni sceClibMspace*. Il nuovo codice accetta un argomento puntatore, protegge la chiamata con il mutex del kernel, controlla che il puntatore non sia nullo e converte la dimensione restituita in SceSize. Non è stata introdotta nuova logica di allocazione; la modifica espone semplicemente la capacità già presente nel gestore di memoria sottostante. L'esportazione complementare sceClibMspaceIsHeapEmpty rimane non implementata perché vita-native la usa solo per decidere se rilasciare un'arena vuota, e restituire zero mantiene semplicemente le arene allocate più a lungo — un comportamento conservativo innocuo."
+    },
+    {
+      "type": "heading",
+      "text": "I titoli basati su Reel engine ora avviano ed eseguono"
+    },
+    {
+      "type": "paragraph",
+      "text": "I test si sono concentrati sul porting per Reel engine di Yosuga no Sora (title ID REELYOSUG). Prima della correzione il titolo usciva subito dopo l'avvio sia su Windows x64 che su Android con i log di violazione di accesso e byte NUL mostrati sopra. Dopo la modifica il gioco supera il logo dell'editore e funziona normalmente su Windows con backend Vulkan e su Android su un Galaxy S26 Ultra. La correzione è specifica per il percorso dell'allocatore usato da vita-native; altri homebrew che non dipendono da sceClibMspaceMallocUsableSize non sono interessati. Poiché l'implementazione riutilizza l'infrastruttura mspace esistente, non c'è overhead di runtime aggiuntivo oltre al lock del mutex già richiesto per la sicurezza dei thread."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e lacune rimanenti"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gli sviluppatori possono verificare la modifica eseguendo qualsiasi titolo basato su Reel o altro homebrew che linka vita-native e osservando che i carichi di lavoro intensivi di realloc non producono più buffer azzerati. Gli artefatti CI dal branch della pull request forniscono una build pronta per il test sia per desktop che per Android. L'unico stub noto rimasto in questa famiglia è sceClibMspaceIsHeapEmpty, che attualmente restituisce zero; se futuri homebrew dipenderanno dal suo risultato vero/falso per la logica di rilascio delle arene, un'implementazione successiva sarà semplice usando mspace_inspect di dlmalloc o un'introspezione equivalente. Nessun'altra esportazione di memoria del kernel risulta mancante per i titoli testati."
+    }
+  ]
+}
