@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-spu2-kon-koff-register-behavior-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 SPU2 修复了 KON/KOFF 寄存器回读，以实现精确的音频时序",
+  "summary": "SPU2 模拟器现在将可读寄存器值与待处理的 key-on/key-off 操作分离，这与 PlayStation 2 硬件行为一致：读取操作返回最后写入的值，而声音触发则是独立发生的。",
+  "heroAlt": "PlayStation 2 主板特写，展示了 SPU2 音频芯片及其周围的电容器",
+  "searchKeywords": [
+    "PCSX2",
+    "SPU2",
+    "音频模拟",
+    "寄存器精确度",
+    "KON",
+    "KOFF",
+    "PlayStation 2",
+    "audio emulation",
+    "register accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "audio": "音频"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15311",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "KON/KOFF 处理中存在的问题"
+    },
+    {
+      "type": "paragraph",
+      "text": "SPU2 音频处理器使用 KON (key-on) 和 KOFF (key-off) 寄存器来启动和停止其 48 个声音通道。在之前的实现中，这些寄存器直接映射到内部状态变量。当游戏写入 KON 或 KOFF 时，模拟器会立即更新后续读取时返回的同一个变量。实际硬件的行为则不同：读取 KON 或 KOFF 会返回 CPU 最后写入的值，而实际的声音启动/停止命令则在内部排队，并在下一个音频帧中处理。这种不匹配导致回读这些寄存器的游戏看到的是待处理的触发状态，而不是它们写入的值，这可能会破坏音频序列逻辑。"
+    },
+    {
+      "type": "heading",
+      "text": "修复方案如何实现存储与副作用的分离"
+    },
+    {
+      "type": "paragraph",
+      "text": "该 pull request 在每个核心的 SPU2 结构中引入了两个新字段：PendingKeyOn 和 PendingKeyOff。KON 和 KOFF 的寄存器写入处理程序（包括偏移量为 +2 的高 16 位部分）现在将输入值与这些待处理字段进行“或”运算，同时将原始值存储到用于读取的内存映射寄存器数组中。KON/KOFF 的寄存器表条目被替换为 nullptr，以便通用读取路径返回存储的寄存器值。在每帧的 TimeUpdate 过程中，模拟器会检查待处理字段，启动或停止相应的声音通道，然后清除待处理字段。这模拟了硬件流水线：写入数据被锁存，声音命令稍后分发，而可读寄存器保留写入的模式。"
+    },
+    {
+      "type": "heading",
+      "text": "对游戏音频和兼容性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "在写入 KON 或 KOFF 后对其进行轮询的游戏现在将观察到它们写入的准确值，这对于某些将 DSP 更新与寄存器写入同步的音频引擎来说是必需的。对于常见情况，声音触发时序保持不变，因为待处理位仍然每帧处理一次，但这种分离消除了一类错误，即“读取-修改-写入”序列可能会意外清除或重复待处理的触发。该更改已在真实的 PlayStation 2 硬件上进行了验证，确认寄存器回读行为与主机一致。在依赖精确 SPU2 寄存器交互的游戏中，用户应该能听到更准确的音频，尤其是那些使用动态声音分配或流式样本播放的游戏。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与后续考量"
+    },
+    {
+      "type": "paragraph",
+      "text": "作者建议测试“任何及所有内容”，因为 SPU2 涉及几乎所有的游戏音频。该修复仅限于寄存器写入路径和帧更新循环，因此回归问题可能会在大量使用 SPU2 的游戏中表现为声音启动丢失或重复。预计不会对性能产生影响；与声音混音相比，额外的“或”运算和独立存储微不足道。未来的工作可以探索帧内 KON/KOFF 的周期精确调度，但目前的每帧处理与现有的 SPU2 时序模型保持一致。编写和读取 KON/KOFF 的自动回归测试将有助于巩固这一行为。"
+    }
+  ]
+}

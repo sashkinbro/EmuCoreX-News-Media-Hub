@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-spu2-kon-koff-register-behavior-fix",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 SPU2 korrigiert das Auslesen der KON/KOFF-Register für präzises Audio-Timing",
+  "summary": "Der SPU2-Emulator trennt nun lesbare Registerwerte von ausstehenden Key-On/Key-Off-Operationen. Dies entspricht dem Verhalten der PlayStation 2-Hardware, bei der Lesezugriffe den zuletzt geschriebenen Wert zurückgeben, während das Auslösen der Stimmen unabhängig davon erfolgt.",
+  "heroAlt": "Nahaufnahme eines PlayStation 2-Motherboards mit dem SPU2-Soundchip und umgebenden Kondensatoren",
+  "searchKeywords": [
+    "PCSX2",
+    "SPU2",
+    "Audio-Emulation",
+    "Register-Genauigkeit",
+    "KON",
+    "KOFF",
+    "PlayStation 2",
+    "Audio-Timing"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15311",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Was bei der Handhabung von KON/KOFF fehlerhaft war"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der SPU2-Soundprozessor nutzt KON- (Key-On) und KOFF-Register (Key-Off), um seine 48 Stimmen zu starten und zu stoppen. In der vorherigen Implementierung waren diese Register direkt auf interne Zustandsvariablen abgebildet. Wenn ein Spiel in KON oder KOFF schrieb, aktualisierte der Emulator sofort dieselbe Variable, die bei einem nachfolgenden Lesezugriff zurückgegeben wurde. Echte Hardware verhält sich anders: Das Lesen von KON oder KOFF gibt den letzten Wert zurück, den die CPU geschrieben hat, während die tatsächlichen Start/Stopp-Befehle der Stimmen intern in eine Warteschlange gestellt und im nächsten Audio-Frame verarbeitet werden. Diese Diskrepanz führte dazu, dass Spiele, die diese Register auslasen, den ausstehenden Trigger-Zustand sahen anstatt des Werts, den sie geschrieben hatten, was potenziell die Audio-Sequenzierungslogik störte."
+    },
+    {
+      "type": "heading",
+      "text": "Wie der Fix Speicherung von Seiteneffekten trennt"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Pull Request führt zwei neue Felder in der SPU2-Struktur pro Kern ein: PendingKeyOn und PendingKeyOff. Register-Schreib-Handler für KON und KOFF (einschließlich ihrer oberen 16-Bit-Hälften bei Offset +2) verknüpfen nun den eingehenden Wert per ODER mit diesen Pending-Feldern, während sie gleichzeitig den Rohwert im Memory-Mapped-Register-Array speichern, das für Lesezugriffe verwendet wird. Die Registertabelleneinträge für KON/KOFF wurden durch nullptr ersetzt, sodass der generische Pfad für Lesezugriffe den gespeicherten Registerwert zurückgibt. Während des TimeUpdate-Durchlaufs pro Frame prüft der Emulator die Pending-Felder, startet oder stoppt die entsprechenden Stimmen und löscht anschließend die Pending-Felder. Dies spiegelt die Hardware-Pipeline wider, in der Schreibdaten zwischengespeichert (latched), Sprachbefehle später versendet werden und das lesbare Register das geschriebene Bitmuster beibehält."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Audio und Kompatibilität der Spiele"
+    },
+    {
+      "type": "paragraph",
+      "text": "Spiele, die KON oder KOFF nach dem Schreiben abfragen (Polling), sehen nun exakt den Wert, den sie geschrieben haben. Dies ist für bestimmte Audio-Engines erforderlich, die DSP-Updates mit Register-Schreibvorgängen synchronisieren. Das Timing der Stimmenauslösung bleibt im Regelfall unverändert, da die Pending-Bits weiterhin einmal pro Frame verarbeitet werden. Die Trennung beseitigt jedoch eine Klasse von Fehlern, bei denen eine Read-Modify-Write-Sequenz versehentlich ausstehende Trigger löschen oder duplizieren würde. Die Änderung wurde auf echter PlayStation 2-Hardware validiert, was bestätigt, dass das Verhalten beim Auslesen der Register mit der Konsole übereinstimmt. Benutzer sollten eine präzisere Audioausgabe in Titeln hören, die auf eine exakte SPU2-Registerinteraktion angewiesen sind, insbesondere bei solchen, die eine dynamische Stimmenzuweisung oder Streaming-Sample-Wiedergabe nutzen."
+    },
+    {
+      "type": "heading",
+      "text": "Verifizierung und verbleibende Überlegungen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Autor empfiehlt, „alles Mögliche“ zu testen, da die SPU2 fast das gesamte Audio der Spiele beeinflusst. Der Fix beschränkt sich auf den Register-Schreibpfad und die Frame-Update-Schleife, sodass Regressionen wahrscheinlich als fehlende oder doppelte Stimmenstarts in Spielen mit intensiver SPU2-Nutzung auftreten würden. Es werden keine Auswirkungen auf die Performance erwartet; die zusätzlichen ODER-Operationen und der separate Speicher sind im Vergleich zum Voice-Mixing vernachlässigbar. Zukünftige Arbeiten könnten eine zyklengenaue Planung von KON/KOFF innerhalb eines Frames untersuchen, aber die aktuelle Verarbeitung pro Frame bleibt konsistent mit dem bestehenden SPU2-Timing-Modell. Automatisierte Regressionstests, die KON/KOFF schreiben und lesen, würden helfen, dieses Verhalten dauerhaft zu sichern."
+    }
+  ]
+}

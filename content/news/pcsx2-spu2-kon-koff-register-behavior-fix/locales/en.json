@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-spu2-kon-koff-register-behavior-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 SPU2 Fixes KON/KOFF Register Readback for Accurate Audio Timing",
+  "summary": "The SPU2 emulator now separates readable register values from pending key-on/key-off operations, matching PlayStation 2 hardware behavior where reads return the last written value while voice triggering happens independently.",
+  "heroAlt": "Close-up of a PlayStation 2 motherboard showing the SPU2 sound chip and surrounding capacitors",
+  "searchKeywords": [
+    "PCSX2",
+    "SPU2",
+    "audio emulation",
+    "register accuracy",
+    "KON",
+    "KOFF",
+    "PlayStation 2"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15311",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "What was wrong with KON/KOFF handling"
+    },
+    {
+      "type": "paragraph",
+      "text": "The SPU2 sound processor uses KON (key-on) and KOFF (key-off) registers to start and stop its 48 voices. In the previous implementation, these registers were mapped directly to internal state variables. When a game wrote to KON or KOFF, the emulator immediately updated the same variable that would be returned on a subsequent read. Real hardware behaves differently: reading KON or KOFF returns the last value the CPU wrote, while the actual voice start/stop commands are queued internally and processed on the next audio frame. This mismatch caused games that read back these registers to see the pending trigger state instead of the value they had written, potentially breaking audio sequencing logic."
+    },
+    {
+      "type": "heading",
+      "text": "How the fix separates storage from side effects"
+    },
+    {
+      "type": "paragraph",
+      "text": "The pull request introduces two new fields in the per-core SPU2 structure: PendingKeyOn and PendingKeyOff. Register write handlers for KON and KOFF (including their upper 16-bit halves at offset +2) now OR the incoming value into these pending fields while also storing the raw value into the memory-mapped register array used for reads. The register table entries for KON/KOFF were replaced with nullptr so the generic read path returns the stored register value. During the per-frame TimeUpdate pass, the emulator checks the pending fields, starts or stops the corresponding voices, and then clears the pending fields. This mirrors the hardware pipeline where write data is latched, voice commands are dispatched later, and the readable register retains the written pattern."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on game audio and compatibility"
+    },
+    {
+      "type": "paragraph",
+      "text": "Games that poll KON or KOFF after writing them will now observe the exact value they wrote, which is required for certain audio engines that synchronize DSP updates with register writes. Voice triggering timing is unchanged for the common case because the pending bits are still processed once per frame, but the separation eliminates a class of bugs where a read-modify-write sequence would accidentally clear or duplicate pending triggers. The change was validated on real PlayStation 2 hardware, confirming that the register readback behavior matches the console. Users should hear more accurate audio in titles that rely on precise SPU2 register interaction, especially those using dynamic voice allocation or streaming sample playback."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and remaining considerations"
+    },
+    {
+      "type": "paragraph",
+      "text": "The author suggests testing \"anything and everything\" because the SPU2 touches nearly all game audio. The fix is confined to the register write path and the frame update loop, so regressions would likely appear as missing or doubled voice starts in games with heavy SPU2 usage. No performance impact is expected; the extra OR operations and separate storage are negligible compared to voice mixing. Future work could explore cycle-accurate scheduling of KON/KOFF within a frame, but the current per-frame processing remains consistent with the existing SPU2 timing model. Automated regression tests that write and read KON/KOFF would help lock in this behavior."
+    }
+  ]
+}

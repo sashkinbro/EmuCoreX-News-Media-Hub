@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-spu2-kon-koff-register-behavior-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 SPU2 opravuje zpětné čtení registrů KON/KOFF pro přesné časování zvuku",
+  "summary": "Emulátor SPU2 nyní odděluje čitelné hodnoty registrů od čekajících operací key-on/key-off, což odpovídá chování hardwaru PlayStation 2, kde čtení vrací poslední zapsanou hodnotu, zatímco spouštění hlasů probíhá nezávisle.",
+  "heroAlt": "Detailní záběr na základní desku PlayStation 2 zobrazující zvukový čip SPU2 a okolní kondenzátory",
+  "searchKeywords": [
+    "PCSX2",
+    "SPU2",
+    "emulace zvuku",
+    "přesnost registrů",
+    "KON",
+    "KOFF",
+    "PlayStation 2"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15311",
+    "implementation": "Oprava a recenze"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co bylo špatně na zpracování KON/KOFF"
+    },
+    {
+      "type": "paragraph",
+      "text": "Zvukový procesor SPU2 používá registry KON (key-on) a KOFF (key-off) ke spouštění a zastavování svých 48 hlasů. V předchozí implementaci byly tyto registry mapovány přímo na interní stavové proměnné. Když hra zapsala do KON nebo KOFF, emulátor okamžitě aktualizoval stejnou proměnnou, která by byla vrácena při následném čtení. Skutečný hardware se chová jinak: čtení KON nebo KOFF vrací poslední hodnotu, kterou CPU zapsalo, zatímco skutečné příkazy pro spuštění/zastavení hlasu jsou řazeny do interní fronty a zpracovány v dalším zvukovém snímku. Tento nesoulad způsoboval, že hry, které tyto registry četly zpět, viděly stav čekajícího spuštění namísto hodnoty, kterou zapsaly, což mohlo narušit logiku sekvencování zvuku."
+    },
+    {
+      "type": "heading",
+      "text": "Jak oprava odděluje ukládání od vedlejších účinků"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request zavádí dvě nová pole ve struktuře SPU2 pro každé jádro: PendingKeyOn a PendingKeyOff. Obslužné rutiny zápisu do registrů KON a KOFF (včetně jejich horních 16bitových polovin na offsetu +2) nyní provádějí operaci OR příchozí hodnoty do těchto polí, zatímco zároveň ukládají surovou hodnotu do pole registrů mapovaných v paměti, které se používá pro čtení. Položky v tabulce registrů pro KON/KOFF byly nahrazeny hodnotou nullptr, takže obecná cesta čtení vrací uloženou hodnotu registru. Během průchodu TimeUpdate v každém snímku emulátor zkontroluje tato pole, spustí nebo zastaví odpovídající hlasy a poté pole vymaže. To zrcadlí hardwarovou pipeline, kde jsou data zápisu zachycena, příkazy pro hlasy jsou odeslány později a čitelný registr si zachovává zapsaný vzor."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na zvuk her a kompatibilitu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hry, které dotazují KON nebo KOFF po zápisu do nich, nyní uvidí přesně tu hodnotu, kterou zapsaly, což vyžadují určité zvukové enginy synchronizující aktualizace DSP se zápisy do registrů. Časování spouštění hlasů zůstává v běžných případech nezměněno, protože čekající bity jsou stále zpracovávány jednou za snímek, ale oddělení eliminuje třídu chyb, kdy sekvence čtení-úprava-zápis (read-modify-write) mohla nechtěně vymazat nebo duplikovat čekající spouštěče. Změna byla ověřena na skutečném hardwaru PlayStation 2, což potvrdilo, že chování zpětného čtení registrů odpovídá konzoli. Uživatelé by měli slyšet přesnější zvuk v titulech, které spoléhají na precizní interakci s registry SPU2, zejména v těch, které využívají dynamickou alokaci hlasů nebo streamované přehrávání samplů."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a zbývající úvahy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Autor doporučuje testovat „cokoli a všechno“, protože SPU2 ovlivňuje téměř veškerý zvuk ve hrách. Oprava je omezena na cestu zápisu do registru a smyčku aktualizace snímků, takže regrese by se pravděpodobně projevily jako chybějící nebo zdvojené spouštění hlasů v hrách s intenzivním využíváním SPU2. Neočekává se žádný dopad na výkon; dodatečné operace OR a oddělené ukládání jsou ve srovnání s mixováním hlasů zanedbatelné. Budoucí práce by mohly prozkoumat cyklově přesné plánování KON/KOFF v rámci snímku, ale současné zpracování po snímcích zůstává v souladu se stávajícím modelem časování SPU2. Automatizované regresní testy, které zapisují a čtou KON/KOFF, by pomohly toto chování zafixovat."
+    }
+  ]
+}

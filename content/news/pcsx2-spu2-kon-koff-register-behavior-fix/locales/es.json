@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-spu2-kon-koff-register-behavior-fix",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 SPU2 corrige la lectura de los registros KON/KOFF para una sincronización de audio precisa",
+  "summary": "El emulador SPU2 ahora separa los valores de los registros legibles de las operaciones pendientes de key-on/key-off, coincidiendo con el comportamiento del hardware de PlayStation 2 donde las lecturas devuelven el último valor escrito mientras que el disparo de las voces ocurre de forma independiente.",
+  "heroAlt": "Primer plano de una placa base de PlayStation 2 que muestra el chip de sonido SPU2 y los condensadores circundantes",
+  "searchKeywords": [
+    "PCSX2",
+    "SPU2",
+    "audio emulation",
+    "emulación de audio",
+    "register accuracy",
+    "precisión de registros",
+    "KON",
+    "KOFF",
+    "PlayStation 2",
+    "sincronización de audio"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15311",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "¿Qué fallaba en el manejo de KON/KOFF?"
+    },
+    {
+      "type": "paragraph",
+      "text": "El procesador de sonido SPU2 utiliza los registros KON (key-on) y KOFF (key-off) para iniciar y detener sus 48 voces. En la implementación anterior, estos registros estaban mapeados directamente a variables de estado internas. Cuando un juego escribía en KON o KOFF, el emulador actualizaba inmediatamente la misma variable que se devolvería en una lectura posterior. El hardware real se comporta de forma diferente: leer KON o KOFF devuelve el último valor que escribió la CPU, mientras que los comandos reales de inicio/parada de voz se ponen en cola internamente y se procesan en el siguiente frame de audio. Este desajuste causaba que los juegos que leían estos registros vieran el estado de disparo pendiente en lugar del valor que habían escrito, lo que potencialmente rompía la lógica de secuenciación de audio."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo la corrección separa el almacenamiento de los efectos secundarios"
+    },
+    {
+      "type": "paragraph",
+      "text": "El pull request introduce dos nuevos campos en la estructura SPU2 por núcleo: PendingKeyOn y PendingKeyOff. Los controladores de escritura de registros para KON y KOFF (incluyendo sus mitades superiores de 16 bits en el desplazamiento +2) ahora aplican una operación OR al valor entrante en estos campos pendientes, mientras almacenan también el valor bruto en la matriz de registros mapeados en memoria utilizada para las lecturas. Las entradas de la tabla de registros para KON/KOFF fueron reemplazadas por nullptr para que la ruta de lectura genérica devuelva el valor del registro almacenado. Durante el paso TimeUpdate por frame, el emulador verifica los campos pendientes, inicia o detiene las voces correspondientes y luego limpia los campos pendientes. Esto refleja el pipeline del hardware donde los datos de escritura se retienen, los comandos de voz se despachan más tarde y el registro legible conserva el patrón escrito."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en el audio y la compatibilidad de los juegos"
+    },
+    {
+      "type": "paragraph",
+      "text": "Los juegos que consultan KON o KOFF después de escribirlos observarán ahora el valor exacto que escribieron, lo cual es necesario para ciertos motores de audio que sincronizan las actualizaciones del DSP con las escrituras de registros. La sincronización del disparo de voces no cambia para el caso común porque los bits pendientes se siguen procesando una vez por frame, pero la separación elimina una clase de errores donde una secuencia de lectura-modificación-escritura borraría o duplicaría accidentalmente los disparos pendientes. El cambio fue validado en hardware real de PlayStation 2, confirmando que el comportamiento de lectura de registros coincide con el de la consola. Los usuarios deberían escuchar un audio más preciso en títulos que dependen de una interacción precisa con los registros SPU2, especialmente aquellos que utilizan asignación dinámica de voces o reproducción de muestras por streaming."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y consideraciones restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "El autor sugiere probar \"todo y cualquier cosa\" porque el SPU2 afecta a casi todo el audio de los juegos. La corrección se limita a la ruta de escritura de registros y al bucle de actualización de frames, por lo que las regresiones probablemente aparecerían como inicios de voz faltantes o duplicados en juegos con un uso intensivo de SPU2. No se espera ningún impacto en el rendimiento; las operaciones OR adicionales y el almacenamiento separado son insignificantes en comparación con la mezcla de voces. El trabajo futuro podría explorar la programación con precisión de ciclo de KON/KOFF dentro de un frame, pero el procesamiento actual por frame sigue siendo consistente con el modelo de sincronización de SPU2 existente. Las pruebas de regresión automatizadas que escriban y lean KON/KOFF ayudarían a consolidar este comportamiento."
+    }
+  ]
+}

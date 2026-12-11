@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-spu2-kon-koff-register-behavior-fix",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 SPU2 Memperbaiki Readback Register KON/KOFF untuk Timing Audio yang Akurat",
+  "summary": "Emulator SPU2 kini memisahkan nilai register yang dapat dibaca dari operasi key-on/key-off yang tertunda, menyesuaikan dengan perilaku hardware PlayStation 2 di mana pembacaan mengembalikan nilai terakhir yang ditulis sementara pemicuan voice terjadi secara independen.",
+  "heroAlt": "Close-up motherboard PlayStation 2 yang menunjukkan chip suara SPU2 dan kapasitor di sekitarnya",
+  "searchKeywords": [
+    "PCSX2",
+    "SPU2",
+    "emulasi audio",
+    "akurasi register",
+    "KON",
+    "KOFF",
+    "PlayStation 2",
+    "waktu audio"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15311",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Apa yang salah dengan penanganan KON/KOFF"
+    },
+    {
+      "type": "paragraph",
+      "text": "Prosesor suara SPU2 menggunakan register KON (key-on) dan KOFF (key-off) untuk memulai dan menghentikan 48 voice-nya. Dalam implementasi sebelumnya, register-register ini dipetakan langsung ke variabel status internal. Ketika sebuah game menulis ke KON atau KOFF, emulator segera memperbarui variabel yang sama yang akan dikembalikan pada pembacaan berikutnya. Hardware asli berperilaku berbeda: membaca KON atau KOFF mengembalikan nilai terakhir yang ditulis CPU, sementara perintah start/stop voice yang sebenarnya antre secara internal dan diproses pada frame audio berikutnya. Ketidakcocokan ini menyebabkan game yang membaca kembali register ini melihat status pemicu yang tertunda alih-alih nilai yang telah mereka tulis, yang berpotensi merusak logika pengurutan audio."
+    },
+    {
+      "type": "heading",
+      "text": "Bagaimana perbaikan memisahkan penyimpanan dari efek samping"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request ini memperkenalkan dua field baru dalam struktur SPU2 per-core: PendingKeyOn dan PendingKeyOff. Handler penulisan register untuk KON dan KOFF (termasuk bagian 16-bit atas pada offset +2) sekarang melakukan operasi OR pada nilai yang masuk ke dalam field pending ini sambil juga menyimpan nilai mentah ke dalam array register memory-mapped yang digunakan untuk pembacaan. Entri tabel register untuk KON/KOFF diganti dengan nullptr sehingga jalur pembacaan generik mengembalikan nilai register yang tersimpan. Selama fase TimeUpdate per-frame, emulator memeriksa field pending, memulai atau menghentikan voice yang sesuai, lalu menghapus field pending tersebut. Ini mencerminkan pipeline hardware di mana data penulisan di-latch, perintah voice dikirim kemudian, dan register yang dapat dibaca mempertahankan pola yang ditulis."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada audio game dan kompatibilitas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Game yang melakukan polling KON atau KOFF setelah menulisnya sekarang akan melihat nilai persis yang mereka tulis, yang diperlukan untuk engine audio tertentu yang menyinkronkan pembaruan DSP dengan penulisan register. Timing pemicuan voice tidak berubah untuk kasus umum karena bit pending masih diproses sekali per frame, tetapi pemisahan ini menghilangkan kelas bug di mana urutan read-modify-write secara tidak sengaja akan menghapus atau menduplikasi pemicu yang tertunda. Perubahan ini divalidasi pada hardware PlayStation 2 asli, mengonfirmasi bahwa perilaku readback register sesuai dengan konsol. Pengguna akan mendengar audio yang lebih akurat dalam judul-judul yang mengandalkan interaksi register SPU2 yang presisi, terutama yang menggunakan alokasi voice dinamis atau pemutaran sampel streaming."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan pertimbangan yang tersisa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Penulis menyarankan untuk menguji \"apa saja dan semuanya\" karena SPU2 menyentuh hampir semua audio game. Perbaikan ini terbatas pada jalur penulisan register dan loop pembaruan frame, sehingga regresi kemungkinan akan muncul sebagai voice start yang hilang atau ganda dalam game dengan penggunaan SPU2 yang berat. Tidak ada dampak performa yang diharapkan; operasi OR tambahan dan penyimpanan terpisah tidak signifikan dibandingkan dengan pencampuran voice. Pekerjaan di masa depan dapat mengeksplorasi penjadwalan cycle-accurate untuk KON/KOFF dalam satu frame, tetapi pemrosesan per-frame saat ini tetap konsisten dengan model timing SPU2 yang ada. Pengujian regresi otomatis yang menulis dan membaca KON/KOFF akan membantu mengunci perilaku ini."
+    }
+  ]
+}

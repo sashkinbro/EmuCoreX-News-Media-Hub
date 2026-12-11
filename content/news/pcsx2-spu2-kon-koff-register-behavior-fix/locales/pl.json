@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-spu2-kon-koff-register-behavior-fix",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 SPU2 naprawia odczyt rejestrów KON/KOFF dla dokładniejszego timingu dźwięku",
+  "summary": "Emulator SPU2 oddziela teraz odczytywalne wartości rejestrów od oczekujących operacji key-on/key-off, co odpowiada zachowaniu sprzętu PlayStation 2, gdzie odczyty zwracają ostatnią zapisaną wartość, podczas gdy wyzwalanie głosów odbywa się niezależnie.",
+  "heroAlt": "Zbliżenie na płytę główną PlayStation 2 pokazujące układ dźwiękowy SPU2 i otaczające go kondensatory",
+  "searchKeywords": [
+    "PCSX2",
+    "SPU2",
+    "emulacja dźwięku",
+    "dokładność rejestrów",
+    "KON",
+    "KOFF",
+    "PlayStation 2"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "audio": "Dźwięk"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15311",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co było nie tak z obsługą KON/KOFF"
+    },
+    {
+      "type": "paragraph",
+      "text": "Procesor dźwięku SPU2 wykorzystuje rejestry KON (key-on) i KOFF (key-off) do uruchamiania i zatrzymywania swoich 48 głosów. W poprzedniej implementacji rejestry te były mapowane bezpośrednio na wewnętrzne zmienne stanu. Gdy gra zapisywała dane do KON lub KOFF, emulator natychmiast aktualizował tę samą zmienną, która była zwracana przy kolejnym odczycie. Prawdziwy sprzęt zachowuje się inaczej: odczyt KON lub KOFF zwraca ostatnią wartość zapisaną przez CPU, podczas gdy rzeczywiste komendy start/stop głosów są kolejkowane wewnętrznie i przetwarzane w następnej ramce audio. Ta niezgodność powodowała, że gry odczytujące te rejestry widziały oczekujący stan wyzwalania zamiast wartości, którą zapisały, co potencjalnie psuło logikę sekwencjonowania dźwięku."
+    },
+    {
+      "type": "heading",
+      "text": "Jak poprawka oddziela przechowywanie od efektów ubocznych"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request wprowadza dwa nowe pola w strukturze SPU2 dla każdego rdzenia: PendingKeyOn oraz PendingKeyOff. Handlery zapisu do rejestrów KON i KOFF (w tym ich górnych 16-bitowych połówek pod offsetem +2) wykonują teraz operację OR wartości wejściowej z tymi polami oczekującymi, jednocześnie przechowując surową wartość w tablicy rejestrów mapowanych w pamięci używanej do odczytów. Wpisy w tablicy rejestrów dla KON/KOFF zostały zastąpione przez nullptr, dzięki czemu ogólna ścieżka odczytu zwraca przechowywaną wartość rejestru. Podczas przebiegu TimeUpdate w każdej ramce, emulator sprawdza pola oczekujące, uruchamia lub zatrzymuje odpowiednie głosy, a następnie czyści pola oczekujące. Odzwierciedla to potok sprzętowy, w którym dane zapisu są zatrzaskiwane, komendy głosowe są wysyłane później, a odczytywalny rejestr zachowuje zapisany wzorzec."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na dźwięk w grach i kompatybilność"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gry, które odpytują KON lub KOFF po ich zapisaniu, będą teraz obserwować dokładnie taką wartość, jaką zapisały, co jest wymagane przez niektóre silniki audio synchronizujące aktualizacje DSP z zapisami do rejestrów. Timing wyzwalania głosów pozostaje niezmieniony w typowych przypadkach, ponieważ bity oczekujące są nadal przetwarzane raz na ramkę, ale separacja eliminuje klasę błędów, w których sekwencja odczyt-modyfikacja-zapis mogłaby przypadkowo wyczyścić lub powielić oczekujące wyzwalacze. Zmiana została zweryfikowana na prawdziwym sprzęcie PlayStation 2, co potwierdziło, że zachowanie odczytu rejestrów zgadza się z konsolą. Użytkownicy powinni usłyszeć dokładniejszy dźwięk w tytułach polegających na precyzyjnej interakcji z rejestrami SPU2, szczególnie tych korzystających z dynamicznej alokacji głosów lub strumieniowego odtwarzania próbek."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i pozostałe kwestie"
+    },
+    {
+      "type": "paragraph",
+      "text": "Autor sugeruje przetestowanie „wszystkiego, co się da”, ponieważ SPU2 dotyczy niemal całego dźwięku w grach. Poprawka ogranicza się do ścieżki zapisu rejestrów i pętli aktualizacji ramki, więc regresje prawdopodobnie objawiałyby się jako brakujące lub podwojone starty głosów w grach intensywnie korzystających z SPU2. Nie przewiduje się wpływu na wydajność; dodatkowe operacje OR i oddzielne przechowywanie są pomijalne w porównaniu z miksowaniem głosów. Przyszłe prace mogłyby zgłębić harmonogramowanie KON/KOFF z dokładnością do cyklu w obrębie ramki, ale obecne przetwarzanie na ramkę pozostaje spójne z istniejącym modelem timingu SPU2. Zautomatyzowane testy regresyjne zapisujące i odczytujące KON/KOFF pomogłyby utrwalić to zachowanie."
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-spu2-kon-koff-register-behavior-fix",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 SPU2, Doğru Ses Zamanlaması İçin KON/KOFF Kayıtçısı Geri Okumasını Düzeltiyor",
+  "summary": "SPU2 emülatörü artık okunabilir kayıtçı değerlerini bekleyen key-on/key-off işlemlerinden ayırarak, okumaların yazılan son değeri döndürdüğü, ses tetiklemesinin ise bağımsız olarak gerçekleştiği PlayStation 2 donanım davranışıyla eşleşiyor.",
+  "heroAlt": "SPU2 ses çipini ve etrafındaki kapasitörleri gösteren bir PlayStation 2 anakartının yakın çekimi",
+  "searchKeywords": [
+    "PCSX2",
+    "SPU2",
+    "ses emülasyonu",
+    "kayıtçı doğruluğu",
+    "KON",
+    "KOFF",
+    "PlayStation 2",
+    "audio emulation",
+    "register accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "audio": "Ses"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15311",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "KON/KOFF işlemede ne yanlıştı"
+    },
+    {
+      "type": "paragraph",
+      "text": "SPU2 ses işlemcisi, 48 sesini (voice) başlatmak ve durdurmak için KON (key-on) ve KOFF (key-off) kayıtçılarını kullanır. Önceki uygulamada, bu kayıtçılar doğrudan dahili durum değişkenlerine eşlenmişti. Bir oyun KON veya KOFF'a yazdığında, emülatör bir sonraki okumada döndürülecek olan aynı değişkeni anında güncelliyordu. Gerçek donanım ise farklı davranır: KON veya KOFF'u okumak CPU'nun yazdığı son değeri döndürürken, asıl ses başlatma/durdurma komutları dahili olarak kuyruğa alınır ve bir sonraki ses karesinde işlenir. Bu uyumsuzluk, bu kayıtçıları geri okuyan oyunların yazdıkları değer yerine bekleyen tetikleme durumunu görmesine neden olarak ses dizileme mantığını bozabiliyordu."
+    },
+    {
+      "type": "heading",
+      "text": "Düzeltme, depolamayı yan etkilerden nasıl ayırıyor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request, çekirdek başına SPU2 yapısına iki yeni alan ekliyor: PendingKeyOn ve PendingKeyOff. KON ve KOFF için kayıtçı yazma işleyicileri (offset +2'deki üst 16 bitlik yarıları dahil), artık gelen değeri bu bekleyen alanlara OR işlemine tabi tutarken, ham değeri okumalar için kullanılan belleğe eşlenmiş kayıtçı dizisinde de saklıyor. KON/KOFF için kayıtçı tablosu girişleri nullptr ile değiştirildi, böylece genel okuma yolu saklanan kayıtçı değerini döndürüyor. Kare başına yapılan TimeUpdate geçişi sırasında emülatör bekleyen alanları kontrol eder, ilgili sesleri başlatır veya durdurur ve ardından bekleyen alanları temizler. Bu durum, yazma verisinin mandallandığı (latched), ses komutlarının daha sonra gönderildiği ve okunabilir kayıtçının yazılan deseni koruduğu donanım boru hattını yansıtır."
+    },
+    {
+      "type": "heading",
+      "text": "Oyun sesi ve uyumluluk üzerindeki etkisi"
+    },
+    {
+      "type": "paragraph",
+      "text": "KON veya KOFF'u yazdıktan sonra yoklayan (poll) oyunlar artık yazdıkları tam değeri görecekler; bu, DSP güncellemelerini kayıtçı yazmalarıyla senkronize eden belirli ses motorları için gereklidir. Ses tetikleme zamanlaması genel durum için değişmemiştir çünkü bekleyen bitler hala kare başına bir kez işlenir, ancak bu ayrım, bir oku-değiştir-yaz (read-modify-write) dizisinin bekleyen tetikleyicileri yanlışlıkla temizlediği veya çoğalttığı bir hata sınıfını ortadan kaldırır. Değişiklik gerçek PlayStation 2 donanımı üzerinde doğrulanarak kayıtçı geri okuma davranışının konsolla eşleştiği onaylandı. Kullanıcılar, özellikle dinamik ses ataması veya akışlı örnek oynatma (streaming sample playback) kullanan ve hassas SPU2 kayıtçı etkileşimine dayanan oyunlarda daha doğru sesler duymalıdır."
+    },
+    {
+      "type": "heading",
+      "text": "Doğrulama ve kalan hususlar"
+    },
+    {
+      "type": "paragraph",
+      "text": "Yazar, SPU2 neredeyse tüm oyun seslerine dokunduğu için \"her şeyi\" test etmeyi öneriyor. Düzeltme, kayıtçı yazma yolu ve kare güncelleme döngüsü ile sınırlıdır, bu nedenle regresyonlar muhtemelen yoğun SPU2 kullanımı olan oyunlarda eksik veya çift ses başlatmaları olarak görünecektir. Herhangi bir performans etkisi beklenmiyor; fazladan OR işlemleri ve ayrı depolama, ses karıştırma (voice mixing) ile karşılaştırıldığında ihmal edilebilir düzeydedir. Gelecekteki çalışmalar, bir kare içinde KON/KOFF'un döngüsel doğrulukta (cycle-accurate) zamanlanmasını araştırabilir, ancak mevcut kare başına işleme, mevcut SPU2 zamanlama modeliyle tutarlı kalmaya devam ediyor. KON/KOFF yazan ve okuyan otomatik regresyon testleri bu davranışın kalıcı olmasına yardımcı olacaktır."
+    }
+  ]
+}
