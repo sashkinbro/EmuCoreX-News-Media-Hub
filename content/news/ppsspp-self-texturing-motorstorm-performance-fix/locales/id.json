@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-self-texturing-motorstorm-performance-fix",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Mengurangi Salinan Render Target MotorStorm dari 31 Menjadi 2 Per Frame",
+  "summary": "Bendera kompatibilitas baru memungkinkan PPSSPP menggunakan kembali satu salinan render target di seluruh 30 strip penskalaan MotorStorm, memangkas waktu frame pada GPU mobile. Decoder vertex kini melacak batas UV float sehingga JIT mengetahui persis piksel mana yang dibaca oleh setiap draw.",
+  "heroAlt": "Sebuah konsol PlayStation Portable berwarna perak beristirahat di permukaan gelap, layar LCD lebarnya menampilkan menu XMB di bawah pencahayaan atas yang lembut.",
+  "searchKeywords": [
+    "PPSSPP",
+    "MotorStorm",
+    "self-texturing",
+    "render target",
+    "performa",
+    "Vulkan",
+    "OpenGL",
+    "emulasi"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Permintaan tarik PPSSPP #23399",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mengapa MotorStorm Menyalin Seluruh Frame 31 Kali"
+    },
+    {
+      "type": "paragraph",
+      "text": "MotorStorm: Arctic Edge mengecilkan skalanya frame secara langsung menggunakan 30 strip horizontal. Setiap strip mengeluarkan draw yang membaca dari render target dan menulis kembali versi yang lebih kecil, dengan TEXFLUSH di antara strip agar output strip sebelumnya terlihat oleh strip berikutnya. Logika self-texturing PPSSPP memperlakukan setiap draw seperti itu sebagai memerlukan salinan baru dari seluruh render target, karena jalur JIT decoder vertex tidak mencatat batas UV untuk koordinat tekstur format float. Tanpa batas-batas tersebut, emulator tidak dapat mengetahui bagian mana dari target yang benar-benar disentuh oleh draw, sehingga ia kembali menyalin semuanya. Game juga menghentikan GPU setiap frame untuk membaca kembali peta bayangannya, sehingga overhead penyalinan langsung masuk ke waktu frame."
+    },
+    {
+      "type": "heading",
+      "text": "Pelacakan Batas UV Float dan Berbagi Satu Salinan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perbaikan ini memiliki dua bagian. Pertama, VertexDecoder::UpdateFloatThroughBounds sekarang memindai buffer vertex mentah setelah decoding dan mencatat nilai minimum dan maksimum U dan V untuk UV mode through float, sehingga JIT dan interpreter sepakat tentang wilayah piksel persis yang dibaca oleh draw. Kedua, bendera kompatibilitas baru SelfTextureShareCopy mengubah perilaku manajer framebuffer: alih-alih membuang salinan pada setiap TEXFLUSH, ia menyimpan satu salinan full-target dan hanya menginvalidasi wilayah yang telah ditimpa sejak salinan diambil. Bendera ini juga memaksa SelfTextureCopyTracksDraws aktif, karena manajer perlu mengetahui di mana draw baru mendarat. Untuk MotorStorm, ini mengurangi salinan dari 31 menjadi dua per frame — satu untuk strip pertama, satu setelah strip terakhir menulis."
+    },
+    {
+      "type": "heading",
+      "text": "Penurunan Waktu Frame Terukur pada GPU Mobile"
+    },
+    {
+      "type": "paragraph",
+      "text": "PR ini menyertakan angka milidetik-per-frame pada resolusi rendering 3× di tiga GPU ponsel. Pada Mali-G57, Vulkan turun dari 50,9 ms menjadi 25,5 ms dan OpenGL dari 44,5 ms menjadi 26,9 ms. Adreno 630 mengalami Vulkan 61,7 ms menjadi 52,0 ms dan OpenGL 66,1 ms menjadi 55,1 ms. OpenGL Adreno 615 membaik dari 93,0 ms menjadi 72,5 ms, sedangkan hasil Vulkan-nya kira-kira datar. Peningkatannya hampir sepenuhnya berasal dari penghapusan 30 unggah tekstur full-frame per frame; penghentian GPU untuk readback bayangan tetap tidak berubah. Burnout Dominator, Burnout Legends, dan Need for Speed Shift juga mengubah perilaku — mereka sekarang membuat banyak salinan kecil alih-alih beberapa salinan besar — dan dump frame mereka bergerak lebih dekat ke gambar referensi PSP untuk lens flare dan pencahayaan."
+    },
+    {
+      "type": "heading",
+      "text": "Cakupan dan Verifikasi Bendera Kompatibilitas"
+    },
+    {
+      "type": "paragraph",
+      "text": "SelfTextureShareCopy diaktifkan di compat.ini untuk tujuh ID regional MotorStorm: Arctic Edge (UCES01250, UCAS40266, UCUS98743, UCKS45124, UCJS10104, NPJG00047). Bendera ini mati secara default karena logika shared-copy bergantung pada batas draw yang akurat; jika pelacakan UV game salah, ia bisa membaca piksel usang. Unit test di TestVertexJit.cpp diperbarui untuk memverifikasi bahwa batas mode through float kini cocok antara interpreter dan JIT. Backend D3D11 dan Metal tidak diuji dalam PR, sehingga perilaku mereka harus diperiksa sebelum bendera diperluas ke judul lain. Pengguna dapat mengonfirmasi perbaikan dengan membandingkan waktu frame di balapan MotorStorm sebelum dan sesudah perubahan, atau dengan memeriksa dump frame untuk melihat bahwa hanya dua salinan self-texturing yang muncul, bukan 31."
+    }
+  ]
+}

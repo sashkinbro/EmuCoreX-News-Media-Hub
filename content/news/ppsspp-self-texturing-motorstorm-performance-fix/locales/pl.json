@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-self-texturing-motorstorm-performance-fix",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP zmniejsza liczbę kopii render targetu w MotorStorm z 31 do 2 na klatkę",
+  "summary": "Nowa flaga kompatybilności pozwala PPSSPP na ponowne użycie pojedynczej kopii render targetu w 30 pasmach downscalingu MotorStorm, drastycznie skracając czas klatki na mobilnych GPU. Dekoder wierzchołków teraz śledzi granice UV float, dzięki czemu JIT wie dokładnie, które piksele odczytuje każde rysowanie.",
+  "heroAlt": "Srebrna konsola PlayStation Portable spoczywająca na ciemnej powierzchni, jej panoramiczny LCD wyświetla menu XMB w miękkim świetle nadziernym.",
+  "searchKeywords": [
+    "PPSSPP",
+    "MotorStorm",
+    "self-texturing / samoteksturowanie",
+    "render target / cel renderowania",
+    "performance / wydajność",
+    "Vulkan",
+    "OpenGL",
+    "emulation / emulacja"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23399",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Dlaczego MotorStorm kopiował całą klatkę 31 razy"
+    },
+    {
+      "type": "paragraph",
+      "text": "MotorStorm: Arctic Edge downscale'uje swoją klatkę w miejscu, używając 30 poziomych pasm. Każde pasmo wydaje polecenie rysowania, które odczytuje z render targetu i zapisuje mniejszą wersję, z TEXFLUSH między pasmami, aby wyjście poprzedniego pasma stało się widoczne dla następnego. Logika self-texturingu PPSSPP traktowała każde takie rysowanie jako wymagające nowej kopii całego render targetu, ponieważ ścieżki JIT dekodera wierzchołków nie rejestrowały granic UV dla współrzędnych tekstury w formacie float. Bez tych granic emulator nie mógł wiedzieć, którą część targetu rysowanie faktycznie dotyka, więc zrezygnowało do kopiowania wszystkiego. Gra również zatrzymuje GPU każdą klatkę, aby odczytać mapę cieni, więc narzut kopiowania trafiał bezpośrednio do czasu klatki."
+    },
+    {
+      "type": "heading",
+      "text": "Śledzenie granic UV float i udostępnianie jednej kopii"
+    },
+    {
+      "type": "paragraph",
+      "text": "Naprawa ma dwie części. Po pierwsze, VertexDecoder::UpdateFloatThroughBounds teraz skanuje surowy bufor wierzchołków po dekodowaniu i zapisuje minimalne i maksymalne wartości U i V dla UV w trybie through-mode float, dzięki czemu JIT i interpreter zgadzają się co do dokładnego regionu pikseli, który odczytuje rysowanie. Po drugie, nowa flaga kompatybilności SelfTextureShareCopy zmienia zachowanie menedżera framebuffera: zamiast odrzucać kopię przy każdym TEXFLUSH, zachowuje jedną kopię pełnego targetu i unieważnia tylko regiony, które zostały nadpisane od momentu pobrania kopii. Flaga również wymusza włączenie SelfTextureCopyTracksDraws, ponieważ menedżer musi wiedzieć, gdzie wylądowały nowe rysowania. Dla MotorStorm to zmniejsza liczbę kopii z 31 do dwóch na klatkę — jedną dla pierwszego pasma, jedną po zapisie ostatniego pasma."
+    },
+    {
+      "type": "heading",
+      "text": "Zmierzony spadek czasu klatki na mobilnych GPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "PR zawiera liczby milisekund na klatkę przy rozdzielczości renderowania 3× na trzech telefonowych GPU. Na Mali-G57 Vulkan spada z 50,9 ms do 25,5 ms, a OpenGL z 44,5 ms do 26,9 ms. Adreno 630 widzi Vulkan 61,7 ms do 52,0 ms i OpenGL 66,1 ms do 55,1 ms. Adreno 615 OpenGL poprawia się z 93,0 ms do 72,5 ms, podczas gdy jego wynik Vulkan jest w przybliżeniu płaski. Zyski wynikają niemal w całości z eliminacji 30 pełnoklatkowych przesyłów tekstur na klatkę; zatrzymanie GPU dla odczytu cieni pozostaje bez zmian. Burnout Dominator, Burnout Legends i Need for Speed Shift również zmieniają zachowanie — teraz robią wiele mniejszych kopii zamiast kilku dużych — a ich zrzuty klatek zbliżają się do obrazów referencyjnych PSP w kwestii reflektów soczewek i oświetlenia."
+    },
+    {
+      "type": "heading",
+      "text": "Zakres flagi kompatybilności i weryfikacja"
+    },
+    {
+      "type": "paragraph",
+      "text": "SelfTextureShareCopy jest włączony w compat.ini dla siedmiu regionalnych ID MotorStorm: Arctic Edge (UCES01250, UCAS40266, UCUS98743, UCKS45124, UCJS10104, NPJG00047). Flaga jest domyślnie wyłączona, ponieważ logika współdzielonej kopii polega na precyzyjnych granicach rysowania; jeśli śledzenie UV gry jest błędne, mogłoby odczytać nieaktualne piksele. Test jednostkowy w TestVertexJit.cpp został zaktualizowany, aby zweryfikować, że granice trybu through-mode float teraz zgadzają się między interpreterem a JIT. Backendy D3D11 i Metal nie zostały przetestowane w PR, więc ich zachowanie należy sprawdzić przed rozszerzeniem flagi na inne tytuły. Użytkownicy mogą potwierdzić naprawę, porównując czasy klatek w wyścigach MotorStorm przed i po zmianie, lub badając zrzut klatki, aby zobaczyć, że pojawiają się tylko dwie kopie self-texturingu zamiast 31."
+    }
+  ]
+}

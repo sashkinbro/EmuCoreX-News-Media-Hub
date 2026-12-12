@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-blue-to-alpha-out-run-fix",
+  "locale": "ja",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP、OutRun 2006修正後にSplit/SecondとDiRT 2のOpenGLパフォーマンスを復元",
+  "summary": "ターゲット互換フラグによりフレームバッファフェッチの回避策をOutRun 2006のみに制限し、他の2つのレーシングタイトルでフレーム時間を倍増させていたレンダーパスオーバーヘッドを排除しました。",
+  "heroAlt": "暗い表面の上に置かれた銀色のPlayStation Portable本体、その画面にはモーションブラーのあるレーシングゲームが表示されている。",
+  "searchKeywords": [
+    "PPSSPP",
+    "OpenGL",
+    "フレームバッファフェッチ",
+    "framebuffer fetch",
+    "BlueToAlpha",
+    "OutRun 2006",
+    "Split/Second",
+    "DiRT 2",
+    "エミュレータパフォーマンス",
+    "emulator performance"
+  ],
+  "categoryLabels": {
+    "emulation": "エミュレーション",
+    "graphics": "グラフィックス"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23398",
+    "implementation": "パッチとレビュー"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "修正の背景にあるリグレッション"
+    },
+    {
+      "type": "paragraph",
+      "text": "以前の変更では、OutRun 2006: Coast to Coastがウォーターマスクを正しくレンダリングするためにそのパスを必要としていたため、フレームバッファフェッチを使用するすべてのゲームでBlueToAlpha最適化が無効化されました。この一律無効化には深刻な副作用がありました：Split/SecondとColin McRae: DiRT 2は、毎フレームレンダーターゲットを4444と565フォーマット間で切り替えます。BlueToAlphaがないと、切り替えごとにテクスチャコピーと追加のレンダーパスが強制され、フレームあたりのOpenGLパス数が約36から80に膨れ上がり、Mali-G57やAdreno 615などのモバイルGPUでフレーム時間がほぼ倍増していました。"
+    },
+    {
+      "type": "heading",
+      "text": "新しい互換フラグの仕組み"
+    },
+    {
+      "type": "paragraph",
+      "text": "このパッチでは、NoBlueToAlphaWithFetchという新しい互換フラグを導入し、3つのOutRun 2006 SKU（ULES00262、ULUS10064、ULKS46087）のみで有効化しています。GPUCommonHW.cppでは、BlueToAlphaロジックがこのフラグをチェックするようになりました：フラグが設定されていてフレームバッファフェッチがアクティブな場合、BlueToAlphaはオフのままです。それ以外の場合、元の最適化が利用可能なままです。VulkanとフレームバッファフェッチなしのOpenGLは影響を受けないため、変更はリグレッションを引き起こした正確なコードパスに限定されます。"
+    },
+    {
+      "type": "heading",
+      "text": "ゲームプレイへの測定された影響"
+    },
+    {
+      "type": "paragraph",
+      "text": "Mali-G57で3倍解像度の場合、Split/Secondのフレーム時間が18.0msから12.1msに低下。Adreno 630では13.6msから13.3msに改善。DiRT 2も同程度の向上を見せます。OutRun 2006のフレームダンプは前ビルドと同一で、ウォーターマスクが依然として正しくレンダリングされることを確認しています。回復した2タイトルは、追加パスの問題がなかったVulkanバックエンドと同じレンダリングパスに従うようになりました。PSP実機との視覚的差異は255段階中4〜10強度レベルに限定され、主に車体に見られ、バックエンド間の期待される分散の範囲内に収まっています。"
+    },
+    {
+      "type": "heading",
+      "text": "検証と今後のスコープ"
+    },
+    {
+      "type": "paragraph",
+      "text": "compat.iniのエントリにより、フラグは3つのOutRun IDでのみアクティブ化されるため、明示的に追加されない限り他のタイトルには影響しません。開発者は、Split/SecondやDiRT 2の変更前後のOpenGLフレームダンプを比較し、パス数がリグレッション前のレベルに戻りながらOutRunのウォーターがアーティファクトフリーであることを確認することで修正を検証できます。今後の作業として、シェーダーレベルの解決策でBlueToAlphaをすべてのゲームでコピーオーバーヘッドなしに有効化できるか探る可能性がありますが、現在のフラグは安全でターゲットを絞った対処を提供します。"
+    }
+  ]
+}

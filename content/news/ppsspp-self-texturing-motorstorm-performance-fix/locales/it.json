@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-self-texturing-motorstorm-performance-fix",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP riduce le copie del render target di MotorStorm da 31 a 2 per frame",
+  "summary": "Un nuovo flag di compatibilità permette a PPSSPP di riutilizzare una singola copia del render target attraverso le 30 strisce di downscaling di MotorStorm, riducendo drasticamente il tempo per frame sulle GPU mobili. Il decodificatore di vertici ora traccia i limiti UV float così che il JIT sappia esattamente quali pixel ogni disegno legge.",
+  "heroAlt": "Una console portatile PlayStation Portable argento appoggiata su una superficie scura, il suo LCD widescreen mostra il menu XMB sotto una luce soffusa dall'alto.",
+  "searchKeywords": [
+    "PPSSPP",
+    "MotorStorm",
+    "self-texturing / auto-texturizzazione",
+    "render target",
+    "performance / prestazioni",
+    "Vulkan",
+    "OpenGL",
+    "emulation / emulazione"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "Pull request PPSSPP #23399",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Perché MotorStorm copiava l'intero frame 31 volte"
+    },
+    {
+      "type": "paragraph",
+      "text": "MotorStorm: Arctic Edge riduce la scala del frame sul posto usando 30 strisce orizzontali. Ogni striscia emette un disegno che legge dal render target e riscrive una versione più piccola, con un TEXFLUSH tra le strisce per rendere l'output della striscia precedente visibile alla successiva. La logica di auto-texturizzazione di PPSSPP trattava ogni tale disegno come necessitante una nuova copia dell'intero render target, perché i percorsi JIT del decodificatore di vertici non registravano i limiti UV per le coordinate di texture in formato float. Senza quei limiti l'emulatore non poteva sapere quale parte del target un disegno toccasse effettivamente, quindi ricadeva sulla copia di tutto. Il gioco blocca anche la GPU ogni frame per rileggere la sua shadow map, quindi l'overhead della copia andava dritto nel tempo del frame."
+    },
+    {
+      "type": "heading",
+      "text": "Tracciamento dei limiti UV float e condivisione di una copia"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correzione ha due parti. Prima, VertexDecoder::UpdateFloatThroughBounds ora esegue la scansione del buffer di vertici grezzo dopo la decodifica e registra i valori minimi e massimi di U e V per gli UV in modalità through float, così che JIT e interprete concordino sulla regione esatta di pixel che un disegno legge. Seconda, un nuovo flag di compatibilità SelfTextureShareCopy cambia il comportamento del gestore del framebuffer: invece di scartare la copia a ogni TEXFLUSH, ne mantiene una dell'intero target e invalida solo le regioni che sono state sovrascritte da quando la copia è stata fatta. Il flag forza anche SelfTextureCopyTracksDraws su on, perché il gestore deve sapere dove sono atterrati i nuovi disegni. Per MotorStorm questo riduce le copie da 31 a due per frame — una per la prima striscia, una dopo che l'ultima striscia ha scritto."
+    },
+    {
+      "type": "heading",
+      "text": "Calati misurati del tempo per frame sulle GPU mobili"
+    },
+    {
+      "type": "paragraph",
+      "text": "La PR include numeri di millisecondi per frame a risoluzione di rendering 3× su tre GPU per telefono. Su una Mali-G57 Vulkan scende da 50,9 ms a 25,5 ms e OpenGL da 44,5 ms a 26,9 ms. Adreno 630 vede Vulkan da 61,7 ms a 52,0 ms e OpenGL da 66,1 ms a 55,1 ms. Adreno 615 OpenGL migliora da 93,0 ms a 72,5 ms, mentre il suo risultato Vulkan è pressoché piatto. I guadagni provengono quasi interamente dall'eliminazione di 30 upload di texture a frame intero per frame; lo stall della GPU per la rilettura della shadow map rimane invariato. Burnout Dominator, Burnout Legends e Need for Speed Shift cambiano anche comportamento — ora fanno molte copie più piccole invece di poche grandi — e i loro frame dump si avvicinano alle immagini di riferimento PSP per i lens flare e l'illuminazione."
+    },
+    {
+      "type": "heading",
+      "text": "Ambito e verifica del flag di compatibilità"
+    },
+    {
+      "type": "paragraph",
+      "text": "SelfTextureShareCopy è abilitato in compat.ini per sette ID regionali di MotorStorm: Arctic Edge (UCES01250, UCAS40266, UCUS98743, UCKS45124, UCJS10104, NPJG00047). Il flag è disabilitato di default perché la logica della copia condivisa si basa su limiti di disegno accurati; se il tracciamento UV di un gioco è sbagliato potrebbe leggere pixel obsoleti. Il test unitario in TestVertexJit.cpp è stato aggiornato per verificare che i limiti della modalità through float ora corrispondano tra interprete e JIT. I backend D3D11 e Metal non sono stati testati nella PR, quindi il loro comportamento dovrebbe essere controllato prima di estendere il flag ad altri titoli. Gli utenti possono confermare la correzione confrontando i tempi per frame nelle gare di MotorStorm prima e dopo il cambiamento, o ispezionando un frame dump per vedere che appaiono solo due copie di auto-texturizzazione invece di 31."
+    }
+  ]
+}

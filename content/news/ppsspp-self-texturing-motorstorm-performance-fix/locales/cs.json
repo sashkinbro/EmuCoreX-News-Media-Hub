@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-self-texturing-motorstorm-performance-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP zkrácí kopie renderovacích cílů MotorStorm z 31 na 2 za snímek",
+  "summary": "Nový kompatibilní příznak umožňuje PPSSPP znovu použít jednu kopii renderovacího cíle napříč 30 proužky pro zmenšování MotorStorm, což drasticky zkracuje čas snímku na mobilních GPU. Vertex decoder nyní sleduje hranice float UV, aby JIT přesně věděl, které pixely každý draw čte.",
+  "heroAlt": "Stříbrná ruková konzole PlayStation Portable spočívající na tmavém povrchu, její širokoúhlý LCD zobrazující menu XMB pod měkkým svícením zhora.",
+  "searchKeywords": [
+    "PPSSPP",
+    "MotorStorm",
+    "self-texturing (samotexturování)",
+    "render target (renderovací cíl)",
+    "performance (výkon)",
+    "Vulkan",
+    "OpenGL",
+    "emulation (emulace)"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23399",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Proč MotorStorm kopíroval celý snímek 31krát"
+    },
+    {
+      "type": "paragraph",
+      "text": "MotorStorm: Arctic Edge zmenšuje svůj snímek na místě pomocí 30 horizontálních proužků. Každý proužek vydá draw, který čte z renderovacího cíle a zapisuje zpět menší verzi, s TEXFLUSH mezi proužky, aby byl výstup předchozího proužku viditelný pro další. Logika samottexturování PPSSPP považovala každý takový draw za vyžadující novou kopii celého renderovacího cíle, protože JIT cesty vertex decoderu nezaznamenávaly hranice UV pro texturovací souřadnice ve formátu float. Bez těchto hranic emulátor nemohl vědět, kterou část cíle draw skutečně dotkl, proto se vrátil ke kopírování všeho. Hra také zastavuje GPU každý snímek pro přečtení své stínové mapy, takže režie kopírování přímo ovlivnila čas snímku."
+    },
+    {
+      "type": "heading",
+      "text": "Sledování hranic float UV a sdílení jedné kopie"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oprava má dvě části. Nejdříve VertexDecoder::UpdateFloatThroughBounds nyní prohledává surový vertex buffer po dekódování a zaznamenává minimální a maximální hodnoty U a V pro float through-mode UV, aby JIT a interpret souhlasili na přesné pixelové oblasti, kterou draw čte. Druhá, nový kompatibilní příznak SelfTextureShareCopy mění chování správce framebufferu: místo zahození kopie při každém TEXFLUSH udržuje jednu kopii celého cíle a neplatí pouze oblasti, které byly přepsány od doby pořízení kopie. Příznak také vynucuje zapnutí SelfTextureCopyTracksDraws, protože správce potřebuje vědět, kde dopadly nové draw. Pro MotorStorm to zmenšuje kopie z 31 na dvě za snímek — jednu pro první proužek, jednu po tom, co poslední proužek zapsal."
+    },
+    {
+      "type": "heading",
+      "text": "Naměřené poklesy času snímku na mobilních GPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "PR obsahuje čísla milisekund za sníkem při 3× renderovacím rozlišení na třech mobilních GPU. U Mali-G57 Vulkan klesá z 50,9 ms na 25,5 ms a OpenGL z 44,5 ms na 26,9 ms. Adreno 630 vidí Vulkan 61,7 ms na 52,0 ms a OpenGL 66,1 ms na 55,1 ms. Adreno 615 OpenGL se zlepšuje z 93,0 ms na 72,5 ms, zatímco jeho Vulkan výsledek je zhruba stejný. Zisky přicházejí téměř zcela z eliminace 30 plnohodnotných nahrávání textur za snímek; GPU zadržení pro přečtení stínů zůstává nezměněno. Burnout Dominator, Burnout Legends a Need for Speed Shift také mění chování — nyní dělají mnoho menších kopií místo několika velkých — a jejich frame dumpy se blíží referenčním obrázkům PSP pro lesk čoček a osvětlení."
+    },
+    {
+      "type": "heading",
+      "text": "Rozsah kompatibilního příznaku a ověření"
+    },
+    {
+      "type": "paragraph",
+      "text": "SelfTextureShareCopy je povolen v compat.ini pro sedm regionálních ID MotorStorm: Arctic Edge (UCES01250, UCAS40266, UCUS98743, UCKS45124, UCJS10104, NPJG00047). Příznak je ve výchozím nastavení vypnutý, protože logika sdílené kopie spoléhá na přesné hranice draw; pokud je sledování UV hry špatné, mohla by číst zastaralé pixely. Jednotkový test v TestVertexJit.cpp byl aktualizován, aby ověřil, že hranice float through-mode nyní odpovídají mezi interpretem a JIT. Backendy D3D11 a Metal nebyly v PR testovány, takže jejich chování by mělo být zkontrolováno před rozšiřením příznaku na jiné tituly. Uživatelé mohou opravu potvrdit porovnáním časů snímků v MotorStorm závodech před a po změně, nebo prohlížením frame dumpu, aby viděli, že se objevují pouze dvě kopie samottexturování místo 31."
+    }
+  ]
+}

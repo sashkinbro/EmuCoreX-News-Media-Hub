@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-blue-to-alpha-out-run-fix",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP restaure les performances OpenGL pour Split/Second et DiRT 2 après le correctif OutRun 2006",
+  "summary": "Un drapeau de compatibilité ciblé limite désormais une solution de contournement de récupération de framebuffer à OutRun 2006 uniquement, éliminant la surcharge de passages de rendu qui avait doublé les temps de frame dans deux autres jeux de course.",
+  "heroAlt": "Une console PlayStation Portable argentée reposant sur une surface sombre, son écran affichant un jeu de course avec flou de mouvement.",
+  "searchKeywords": [
+    "PPSSPP",
+    "OpenGL",
+    "récupération de framebuffer",
+    "BlueToAlpha",
+    "OutRun 2006",
+    "Split/Second",
+    "DiRT 2",
+    "performance de l'émulateur"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23398",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La régression à l'origine du correctif"
+    },
+    {
+      "type": "paragraph",
+      "text": "Un changement antérieur a désactivé l'optimisation BlueToAlpha pour tous les jeux utilisant la récupération de framebuffer, car OutRun 2006: Coast to Coast avait besoin de ce chemin pour rendre correctement son masque d'eau. Cette désactivation générale a eu un effet secondaire majeur : Split/Second et Colin McRae: DiRT 2 changent tous deux leurs cibles de rendu entre les formats 4444 et 565 à chaque image. Sans BlueToAlpha, chaque changement force une copie de texture et un passage de rendu supplémentaire, faisant gonfler le nombre de passages OpenGL d'environ 36 à 80 par image et doublant presque les temps de frame sur les GPU mobiles tels que Mali-G57 et Adreno 615."
+    },
+    {
+      "type": "heading",
+      "text": "Fonctionnement du nouveau drapeau de compatibilité"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le correctif introduit un nouveau drapeau de compatibilité, NoBlueToAlphaWithFetch, et l'active uniquement pour les trois références (SKU) d'OutRun 2006 (ULES00262, ULUS10064, ULKS46087). Dans GPUCommonHW.cpp, la logique BlueToAlpha vérifie désormais ce drapeau : s'il est défini et que la récupération de framebuffer est active, BlueToAlpha reste désactivé ; sinon, l'optimisation d'origine reste disponible. Vulkan et OpenGL sans récupération de framebuffer ne sont pas affectés, ce qui isole le changement au chemin de code exact qui a causé la régression."
+    },
+    {
+      "type": "heading",
+      "text": "Impact mesuré sur le jeu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sur un Mali-G57 à une résolution 3×, le temps de frame de Split/Second passe de 18,0 ms à 12,1 ms ; sur un Adreno 630, il s'améliore de 13,6 ms à 13,3 ms. DiRT 2 bénéficie de gains comparables. Les captures de frame (frame dumps) d'OutRun 2006 sont identiques à celles de la version précédente, confirmant que le masque d'eau s'affiche toujours correctement. Les deux titres récupérés suivent désormais le même chemin de rendu utilisé par le backend Vulkan, qui n'a jamais souffert des passages supplémentaires. Les différences visuelles par rapport à la référence PSP se limitent à 4 à 10 niveaux d'intensité sur 255, principalement sur les carrosseries, et entrent dans la variance attendue entre les backends."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et portée restante"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les entrées dans compat.ini garantissent que le drapeau ne s'active que pour les trois identifiants OutRun, afin qu'aucun autre titre ne soit affecté à moins d'être explicitement ajouté ultérieurement. Les développeurs peuvent vérifier le correctif en comparant les captures de frame OpenGL de Split/Second ou DiRT 2 avant et après le changement, en s'assurant que le nombre de passages revient aux niveaux d'avant la régression tandis que l'eau d'OutRun reste sans artefacts. De futurs travaux pourraient explorer si une solution au niveau du shader peut maintenir BlueToAlpha actif pour tous les jeux sans la surcharge de copie, mais le drapeau actuel offre un remède sûr et ciblé."
+    }
+  ]
+}

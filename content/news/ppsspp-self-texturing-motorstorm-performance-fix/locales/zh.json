@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-self-texturing-motorstorm-performance-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP 将 MotorStorm 每帧渲染目标拷贝次数从 31 次降至 2 次",
+  "summary": "新的兼容性标志让 PPSSPP 能在 MotorStorm 的 30 条降采样条带间复用单次渲染目标拷贝，大幅缩减移动 GPU 上的帧时间。顶点解码器现可追踪浮点 UV 边界，使 JIT 明确知晓每次绘制读取的像素范围。",
+  "heroAlt": "一台银色 PlayStation Portable 掌机静置于深色表面，其宽屏 LCD 在柔和的顶光下显示着 XMB 菜单。",
+  "searchKeywords": [
+    "PPSSPP",
+    "MotorStorm",
+    "self-texturing (自纹理)",
+    "render target (渲染目标)",
+    "performance (性能)",
+    "Vulkan",
+    "OpenGL",
+    "emulation (模拟)"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP 拉取请求 #23399",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "为何 MotorStorm 要将整帧复制 31 次"
+    },
+    {
+      "type": "paragraph",
+      "text": "MotorStorm: Arctic Edge 使用 30 条水平条带就地对帧进行降采样。每条条带发起一次绘制，从渲染目标读取并写回缩小版本，条带之间插入 TEXFLUSH 以使前一条带的输出对下一条带可见。PPSSPP 的自纹理逻辑将每次此类绘制视为需要一份全新的整个渲染目标拷贝，因为顶点解码器的 JIT 路径未记录浮点格式纹理坐标的 UV 边界。缺少这些边界，模拟器无法知晓绘制实际触及目标的哪一部分，只能退回到复制全部内容。游戏每帧还会让 GPU 停顿以读回阴影贴图，因此拷贝开销直接计入帧时间。"
+    },
+    {
+      "type": "heading",
+      "text": "追踪浮点 UV 边界并共享单次拷贝"
+    },
+    {
+      "type": "paragraph",
+      "text": "修复分两部分。首先，VertexDecoder::UpdateFloatThroughBounds 现会在解码后扫描原始顶点缓冲区，记录浮点通透模式 UV 的最小和最大 U、V 值，使 JIT 与解释器对绘制读取的精确像素区域达成一致。其次，新的兼容性标志 SelfTextureShareCopy 改变了帧缓冲区管理器的行为：不再在每次 TEXFLUSH 时丢弃拷贝，而是保留一份完整目标拷贝，仅将拷贝生成后被覆写的区域标记为失效。该标志还会强制开启 SelfTextureCopyTracksDraws，因为管理器需知晓新绘制落在何处。对 MotorStorm 而言，这将每帧拷贝次数从 31 次降至两次——第一条条带一次，最后一条条带写入后一次。"
+    },
+    {
+      "type": "heading",
+      "text": "移动 GPU 上的实测帧时间下降"
+    },
+    {
+      "type": "paragraph",
+      "text": "该 PR 给出了三款手机 GPU 在 3× 渲染分辨率下的每帧毫秒数。Mali-G57 上 Vulkan 从 50.9 ms 降至 25.5 ms，OpenGL 从 44.5 ms 降至 26.9 ms。Adreno 630 上 Vulkan 从 61.7 ms 降至 52.0 ms，OpenGL 从 66.1 ms 降至 55.1 ms。Adreno 615 OpenGL 从 93.0 ms 优化至 72.5 ms，其 Vulkan 结果大体持平。增益几乎完全来自消除每帧 30 次全帧纹理上传；GPU 为读回阴影而停顿的情况保持不变。《Burnout Dominator》、《Burnout Legends》与《Need for Speed Shift》行为也有变化——它们现在改为生成许多小拷贝而非少量大拷贝——其帧转储在镜头光晕和光照方面更接近 PSP 参考图像。"
+    },
+    {
+      "type": "heading",
+      "text": "兼容性标志的适用范围与验证"
+    },
+    {
+      "type": "paragraph",
+      "text": "SelfTextureShareCopy 在 compat.ini 中为七个 MotorStorm: Arctic Edge 区域 ID（UCES01250、UCAS40266、UCUS98743、UCKS45124、UCJS10104、NPJG00047）启用。该标志默认关闭，因为共享拷贝逻辑依赖精确的绘制边界；若游戏的 UV 追踪错误，可能会读取陈旧像素。TestVertexJit.cpp 中的单元测试已更新，以验证浮点通透模式边界在解释器与 JIT 间现已一致。PR 中未测试 D3D11 与 Metal 后端，因此在将该标志扩展到其他标题前应先检查其行为。用户可通过对比修改前后 MotorStorm 比赛中的帧时间，或检查帧转储确认自纹理拷贝仅出现两次而非 31 次，来验证修复效果。"
+    }
+  ]
+}

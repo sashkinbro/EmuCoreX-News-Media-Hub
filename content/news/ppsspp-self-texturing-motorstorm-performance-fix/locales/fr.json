@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-self-texturing-motorstorm-performance-fix",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP réduit les copies de cible de rendu MotorStorm de 31 à 2 par image",
+  "summary": "Un nouveau drapeau de compatibilité permet à PPSSPP de réutiliser une seule copie de cible de rendu sur les 30 bandes de sous-échantillonnage de MotorStorm, réduisant drastiquement le temps d'image sur les GPU mobiles. Le décodeur de sommets suit désormais les bornes UV float afin que le JIT sache exactement quels pixels chaque dessin lit.",
+  "heroAlt": "Une console PlayStation Portable argentée reposant sur une surface sombre, son écran LCD panoramique affichant le menu XMB sous un éclairage zénithal doux.",
+  "searchKeywords": [
+    "PPSSPP",
+    "MotorStorm",
+    "self-texturing",
+    "auto-texturage",
+    "render target",
+    "cible de rendu",
+    "performance",
+    "Vulkan",
+    "OpenGL",
+    "emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "Pull request PPSSPP #23399",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Pourquoi MotorStorm copiait l'image entière 31 fois"
+    },
+    {
+      "type": "paragraph",
+      "text": "MotorStorm: Arctic Edge sous-échantillonne son image sur place à l'aide de 30 bandes horizontales. Chaque bande émet un dessin qui lit depuis la cible de rendu et réécrit une version plus petite, avec un TEXFLUSH entre les bandes pour rendre la sortie de la bande précédente visible par la suivante. La logique d'auto-texturage de PPSSPP traitait chaque tel dessin comme nécessitant une nouvelle copie de la cible de rendu entière, car les chemins JIT du décodeur de sommets n'enregistraient pas les bornes UV pour les coordonnées de texture au format float. Sans ces bornes, l'émulateur ne pouvait pas savoir quelle partie de la cible un dessin touchait réellement, il se rabattait donc sur la copie de tout. Le jeu bloque également le GPU chaque image pour relire sa carte d'ombres, si bien que la surcharge de copie allait directement dans le temps d'image."
+    },
+    {
+      "type": "heading",
+      "text": "Suivi des bornes UV float et partage d'une seule copie"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correction comporte deux parties. Premièrement, VertexDecoder::UpdateFloatThroughBounds analyse désormais le tampon de sommets brut après le décodage et enregistre les valeurs minimales et maximales de U et V pour les UV en mode through float, afin que le JIT et l'interpréteur s'accordent sur la région exacte de pixels qu'un dessin lit. Deuxièmement, un nouveau drapeau de compatibilité SelfTextureShareCopy modifie le comportement du gestionnaire de framebuffer : au lieu de jeter la copie à chaque TEXFLUSH, il conserve une copie complète de la cible et n'invalide que les régions qui ont été écrasées depuis la prise de la copie. Le drapeau force également SelfTextureCopyTracksDraws à activé, car le gestionnaire doit savoir où de nouveaux dessins ont atterri. Pour MotorStorm, cela réduit les copies de 31 à deux par image — une pour la première bande, une après que la dernière bande a écrit."
+    },
+    {
+      "type": "heading",
+      "text": "Baisses mesurées du temps d'image sur GPU mobiles"
+    },
+    {
+      "type": "paragraph",
+      "text": "La PR inclut des chiffres en millisecondes par image à une résolution de rendu 3× sur trois GPU de téléphone. Sur un Mali-G57, Vulkan passe de 50,9 ms à 25,5 ms et OpenGL de 44,5 ms à 26,9 ms. L'Adreno 630 voit Vulkan passer de 61,7 ms à 52,0 ms et OpenGL de 66,1 ms à 55,1 ms. L'Adreno 615 OpenGL s'améliore de 93,0 ms à 72,5 ms, tandis que son résultat Vulkan reste à peu près stable. Les gains proviennent presque entièrement de l'élimination de 30 téléchargements de texture plein écran par image ; le blocage GPU pour la relecture d'ombres reste inchangé. Burnout Dominator, Burnout Legends et Need for Speed Shift changent également de comportement — ils effectuent désormais de nombreuses petites copies au lieu de quelques grandes — et leurs vidages d'image se rapprochent des images de référence PSP pour les reflets d'objectif et l'éclairage."
+    },
+    {
+      "type": "heading",
+      "text": "Portée et vérification du drapeau de compatibilité"
+    },
+    {
+      "type": "paragraph",
+      "text": "SelfTextureShareCopy est activé dans compat.ini pour sept identifiants régionaux de MotorStorm: Arctic Edge (UCES01250, UCAS40266, UCUS98743, UCKS45124, UCJS10104, NPJG00047). Le drapeau est désactivé par défaut car la logique de copie partagée repose sur des bornes de dessin précises ; si le suivi UV d'un jeu est incorrect, il pourrait lire des pixels obsolètes. Le test unitaire dans TestVertexJit.cpp a été mis à jour pour vérifier que les bornes du mode through float correspondent désormais entre l'interpréteur et le JIT. Les backends D3D11 et Metal n'ont pas été testés dans la PR, leur comportement doit donc être vérifié avant d'étendre le drapeau à d'autres titres. Les utilisateurs peuvent confirmer la correction en comparant les temps d'image dans les courses de MotorStorm avant et après le changement, ou en inspectant un vidage d'image pour constater que seules deux copies d'auto-texturage apparaissent au lieu de 31."
+    }
+  ]
+}

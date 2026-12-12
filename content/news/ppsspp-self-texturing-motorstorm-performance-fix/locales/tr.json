@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-self-texturing-motorstorm-performance-fix",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP, MotorStorm Render Target Kopyalarını Kare Başına 31'den 2'ye İndirdi",
+  "summary": "Yeni bir uyumluluk bayrağı, PPSSPP'nin MotorStorm'un 30 downscale strip'i boyunca tek bir render target kopyasını yeniden kullanmasına izin vererek, mobil GPU'larda kare süresini büyük ölçüde kısaltıyor. Vertex decoder artık float UV sınırlarını takip ediyor, böylece JIT her draw'ın hangi pikselleri okuduğunu tam olarak biliyor.",
+  "heroAlt": "Koyu bir yüzeyde dinlenen gümüş renkli bir PlayStation Portable el cihazı, geniş ekranlı LCD'si yumuşak üst ışığı altında XMB menüsünü gösteriyor.",
+  "searchKeywords": [
+    "PPSSPP",
+    "MotorStorm",
+    "self-texturing",
+    "render target",
+    "performance",
+    "Vulkan",
+    "OpenGL",
+    "emulation",
+    "kendi dokulama",
+    "render hedefi"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "graphics": "Grafikler"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23399",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Neden MotorStorm Tüm Kareyi 31 Kez Kopyalıyordu"
+    },
+    {
+      "type": "paragraph",
+      "text": "MotorStorm: Arctic Edge, karesini 30 yatay strip kullanarak yerinde downscale ediyor. Her strip, render target'tan okuyan ve daha küçük bir sürümü geri yazan bir draw komutu veriyor, strip'ler arası TEXFLUSH ile önceki strip'in çıktısı bir sonrakine görünür hale getiriliyor. PPSSPP'nin self-texturing mantığı, vertex decoder'ın JIT yollarının float formatlı doku koordinatları için UV sınırlarını kaydetmemesi nedeniyle, böyle her draw'ın tüm render target'ın taze bir kopyasına ihtiyaç duyduğunu varsayıyordu. Bu sınırlar olmadan emülatör bir draw'ın hedefin hangi kısmına dokunduğunu bilemiyordu, bu yüzden her şeyi kopyalamaya geri dönüyordu. Oyun ayrıca her karede gölge haritasını okumak için GPU'yu durduruyordu, bu yüzden kopyalama maliyeti doğrudan kare süresine yansıyordu."
+    },
+    {
+      "type": "heading",
+      "text": "Float UV Sınırlarını Takip Etme ve Tek Kopyayı Paylaşma"
+    },
+    {
+      "type": "paragraph",
+      "text": "Düzeltmenin iki kısmı var. İlk olarak, VertexDecoder::UpdateFloatThroughBounds artık çözümlemeden sonra ham vertex buffer'ı tarıyor ve float through-mode UV'leri için minimum ve maksimum U ve V değerlerini kaydediyor, böylece JIT ve yorumlayıcı bir draw'ın okuduğu tam piksel bölgesi konusunda hemfikir oluyor. İkinci olarak, yeni bir compat bayrağı olan SelfTextureShareCopy, framebuffer manager'ın davranışını değiştiriyor: her TEXFLUSH'ta kopyayı atmak yerine, bir tam hedef kopyasını tutuyor ve kopya alındıktan sonra üzerine yazılan bölgeleri geçersiz kılıyor. Bayrak ayrıca SelfTextureCopyTracksDraws'ı zorunlu kılıyor, çünkü manager yeni draw'ların nereye düştüğünü bilmek zorunda. MotorStorm için bu, kare başına kopyaları 31'den ikiye indiriyor — biri ilk strip için, diğeri son strip yazdıktan sonra."
+    },
+    {
+      "type": "heading",
+      "text": "Mobil GPU'larda Ölçülen Kare Süresi Düşüşleri"
+    },
+    {
+      "type": "paragraph",
+      "text": "PR, üç telefon GPU'sunda 3× renderleme çözünürlüğünde milisaniye/kare sayıları içeriyor. Mali-G57'de Vulkan 50.9 ms'den 25.5 ms'ye, OpenGL 44.5 ms'den 26.9 ms'ye düşüyor. Adreno 630 Vulkan 61.7 ms'den 52.0 ms'ye, OpenGL 66.1 ms'den 55.1 ms'ye geliyor. Adreno 615 OpenGL 93.0 ms'den 72.5 ms'ye iyileşiyor, Vulkan sonucu ise yaklaşık olarak sabit kalıyor. Kazanımlar neredeyse tamamen kare başına 30 tam kare doku yüklemesinin ortadan kalkmasından geliyor; gölge okuma geri dönüşü için GPU durması değişmiyor. Burnout Dominator, Burnout Legends ve Need for Speed Shift de davranışı değişiyor — artık birkaç büyük kopya yerine birçok küçük kopya yapıyor — ve kare dökümleri lens flare'ler ve aydınlatma için PSP referans görüntülerine daha yaklaşıyor."
+    },
+    {
+      "type": "heading",
+      "text": "Uyumluluk Bayrağı Kapsamı ve Doğrulama"
+    },
+    {
+      "type": "paragraph",
+      "text": "SelfTextureShareCopy, compat.ini'de yedi MotorStorm: Arctic Edge bölgesel kimliği (UCES01250, UCAS40266, UCUS98743, UCKS45124, UCJS10104, NPJG00047) için etkin. Bayrak varsayılan olarak kapalıdır çünkü paylaşılan kopya mantığı doğru draw sınırlarına dayanıyor; bir oyunun UV takibi yanlışsa eski pikselleri okuyabilir. TestVertexJit.cpp'deki birim testi, float through-mode sınırlarının artık yorumlayıcı ve JIT arasında eşleştiğini doğrulamak için güncellendi. D3D11 ve Metal backend'leri PR'de test edilmedi, bu yüzden bayrak diğer başlıklara genişletilmeden önce onların davranışı kontrol edilmeli. Kullanıcılar MotorStorm yarışlarındaki kare sürelerini değişiklikten önce ve sonra karşılaştırarak veya bir kare dökümünü inceleyerek 31 yerine yalnızca iki self-texturing kopyasının göründüğünü doğrulayarak düzeltmeyi onaylayabilir."
+    }
+  ]
+}

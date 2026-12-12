@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-self-texturing-motorstorm-performance-fix",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP, MotorStorm 렌더 타겟 복사 횟수를 프레임당 31회에서 2회로 단축",
+  "summary": "새로운 호환성 플래그로 PPSSPP가 MotorStorm의 30개 다운스케일 스트립 전체에서 단일 렌더 타겟 복사본을 재사용할 수 있게 되어 모바일 GPU의 프레임 시간이 대폭 단축되었습니다. 버텍스 디코더가 이제 플로트 UV 범위를 추적하므로 JIT가 각 드로우가 읽는 픽셀을 정확히 알 수 있습니다.",
+  "heroAlt": "어두운 표면 위에 놓인 은색 PlayStation Portable 휴대용 기기, 부드러운 천장 조명 아래 와이드스크린 LCD에 XMB 메뉴가 표시되어 있습니다.",
+  "searchKeywords": [
+    "PPSSPP",
+    "MotorStorm",
+    "셀프 텍스처링",
+    "렌더 타겟",
+    "성능",
+    "Vulkan",
+    "OpenGL",
+    "에뮬레이션"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "graphics": "그래픽스"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP 풀 리퀘스트 #23399",
+    "implementation": "패치 및 리뷰"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "MotorStorm이 프레임 전체를 31번 복사했던 이유"
+    },
+    {
+      "type": "paragraph",
+      "text": "MotorStorm: Arctic Edge는 30개의 수평 스트립을 사용하여 프레임을 제자리에서 다운스케일합니다. 각 스트립은 렌더 타겟에서 읽고 더 작은 버전을 다시 쓰는 드로우를 발행하며, 스트립 사이에 TEXFLUSH를 두어 이전 스트립의 출력이 다음 스트립에 보이도록 합니다. PPSSPP의 셀프 텍스처링 로직은 이러한 모든 드로우가 전체 렌더 타겟의 새로운 복사본을 필요로 하는 것으로 처리했는데, 버텍스 디코더의 JIT 경로가 플로트 형식 텍스처 좌표의 UV 범위를 기록하지 않았기 때문입니다. 이 범위가 없으면 에뮬레이터는 드로우가 실제로 타겟의 어느 부분을 건드리는지 알 수 없어 전체를 복사하는 것으로 대체했습니다. 게임은 또한 매 프레임마다 GPU를 정지시켜 섀도 맵을 읽어오므로, 복사 오버헤드가 그대로 프레임 시간에 반영되었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "플로트 UV 범위 추적 및 단일 복사본 공유"
+    },
+    {
+      "type": "paragraph",
+      "text": "수정은 두 부분으로 구성됩니다. 첫째, VertexDecoder::UpdateFloatThroughBounds가 디코딩 후 원시 버텍스 버퍼를 스캔하여 플로트 스루 모드 UV의 최소 및 최대 U, V 값을 기록하므로 JIT와 인터프리터가 드로우가 읽는 정확한 픽셀 영역에 동의합니다. 둘째, 새로운 호환성 플래그 SelfTextureShareCopy가 프레임버퍼 관리자의 동작을 변경합니다: 매 TEXFLUSH마다 복사본을 폐기하는 대신, 하나의 전체 타겟 복사본을 유지하고 복사본 생성 이후 덮어씌워진 영역만 무효화합니다. 이 플래그는 SelfTextureCopyTracksDraws도 강제로 켜는데, 관리자가 새 드로우가 어디에 착륙했는지 알아야 하기 때문입니다. MotorStorm의 경우 이로 인해 프레임당 복사 횟수가 31회에서 2회로 줄어듭니다 — 첫 번째 스트립용 하나, 마지막 스트립이 쓴 후 하나."
+    },
+    {
+      "type": "heading",
+      "text": "모바일 GPU에서 측정된 프레임 시간 감소"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 PR에는 3배 렌더링 해상도에서 세 개의 폰 GPU에 대한 프레임당 밀리초 수치가 포함되어 있습니다. Mali-G57에서 Vulkan은 50.9ms에서 25.5ms로, OpenGL은 44.5ms에서 26.9ms로 감소했습니다. Adreno 630은 Vulkan 61.7ms에서 52.0ms로, OpenGL 66.1ms에서 55.1ms로 개선되었습니다. Adreno 615 OpenGL은 93.0ms에서 72.5ms로 향상되었으나, Vulkan 결과는 대략 비슷합니다. 이득은 프레임당 30회의 전체 프레임 텍스처 업로드를 제거한 데서 거의 전적으로 옵니다; 섀도 읽기 반환을 위한 GPU 정지는 그대로입니다. Burnout Dominator, Burnout Legends, Need for Speed Shift도 동작이 변경되어 — 이제 몇 개의 큰 복사본 대신 많은 작은 복사본을 만듭니다 — 이들의 프레임 덤프가 렌즈 플레어와 조명에 대해 PSP 참조 이미지에 더 가까워졌습니다."
+    },
+    {
+      "type": "heading",
+      "text": "호환성 플래그 범위 및 검증"
+    },
+    {
+      "type": "paragraph",
+      "text": "SelfTextureShareCopy는 compat.ini에서 일곱 개의 MotorStorm: Arctic Edge 지역 ID(UCES01250, UCAS40266, UCUS98743, UCKS45124, UCJS10104, NPJG00047)에 대해 활성화되어 있습니다. 이 플래그는 기본적으로 꺼져 있는데, 공유 복사 로직이 정확한 드로우 범위에 의존하기 때문입니다; 게임의 UV 추적이 잘못되면 오래된 픽셀을 읽을 수 있습니다. TestVertexJit.cpp의 단위 테스트가 업데이트되어 플로트 스루 모드 범위가 이제 인터프리터와 JIT 사이에서 일치하는지 검증합니다. D3D11과 Metal 백엔드는 PR에서 테스트되지 않았으므로, 플래그를 다른 타이틀로 확장하기 전에 이들의 동작을 확인해야 합니다. 사용자는 MotorStorm 레이스의 변경 전후 프레임 시간을 비교하거나, 프레임 덤프를 검사하여 31개 대신 2개의 셀프 텍스처링 복사본만 나타나는지 확인함으로써 수정을 검증할 수 있습니다."
+    }
+  ]
+}

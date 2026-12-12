@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-blue-to-alpha-out-run-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Restores OpenGL Performance for Split/Second and DiRT 2 After OutRun 2006 Fix",
+  "summary": "A targeted compatibility flag now limits a framebuffer fetch workaround to OutRun 2006 only, eliminating render-pass overhead that had doubled frame times in two other racing titles.",
+  "heroAlt": "A silver PlayStation Portable console resting on a dark surface, its screen showing a racing game with motion blur.",
+  "searchKeywords": [
+    "PPSSPP",
+    "OpenGL",
+    "framebuffer fetch",
+    "BlueToAlpha",
+    "OutRun 2006",
+    "Split/Second",
+    "DiRT 2",
+    "emulator performance"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23398",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "The regression behind the fix"
+    },
+    {
+      "type": "paragraph",
+      "text": "An earlier change disabled the BlueToAlpha optimization for every game that uses framebuffer fetch, because OutRun 2006: Coast to Coast needed that path to render its water mask correctly. The blanket disable had a steep side effect: Split/Second and Colin McRae: DiRT 2 both switch their render targets between 4444 and 565 formats each frame. Without BlueToAlpha, every switch forces a texture copy and an extra render pass, ballooning the OpenGL pass count from roughly 36 to 80 per frame and nearly doubling frame times on mobile GPUs such as Mali-G57 and Adreno 615."
+    },
+    {
+      "type": "heading",
+      "text": "How the new compat flag works"
+    },
+    {
+      "type": "paragraph",
+      "text": "The patch introduces a new compatibility flag, NoBlueToAlphaWithFetch, and enables it only for the three OutRun 2006 SKUs (ULES00262, ULUS10064, ULKS46087). In GPUCommonHW.cpp the BlueToAlpha logic now checks this flag: if it is set and framebuffer fetch is active, BlueToAlpha stays off; otherwise the original optimization remains available. Vulkan and OpenGL without framebuffer fetch are untouched, so the change is isolated to the exact code path that caused the regression."
+    },
+    {
+      "type": "heading",
+      "text": "Measured impact on gameplay"
+    },
+    {
+      "type": "paragraph",
+      "text": "On a Mali-G57 at 3× resolution, Split/Second frame time drops from 18.0 ms back to 12.1 ms; on an Adreno 630 it improves from 13.6 ms to 13.3 ms. DiRT 2 sees comparable gains. OutRun 2006 frame dumps are identical to the previous build, confirming the water mask still renders correctly. The two recovered titles now follow the same rendering path used by the Vulkan backend, which never suffered from the extra passes. Visual differences versus the PSP reference are limited to 4–10 intensity levels out of 255, mostly on car bodies, and fall within expected variance between backends."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and remaining scope"
+    },
+    {
+      "type": "paragraph",
+      "text": "The compat.ini entries guarantee the flag only activates for the three OutRun IDs, so no other titles are affected unless they are explicitly added later. Developers can verify the fix by comparing OpenGL frame dumps of Split/Second or DiRT 2 before and after the change, checking that pass counts return to pre-regression levels while OutRun water remains artifact-free. Future work may explore whether a shader-level solution can keep BlueToAlpha active for all games without the copy overhead, but the current flag provides a safe, targeted remedy."
+    }
+  ]
+}

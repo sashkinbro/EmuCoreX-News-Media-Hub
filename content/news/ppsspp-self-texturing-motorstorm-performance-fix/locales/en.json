@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-self-texturing-motorstorm-performance-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Cuts MotorStorm Render Target Copies From 31 to 2 Per Frame",
+  "summary": "A new compatibility flag lets PPSSPP reuse a single render target copy across MotorStorm's 30 downscale strips, slashing frame time on mobile GPUs. The vertex decoder now tracks float UV bounds so the JIT knows exactly which pixels each draw reads.",
+  "heroAlt": "A silver PlayStation Portable handheld resting on a dark surface, its widescreen LCD showing the XMB menu under soft overhead lighting.",
+  "searchKeywords": [
+    "PPSSPP",
+    "MotorStorm",
+    "self-texturing",
+    "render target",
+    "performance",
+    "Vulkan",
+    "OpenGL",
+    "emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23399",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Why MotorStorm Was Copying the Whole Frame 31 Times"
+    },
+    {
+      "type": "paragraph",
+      "text": "MotorStorm: Arctic Edge downscales its frame in place using 30 horizontal strips. Each strip issues a draw that reads from the render target and writes back a smaller version, with a TEXFLUSH between strips to make the previous strip's output visible to the next. PPSSPP's self-texturing logic treated every such draw as needing a fresh copy of the entire render target, because the vertex decoder's JIT paths did not record the UV bounds for float-format texture coordinates. Without those bounds the emulator could not know which part of the target a draw actually touched, so it fell back to copying everything. The game also stalls the GPU each frame to read back its shadow map, so the copy overhead went straight into frame time."
+    },
+    {
+      "type": "heading",
+      "text": "Tracking Float UV Bounds and Sharing One Copy"
+    },
+    {
+      "type": "paragraph",
+      "text": "The fix has two parts. First, VertexDecoder::UpdateFloatThroughBounds now scans the raw vertex buffer after decoding and records the minimum and maximum U and V values for float through-mode UVs, so the JIT and interpreter agree on the exact pixel region a draw reads. Second, a new compat flag SelfTextureShareCopy changes the framebuffer manager's behavior: instead of discarding the copy on every TEXFLUSH, it keeps one full-target copy and only invalidates the regions that have been overwritten since the copy was taken. The flag also forces SelfTextureCopyTracksDraws on, because the manager needs to know where new draws have landed. For MotorStorm this reduces the copies from 31 to two per frame — one for the first strip, one after the last strip has written."
+    },
+    {
+      "type": "heading",
+      "text": "Measured Frame Time Drops on Mobile GPUs"
+    },
+    {
+      "type": "paragraph",
+      "text": "The PR includes millisecond-per-frame numbers at 3× rendering resolution on three phone GPUs. On a Mali-G57 Vulkan drops from 50.9 ms to 25.5 ms and OpenGL from 44.5 ms to 26.9 ms. Adreno 630 sees Vulkan 61.7 ms to 52.0 ms and OpenGL 66.1 ms to 55.1 ms. Adreno 615 OpenGL improves from 93.0 ms to 72.5 ms, while its Vulkan result is roughly flat. The gains come almost entirely from eliminating 30 full-frame texture uploads per frame; the GPU stall for shadow readback remains unchanged. Burnout Dominator, Burnout Legends and Need for Speed Shift also change behavior — they now make many smaller copies instead of a few large ones — and their frame dumps move closer to PSP reference images for lens flares and lighting."
+    },
+    {
+      "type": "heading",
+      "text": "Compatibility Flag Scope and Verification"
+    },
+    {
+      "type": "paragraph",
+      "text": "SelfTextureShareCopy is enabled in compat.ini for seven MotorStorm: Arctic Edge regional IDs (UCES01250, UCAS40266, UCUS98743, UCKS45124, UCJS10104, NPJG00047). The flag is off by default because the shared-copy logic relies on accurate draw bounds; if a game's UV tracking is wrong it could read stale pixels. The unit test in TestVertexJit.cpp was updated to verify that float through-mode bounds now match between the interpreter and the JIT. D3D11 and Metal backends were not tested in the PR, so their behavior should be checked before the flag is extended to other titles. Users can confirm the fix by comparing frame times in MotorStorm's races before and after the change, or by inspecting a frame dump to see that only two self-texturing copies appear instead of 31."
+    }
+  ]
+}

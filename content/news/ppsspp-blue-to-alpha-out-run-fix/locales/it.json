@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-blue-to-alpha-out-run-fix",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP ripristina le prestazioni OpenGL per Split/Second e DiRT 2 dopo la correzione di OutRun 2006",
+  "summary": "Un flag di compatibilità mirato ora limita una soluzione alternativa per il framebuffer fetch solo a OutRun 2006, eliminando l'overhead dei render pass che aveva raddoppiato i tempi di frame in due altri titoli di corse.",
+  "heroAlt": "Una console PlayStation Portable argento appoggiata su una superficie scura, il suo schermo mostra un gioco di corse con motion blur.",
+  "searchKeywords": [
+    "PPSSPP",
+    "OpenGL",
+    "framebuffer fetch",
+    "BlueToAlpha",
+    "OutRun 2006",
+    "Split/Second",
+    "DiRT 2",
+    "prestazioni emulatore"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23398",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La regressione dietro la correzione"
+    },
+    {
+      "type": "paragraph",
+      "text": "Una modifica precedente ha disabilitato l'ottimizzazione BlueToAlpha per ogni gioco che utilizza il framebuffer fetch, perché OutRun 2006: Coast to Coast necessitava di quel percorso per rendere correttamente la maschera dell'acqua. La disabilitazione generale ha avuto un effetto collaterale grave: Split/Second e Colin McRae: DiRT 2 commutano entrambi i loro render target tra i formati 4444 e 565 a ogni frame. Senza BlueToAlpha, ogni commutazione impone una copia della texture e un render pass aggiuntivo, facendo lievitare il conteggio dei pass OpenGL da circa 36 a 80 per frame e quasi raddoppiando i tempi di frame su GPU mobili come Mali-G57 e Adreno 615."
+    },
+    {
+      "type": "heading",
+      "text": "Come funziona il nuovo flag di compatibilità"
+    },
+    {
+      "type": "paragraph",
+      "text": "La patch introduce un nuovo flag di compatibilità, NoBlueToAlphaWithFetch, e lo abilita solo per i tre SKU di OutRun 2006 (ULES00262, ULUS10064, ULKS46087). In GPUCommonHW.cpp la logica BlueToAlpha ora controlla questo flag: se è impostato e il framebuffer fetch è attivo, BlueToAlpha rimane disattivato; altrimenti l'ottimizzazione originale resta disponibile. Vulkan e OpenGL senza framebuffer fetch non vengono toccati, quindi la modifica è isolata al preciso percorso di codice che ha causato la regressione."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto misurato sul gameplay"
+    },
+    {
+      "type": "paragraph",
+      "text": "Su un Mali-G57 a risoluzione 3×, il tempo di frame di Split/Second scende da 18,0 ms a 12,1 ms; su un Adreno 630 migliora da 13,6 ms a 13,3 ms. DiRT 2 registra guadagni comparabili. I frame dump di OutRun 2006 sono identici alla build precedente, confermando che la maschera dell'acqua viene ancora renderizzata correttamente. I due titoli recuperati ora seguono lo stesso percorso di rendering utilizzato dal backend Vulkan, che non ha mai sofferto dei passaggi aggiuntivi. Le differenze visive rispetto al riferimento PSP sono limitate a 4-10 livelli di intensità su 255, principalmente sulle carrozzerie, e rientrano nella varianza attesa tra backend."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e ambito rimanente"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le voci in compat.ini garantiscono che il flag si attivi solo per i tre ID di OutRun, quindi nessun altro titolo viene influenzato a meno che non venga aggiunto esplicitamente in seguito. Gli sviluppatori possono verificare la correzione confrontando i frame dump OpenGL di Split/Second o DiRT 2 prima e dopo la modifica, controllando che i conteggi dei pass tornino ai livelli pre-regressione mentre l'acqua di OutRun rimanga priva di artefatti. Lavori futuri potrebbero esplorare se una soluzione a livello di shader possa mantenere BlueToAlpha attivo per tutti i giochi senza l'overhead della copia, ma il flag attuale fornisce un rimedio sicuro e mirato."
+    }
+  ]
+}

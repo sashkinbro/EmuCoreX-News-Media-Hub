@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-blue-to-alpha-out-run-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP 在修复 OutRun 2006 后恢复了 Split/Second 和 DiRT 2 的 OpenGL 性能",
+  "summary": "一个有针对性的兼容性标志现在将帧缓冲区获取变通方案仅限于 OutRun 2006，消除了导致另外两款赛车游戏帧时间翻倍的渲染通道开销。",
+  "heroAlt": "一台银色的 PlayStation Portable 掌机放置在深色表面上，屏幕显示着一款带有动态模糊的赛车游戏。",
+  "searchKeywords": [
+    "PPSSPP",
+    "OpenGL",
+    "帧缓冲区获取",
+    "BlueToAlpha",
+    "OutRun 2006",
+    "Split/Second",
+    "DiRT 2",
+    "模拟器性能"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23398",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "修复背后的回归问题"
+    },
+    {
+      "type": "paragraph",
+      "text": "早先的一个更改为所有使用帧缓冲区获取的游戏禁用了 BlueToAlpha 优化，因为 OutRun 2006: Coast to Coast 需要该路径才能正确渲染水面遮罩。这种全面禁用产生了严重的副作用：Split/Second 和 Colin McRae: DiRT 2 每帧都会在 4444 和 565 格式之间切换渲染目标。没有 BlueToAlpha，每次切换都会强制进行纹理复制和额外的渲染通道，导致 OpenGL 通道数从每帧约 36 个激增至 80 个，并在 Mali-G57 和 Adreno 615 等移动 GPU 上使帧时间几乎翻倍。"
+    },
+    {
+      "type": "heading",
+      "text": "新兼容性标志的工作原理"
+    },
+    {
+      "type": "paragraph",
+      "text": "该补丁引入了一个新的兼容性标志 NoBlueToAlphaWithFetch，并仅为三个 OutRun 2006 SKU（ULES00262、ULUS10064、ULKS46087）启用它。在 GPUCommonHW.cpp 中，BlueToAlpha 逻辑现在会检查此标志：如果该标志被设置且帧缓冲区获取处于活动状态，则 BlueToAlpha 保持关闭；否则原始优化仍可用。未使用帧缓冲区获取的 Vulkan 和 OpenGL 不受影响，因此该更改仅隔离到导致回归的确切代码路径。"
+    },
+    {
+      "type": "heading",
+      "text": "对游戏体验的实测影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "在 3× 分辨率下的 Mali-G57 上，Split/Second 的帧时间从 18.0 ms 降回 12.1 ms；在 Adreno 630 上，从 13.6 ms 改善至 13.3 ms。DiRT 2 也获得了类似的提升。OutRun 2006 的帧转储与之前的构建版本完全一致，确认水面遮罩仍能正确渲染。这两款恢复的游戏现在遵循与 Vulkan 后端相同的渲染路径，后端从未遭受额外通道的影响。与 PSP 参考版相比，视觉差异仅限于 255 级强度中的 4-10 级，主要出现在车身上，属于后端间预期的差异范围。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与剩余工作范围"
+    },
+    {
+      "type": "paragraph",
+      "text": "compat.ini 条目确保该标志仅针对这三个 OutRun ID 激活，因此除非后续显式添加，否则不会影响其他标题。开发者可以通过对比 Split/Second 或 DiRT 2 在更改前后的 OpenGL 帧转储来验证修复，检查通道数是否恢复到回归前的水平，同时 OutRun 的水面渲染保持无伪影。未来的工作可能会探索着色器级解决方案，以在不产生复制开销的情况下让 BlueToAlpha 对所有游戏保持启用，但目前的标志提供了一个安全、有针对性的补救措施。"
+    }
+  ]
+}
