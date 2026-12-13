@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-sas-audio-mix-synchronization-fix",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP corrige la condición de carrera del hilo de audio SAS que provoca crepitaciones",
+  "summary": "Una carrera entre el hilo de mezcla SAS y la reproducción de canales de audio provocaba clics audibles cada 2048 muestras. La corrección garantiza que las mezclas SAS se completen antes de que los canales lean el búfer.",
+  "heroAlt": "Una consola portátil PlayStation Portable plateada reposando sobre una superficie oscura, mostrando su parte frontal con controles y bisel de pantalla",
+  "searchKeywords": [
+    "PPSSPP",
+    "audio",
+    "SAS",
+    "sincronización de hilos",
+    "corrección de crepitaciones",
+    "precisión de emulación",
+    "Gradius Collection"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23440",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La condición de carrera detrás de las crepitaciones"
+    },
+    {
+      "type": "paragraph",
+      "text": "Cuando el hilo de mezcla SAS (Sound Audio System) se ejecuta concurrentemente con la reproducción de canales de audio, aparece un desfase de tiempo. Juegos como Gradius Collection recargan sus búferes de audio inmediatamente después de que retorna una llamada de salida bloqueante, pero el hilo SAS aún puede estar escribiendo la siguiente mezcla. Los canales de audio leen entonces datos escritos parcialmente para los primeros uno o dos bloques de 64 muestras de cada búfer. Esto produce un clic agudo cada 2048 muestras — más perceptible en efectos de sonido transitorios que en música sostenida. El problema se volvió visible para el usuario después de que PPSSPP 2.0 habilitara el hilo SAS de forma predeterminada, lo que generó informes de crepitaciones en dispositivos como el Galaxy S26+."
+    },
+    {
+      "type": "heading",
+      "text": "Esperar a que termine la mezcla"
+    },
+    {
+      "type": "paragraph",
+      "text": "El parche añade un único punto de sincronización al inicio de `__AudioUpdate`. Antes de que el mezclador comience a combinar los datos de los canales, ahora llama a `__SasWaitForMix()`, una primitiva existente que bloquea hasta que se complete cualquier operación de mezcla SAS en cola. Esto garantiza que el búfer del juego contenga una mezcla completamente escrita antes de que los canales comiencen a leerla. El cambio es mínimo — cinco líneas que incluyen un comentario y la nueva inclusión de `sceSas.h` — y reutiliza la infraestructura de coordinación de hilos ya establecida en lugar de introducir nuevos bloqueos o colas."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en la jugabilidad y la compatibilidad"
+    },
+    {
+      "type": "paragraph",
+      "text": "Los jugadores deberían escuchar efectos de sonido limpios en títulos que transmiten audio a través de mezclas SAS, siendo Gradius Collection el caso confirmado principal. Dado que la corrección solo ordena el trabajo existente — no cambia tasas de muestreo, remuestreo ni matemáticas de mezcla — la reproducción de música y otras rutas de audio permanecen sin afectar. La configuración de desarrollador que alterna el hilo SAS ya no modifica la salida audible, alineando los caminos de código con hilo y de un solo hilo. El riesgo de regresión es bajo, pero cualquier juego que dependa de una sincronización precisa entre SAS y canales debería probarse."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y consideraciones futuras"
+    },
+    {
+      "type": "paragraph",
+      "text": "La corrección puede verificarse ejecutando Gradius Collection (o títulos similares con uso intensivo de SAS) con el hilo SAS habilitado y escuchando el patrón característico de clics cada 2048 muestras en los efectos de sonido. Las pruebas automatizadas podrían capturar la salida del mezclador y comprobar discontinuidades en los límites del búfer. Si otros juegos presentan síntomas similares, probablemente compartan el mismo patrón de recarga de búfer y se beneficiarán de la misma sincronización. No se describen más cambios en la solicitud de extracción."
+    }
+  ]
+}

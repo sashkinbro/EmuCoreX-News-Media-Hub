@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-unified-memory-page-map-strict-access",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Unifies Memory Page Tracking and Enforces Strict Guest Access",
+  "summary": "A merged pull request replaces three separate memory bitmaps with a single page map, makes invalid guest accesses fatal, and maps read-only memory blocks as truly read-only for the emulated application.",
+  "heroAlt": "A PlayStation Vita handheld console resting on a dark surface, showing its OLED screen and dual analog sticks.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "memory management",
+    "page mapping",
+    "access control",
+    "kernel emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4598",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Fragmented page state made reasoning about memory difficult"
+    },
+    {
+      "type": "paragraph",
+      "text": "Before this change the emulator kept three independent data structures for every 4 KiB page: an allocator bitmap, a separate bitmap that marked pages unmapped from the guest, and a mutex-protected set of host pages that were write-protected. Any operation that needed to know whether the guest could read, write, or even see a page had to consult multiple places, increasing the chance of inconsistencies and making the fault handler more complex than necessary."
+    },
+    {
+      "type": "heading",
+      "text": "Single byte per page encodes permissions and protection"
+    },
+    {
+      "type": "paragraph",
+      "text": "The new design collapses those three structures into one atomic byte array. Two low bits store a MemPerm value — none, read-only, or read-write — describing what the guest may do with the page, while a third bit flags whether a protection (such as mprotect) currently holds the page back from the host. Allocation functions no longer map pages automatically; callers now invoke map_to_guest with the desired permission, and copy_to_guest refuses to write unless the range is writable. The fault handler’s two write-protected branches merge into one, and a new helper, is_writable_addr_len, lets subsystems check write access in a single call."
+    },
+    {
+      "type": "heading",
+      "text": "Invalid accesses now crash the emulated title instead of silently continuing"
+    },
+    {
+      "type": "paragraph",
+      "text": "Previously a load or store to an address the guest had no access to was merely logged; the load returned zero and execution continued. That behavior hid bugs in homebrew and commercial titles and diverged from real hardware, where such accesses raise a data abort that terminates the process. The PR makes those accesses fatal: the JIT halts execution with a fault code, and the autotest suite now marks the four data-abort tests as passing. Several kernel exports — sceKernelGetMemBlockBase, sceKernelPollEventFlag, sceKernelCancelSema, and sceKernelGetThreadExitStatus — were also fixed to return SCE_KERNEL_ERROR_INVALID_MEMORY_ACCESS when they cannot write their output, instead of ignoring the failure. sceKernelGetSystemTime gains a proper implementation at the same time."
+    },
+    {
+      "type": "heading",
+      "text": "Read-only memory blocks are now enforced for the guest"
+    },
+    {
+      "type": "paragraph",
+      "text": "Block types whose user-access field is read-only — USER_MAIN_R, USER_CDRAM_R, and the shared font blocks — are mapped with MemPerm::ReadOnly so the emulated application cannot modify them. The host side keeps the pages writable so HLE code can still fill them during loading. This matches the Vita’s memory protection model more closely and prevents titles from accidentally or intentionally corrupting read-only segments. Developers can verify the change by running the updated autotest suite (commit 1d4fc16) and by checking that homebrew which writes to read-only sections now crashes instead of succeeding silently."
+    }
+  ]
+}

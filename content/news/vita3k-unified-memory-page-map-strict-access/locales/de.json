@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-unified-memory-page-map-strict-access",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K vereint die Speicherseitenverfolgung und erzwingt strikten Gastzugriff",
+  "summary": "Ein zusammengefügter Pull Request ersetzt drei separate Speicher-Bitmaps durch eine einzige Seitenzuordnung, macht ungültige Gastzugriffe fatal und mappt schreibgeschützte Speicherblöcke für die emulierte Anwendung wirklich als schreibgeschützt.",
+  "heroAlt": "Eine PlayStation Vita Handheld-Konsole ruht auf einer dunklen Oberfläche und zeigt ihren OLED-Bildschirm und die beiden Analogsticks.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "Emulator",
+    "Speicherverwaltung",
+    "Seitenzuordnung",
+    "Zugriffskontrolle",
+    "Kernel-Emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Kern"
+  },
+  "sourceLabels": {
+    "change": "Vita3K Pull Request #4598",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Fragmentierter Seitenzustand erschwerte das Nachvollziehen der Speicherverwaltung."
+    },
+    {
+      "type": "paragraph",
+      "text": "Vor dieser Änderung führte der Emulator für jede 4 KiB große Seite drei unabhängige Datenstrukturen: ein Allocator-Bitmap, ein separates Bitmap, das Seiten markierte, die vom Gast nicht gemappt waren, und eine mutex-geschützte Menge von Host-Seiten, die schreibgeschützt waren. Jeder Vorgang, der wissen musste, ob der Gast eine Seite lesen, schreiben oder überhaupt sehen konnte, musste mehrere Stellen abfragen, was die Wahrscheinlichkeit von Inkonsistenzen erhöhte und den Fehlerbehandler unnötig komplex machte."
+    },
+    {
+      "type": "heading",
+      "text": "Ein einzelnes Byte pro Seite kodiert Berechtigungen und Schutz."
+    },
+    {
+      "type": "paragraph",
+      "text": "Das neue Design fasst diese drei Strukturen in einem atomaren Byte-Array zusammen. Zwei niederwertige Bits speichern einen MemPerm-Wert – none, read-only oder read-write –, der beschreibt, was der Gast mit der Seite tun darf, während ein drittes Bit kennzeichnet, ob ein Schutz (etwa mprotect) die Seite derzeit vom Host fernhält. Allokationsfunktionen mappen Seiten nicht mehr automatisch; Aufrufer rufen nun map_to_guest mit der gewünschten Berechtigung auf, und copy_to_guest verweigert das Schreiben, solange der Bereich nicht beschreibbar ist. Die beiden schreibgeschützten Zweige des Fehlerbehandlers werden zu einem zusammengeführt, und ein neuer Helfer, is_writable_addr_len, ermöglicht es Subsystemen, Schreibzugriff mit einem einzigen Aufruf zu prüfen."
+    },
+    {
+      "type": "heading",
+      "text": "Ungültige Zugriffe lassen den emulierten Titel jetzt abstürzen, anstatt stillschweigend fortzufahren."
+    },
+    {
+      "type": "paragraph",
+      "text": "Bisher wurde ein Lese- oder Schreibzugriff auf eine Adresse, auf die der Gast keinen Zugriff hatte, lediglich protokolliert; der Lesezugriff gab null zurück und die Ausführung wurde fortgesetzt. Dieses Verhalten verbarg Fehler in Homebrew- und kommerziellen Titeln und wich von der echten Hardware ab, wo solche Zugriffe einen Data Abort auslösen, der den Prozess beendet. Der PR macht diese Zugriffe fatal: Der JIT stoppt die Ausführung mit einem Fehlercode, und die Autotest-Suite kennzeichnet die vier Data-Abort-Tests nun als bestanden. Mehrere Kernel-Exporte – sceKernelGetMemBlockBase, sceKernelPollEventFlag, sceKernelCancelSema und sceKernelGetThreadExitStatus – wurden ebenfalls korrigiert, sodass sie SCE_KERNEL_ERROR_INVALID_MEMORY_ACCESS zurückgeben, wenn sie ihre Ausgabe nicht schreiben können, anstatt den Fehler zu ignorieren. Gleichzeitig erhält sceKernelGetSystemTime eine ordnungsgemäße Implementierung."
+    },
+    {
+      "type": "heading",
+      "text": "Schreibgeschützte Speicherblöcke werden nun für den Gast erzwungen."
+    },
+    {
+      "type": "paragraph",
+      "text": "Blocktypen, deren Benutzerzugriffsfeld schreibgeschützt ist – USER_MAIN_R, USER_CDRAM_R und die gemeinsamen Font-Blöcke – werden mit MemPerm::ReadOnly gemappt, sodass die emulierte Anwendung sie nicht verändern kann. Die Host-Seite behält die Seiten als beschreibbar bei, damit HLE-Code sie während des Ladens weiterhin befüllen kann. Dies entspricht dem Speicherschutzmodell der Vita genauer und verhindert, dass Titel schreibgeschützte Segmente versehentlich oder absichtlich beschädigen. Entwickler können die Änderung überprüfen, indem sie die aktualisierte Autotest-Suite (Commit 1d4fc16) ausführen und prüfen, dass Homebrew, das in schreibgeschützte Abschnitte schreibt, jetzt abstürzt, anstatt stillschweigend zu gelingen."
+    }
+  ]
+}

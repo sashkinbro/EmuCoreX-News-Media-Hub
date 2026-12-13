@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-unified-memory-page-map-strict-access",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K ujednolica śledzenie stron pamięci i wymusza ścisły dostęp gościa",
+  "summary": "Scalony pull request zastępuje trzy oddzielne mapy bitowe pamięci jedną mapą stron, sprawia, że nieprawidłowe dostępy gościa są fatalne, i mapuje bloki pamięci tylko do odczytu jako faktycznie tylko do odczytu dla emulowanej aplikacji.",
+  "heroAlt": "Konsola przenośna PlayStation Vita leżąca na ciemnej powierzchni, pokazująca swój ekran OLED i dwa analogowe gałki.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "zarządzanie pamięcią",
+    "mapowanie stron",
+    "kontrola dostępu",
+    "emulacja jądra"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "core": "Rdzeń"
+  },
+  "sourceLabels": {
+    "change": "Pull request Vita3K #4598",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Rozproszony stan stron utrudniał rozumowanie o pamięci."
+    },
+    {
+      "type": "paragraph",
+      "text": "Przed tą zmianą emulator przechowywał trzy niezależne struktury danych dla każdej strony 4 KiB: mapę bitową alokatora, oddzielną mapę bitową oznaczającą strony odmapowane od gościa oraz zestaw stron hosta chroniony muteksem, które były chronione przed zapisem. Każda operacja, która musiała wiedzieć, czy gość może odczytać, zapisać, a nawet zobaczyć stronę, musiała skonsultować wiele miejsc, co zwiększało szansę na niespójności i sprawiało, że obsługa błędu była bardziej złożona niż to konieczne."
+    },
+    {
+      "type": "heading",
+      "text": "Pojedynczy bajt na stronę koduje uprawnienia i ochronę."
+    },
+    {
+      "type": "paragraph",
+      "text": "Nowy projekt scala te trzy struktury w jedną atomiczną tablicę bajtów. Dwa młodsze bity przechowują wartość MemPerm — brak, tylko do odczytu lub odczytu i zapisu — opisującą, co gość może robić ze stroną, podczas gdy trzeci bit sygnalizuje, czy ochrona (tak jak mprotect) aktualnie blokuje stronę przed hostem. Funkcje alokacji nie mapują już stron automatycznie; wywołujący teraz wywołują map_to_guest z pożądanym uprawnieniem, a copy_to_guest odrzuca zapis, chyba że zakres jest zapisywalny. Dwie gałęzie chronione przed zapisem w obsłudze błędu scalają się w jedną, a nowy pomocnik is_writable_addr_len pozwala podsystemom sprawdzić dostęp do zapisu w jednym wywołaniu."
+    },
+    {
+      "type": "heading",
+      "text": "Nieprawidłowe dostępy teraz powodują awarię emulowanego tytułu zamiast cichego kontynuowania."
+    },
+    {
+      "type": "paragraph",
+      "text": "Wcześniej odczyt lub zapis pod adres, do którego gość nie miał dostępu, był jedynie logowany; odczyt zwracał zero, a wykonywanie kontynuowało się. To zachowanie ukrywało błędy w homebrew i komercyjnych tytułach oraz odstawało od prawdziwego sprzętu, gdzie takie dostępy wywołują przerwanie danych, które kończy proces. PR sprawia, że te dostępy są fatalne: JIT zatrzymuje wykonywanie z kodem błędu, a pakiet autotestów teraz oznacza cztery testy przerwania danych jako przechodzące. Kilka eksportów jądra — sceKernelGetMemBlockBase, sceKernelPollEventFlag, sceKernelCancelSema oraz sceKernelGetThreadExitStatus — zostało również naprawionych, by zwracały SCE_KERNEL_ERROR_INVALID_MEMORY_ACCESS, gdy nie mogą zapisać swojego wyniku, zamiast ignorować błąd. sceKernelGetSystemTime otrzymuje w tym samym czasie poprawną implementację."
+    },
+    {
+      "type": "heading",
+      "text": "Bloki pamięci tylko do odczytu są teraz wymuszane dla gościa."
+    },
+    {
+      "type": "paragraph",
+      "text": "Typy bloków, których pole dostępu użytkownika jest tylko do odczytu — USER_MAIN_R, USER_CDRAM_R oraz wspólne bloki czcionek — są mapowane z MemPerm::ReadOnly, dzięki czemu emulowana aplikacja nie może ich modyfikować. Strona hosta zachowuje strony jako zapisywalne, aby kod HLE wciąż mógł je wypełniać podczas ładowania. To bliżej odpowiada modelowi ochrony pamięci Vity i zapobiega przypadkowemu lub celowemu uszkodzeniu segmentów tylko do odczytu. Programiści mogą zweryfikować zmianę, uruchamiając zaktualizowany pakiet autotestów (commit 1d4fc16) oraz sprawdzając, że homebrew zapisujący do sekcji tylko do odczytu teraz ulega awarii zamiast cicho się udawać."
+    }
+  ]
+}

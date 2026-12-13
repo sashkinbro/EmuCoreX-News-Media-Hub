@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-sas-audio-mix-synchronization-fix",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Corrige Condição de Corrida da Thread de Áudio do SAS que Causa Estalos",
+  "summary": "Uma corrida entre a thread de mixagem do SAS e a reprodução dos canais de áudio causava cliques audíveis a cada 2048 amostras. A correção garante que as mixagens do SAS sejam concluídas antes que os canais leiam o buffer.",
+  "heroAlt": "Um console portátil PlayStation Portable prateado repousando sobre uma superfície escura, mostrando sua face frontal com controles e moldura da tela",
+  "searchKeywords": [
+    "PPSSPP",
+    "áudio",
+    "SAS",
+    "sincronização de thread",
+    "correção de estalos",
+    "precisão de emulação",
+    "Gradius Collection"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "audio": "Áudio"
+  },
+  "sourceLabels": {
+    "change": "Pull request #23440 do PPSSPP",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "A condição de corrida por trás dos estalos"
+    },
+    {
+      "type": "paragraph",
+      "text": "Quando a thread de mixagem do SAS (Sound Audio System) é executada simultaneamente à reprodução dos canais de áudio, surge um intervalo de tempo. Jogos como Gradius Collection recarregam seus buffers de áudio imediatamente após o retorno de uma chamada de saída bloqueante, mas a thread do SAS ainda pode estar escrevendo a próxima mixagem. Os canais de áudio então leem dados parcialmente escritos nos primeiros um ou dois blocos de 64 amostras de cada buffer. Isso produz um clique agudo a cada 2048 amostras — mais perceptível em efeitos sonoros transitórios do que em músicas contínuas. O problema tornou-se visível para o usuário após o PPSSPP 2.0 habilitar a thread do SAS por padrão, gerando relatos de estalos em dispositivos como o Galaxy S26+."
+    },
+    {
+      "type": "heading",
+      "text": "Aguardando a conclusão da mixagem"
+    },
+    {
+      "type": "paragraph",
+      "text": "O patch adiciona um único ponto de sincronização no início de `__AudioUpdate`. Antes de o mixer começar a combinar os dados dos canais, ele agora chama `__SasWaitForMix()`, uma primitiva existente que bloqueia até que qualquer operação de mixagem do SAS enfileirada seja concluída. Isso garante que o buffer do jogo contenha uma mixagem totalmente escrita antes que os canais comecem a lê-la. A alteração é mínima — cinco linhas, incluindo um comentário e o novo include para `sceSas.h` — e reaproveita a infraestrutura de coordenação de threads já estabelecida, em vez de introduzir novos locks ou filas."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto na jogabilidade e compatibilidade"
+    },
+    {
+      "type": "paragraph",
+      "text": "Os jogadores devem ouvir efeitos sonoros limpos em títulos que transmitem áudio por meio de mixagens do SAS, sendo Gradius Collection o principal caso confirmado. Como a correção apenas ordena o trabalho existente — não altera taxas de amostragem, reamostragem ou a matemática de mixagem — a reprodução de música e outros caminhos de áudio permanecem inalterados. A configuração do desenvolvedor que alterna a thread do SAS não modifica mais a saída audível, alinhando os caminhos de código com e sem thread. O risco de regressão é baixo, mas qualquer jogo que dependa de temporização precisa entre SAS e canais deve ser testado."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e considerações futuras"
+    },
+    {
+      "type": "paragraph",
+      "text": "A correção pode ser verificada executando Gradius Collection (ou títulos semelhantes que fazem uso intensivo do SAS) com a thread do SAS ativada e ouvindo o padrão característico de cliques a cada 2048 amostras nos efeitos sonoros. Testes automatizados poderiam capturar a saída do mixer e verificar descontinuidades nos limites dos buffers. Se outros jogos apresentarem sintomas semelhantes, provavelmente compartilham o mesmo padrão de recarga de buffer e se beneficiarão da mesma sincronização. Nenhuma outra alteração é descrita no pull request."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-unified-memory-page-map-strict-access",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K unifica il tracciamento delle pagine di memoria e impone un accesso guest rigoroso",
+  "summary": "Una pull request fusa sostituisce tre bitmap di memoria separate con un'unica mappa delle pagine, rende fatali gli accessi guest non validi e mappa i blocchi di memoria di sola lettura come realmente di sola lettura per l'applicazione emulata.",
+  "heroAlt": "Una console portatile PlayStation Vita appoggiata su una superficie scura, che mostra il suo schermo OLED e i due stick analogici.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulatore",
+    "gestione memoria",
+    "mappatura pagine",
+    "controllo accesso",
+    "emulazione kernel"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4598",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Lo stato frammentato delle pagine rendeva difficile il ragionamento sulla memoria"
+    },
+    {
+      "type": "paragraph",
+      "text": "Prima di questa modifica l'emulatore manteneva tre strutture dati indipendenti per ogni pagina da 4 KiB: una bitmap dell'allocatore, una bitmap separata che segnalava le pagine non mappate dal guest, e un insieme di pagine host protette da scrittura protetto da mutex. Qualsiasi operazione che avesse bisogno di sapere se il guest poteva leggere, scrivere o anche solo vedere una pagina doveva consultare più punti, aumentando il rischio di incoerenze e rendendo il gestore degli errori più complesso del necessario."
+    },
+    {
+      "type": "heading",
+      "text": "Un singolo byte per pagina codifica permessi e protezione"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il nuovo design comprime quelle tre strutture in un unico array di byte atomico. I due bit meno significativi memorizzano un valore MemPerm — none, read-only, o read-write — che descrive cosa il guest può fare con la pagina, mentre un terzo bit indica se una protezione (come mprotect) trattiene attualmente la pagina dall'host. Le funzioni di allocazione non mappano più le pagine automaticamente; i chiamanti ora invocano map_to_guest con il permesso desiderato, e copy_to_guest rifiuta di scrivere a meno che l'intervallo non sia scrivibile. I due rami protetti da scrittura del gestore degli errori si fondono in uno solo, e un nuovo helper, is_writable_addr_len, consente ai sottosistemi di verificare l'accesso in scrittura con una singola chiamata."
+    },
+    {
+      "type": "heading",
+      "text": "Gli accessi non validi ora fanno crashare il titolo emulato invece di continuare silenziosamente"
+    },
+    {
+      "type": "paragraph",
+      "text": "In precedenza un caricamento o una memorizzazione su un indirizzo a cui il guest non aveva accesso veniva semplicemente registrato; il caricamento restituiva zero e l'esecuzione proseguiva. Quel comportamento nascondeva bug in homebrew e titoli commerciali e divergeva dall'hardware reale, dove tali accessi provocano un data abort che termina il processo. La PR rende quegli accessi fatali: il JIT interrompe l'esecuzione con un codice di errore, e la suite di autotest ora segna come superati i quattro test di data abort. Diverse esportazioni del kernel — sceKernelGetMemBlockBase, sceKernelPollEventFlag, sceKernelCancelSema e sceKernelGetThreadExitStatus — sono state corrette per restituire SCE_KERNEL_ERROR_INVALID_MEMORY_ACCESS quando non possono scrivere il loro output, invece di ignorare l'errore. sceKernelGetSystemTime ottiene un'implementazione corretta nello stesso momento."
+    },
+    {
+      "type": "heading",
+      "text": "I blocchi di memoria di sola lettura sono ora applicati per il guest"
+    },
+    {
+      "type": "paragraph",
+      "text": "I tipi di blocco il cui campo di accesso utente è di sola lettura — USER_MAIN_R, USER_CDRAM_R e i blocchi font condivisi — vengono mappati con MemPerm::ReadOnly in modo che l'applicazione emulata non possa modificarli. Il lato host mantiene le pagine scrivibili così che il codice HLE possa ancora riempirli durante il caricamento. Questo corrisponde più fedelmente al modello di protezione della memoria della Vita e impedisce ai titoli di corrompere accidentalmente o intenzionalmente segmenti di sola lettura. Gli sviluppatori possono verificare la modifica eseguendo la suite di autotest aggiornata (commit 1d4fc16) e controllando che l'homebrew che scrive su sezioni di sola lettura ora vada in crash invece di riuscire silenziosamente."
+    }
+  ]
+}

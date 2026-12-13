@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-unified-memory-page-map-strict-access",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K, 메모리 페이지 추적 통합 및 엄격한 게스트 접근 적용",
+  "summary": "병합된 풀 리퀘스트가 세 개의 개별 메모리 비트맵을 단일 페이지 맵으로 대체하고, 잘못된 게스트 접근을 치명적으로 만들며, 읽기 전용 메모리 블록을 에뮬레이션된 애플리케이션에 대해 진정한 읽기 전용으로 매핑합니다.",
+  "heroAlt": "어두운 표면 위에 놓인 PlayStation Vita 휴대용 콘솔로, OLED 화면과 듀얼 아날로그 스틱이 보입니다.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "에뮬레이터",
+    "메모리 관리",
+    "페이지 매핑",
+    "접근 제어",
+    "커널 에뮬레이션"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "core": "코어"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 풀 리퀘스트 #4598",
+    "implementation": "패치 및 리뷰"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "단편화된 페이지 상태로 인해 메모리 추론이 어려웠습니다"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 변경 전에는 에뮬레이터가 4 KiB 페이지마다 세 개의 독립적인 데이터 구조를 유지했습니다: 할당자 비트맵, 게스트로부터 언매핑된 페이지를 표시하는 별도의 비트맵, 그리고 쓰기 보호된 호스트 페이지들의 뮤텍스로 보호된 집합. 게스트가 페이지를 읽거나 쓰거나 심지어 볼 수 있는지 알 필요가 있는 모든 연산은 여러 장소를 참조해야 했고, 이는 불일치의 가능성을 높이고 폴트 핸들러를 불필요하게 복잡하게 만들었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "페이지당 단일 바이트가 권한과 보호를 인코딩합니다"
+    },
+    {
+      "type": "paragraph",
+      "text": "새 설계는 이 세 구조를 하나의 원자적 바이트 배열로 통합합니다. 하위 두 비트는 MemPerm 값(없음, 읽기 전용, 읽기-쓰기)을 저장하여 게스트가 페이지로 수행할 수 있는 작업을 설명하며, 세 번째 비트는 보호(mprotect 등)가 현재 페이지를 호스트로부터 보류 중인지 표시합니다. 할당 함수는 더 이상 페이지를 자동으로 매핑하지 않으며, 호출자는 이제 원하는 권한으로 map_to_guest를 호출하고, copy_to_guest는 범위가 쓰기 가능하지 않으면 쓰기를 거부합니다. 폴트 핸들러의 두 쓰기 보호 분기가 하나로 합쳐지고, 새로운 도우미 함수인 is_writable_addr_len을 통해 서브시스템이 단일 호출로 쓰기 접근을 확인할 수 있습니다."
+    },
+    {
+      "type": "heading",
+      "text": "잘못된 접근이 이제 조용히 계속되는 대신 에뮬레이션된 타이틀을 충돌시킵니다"
+    },
+    {
+      "type": "paragraph",
+      "text": "이전에는 게스트가 접근 권한이 없는 주소에 대한 로드 또는 스토어가 단순히 기록만 되었으며, 로드는 0을 반환하고 실행이 계속되었습니다. 이 동작은 홈브루와 상용 타이틀의 버그를 숨기고, 실제 하드웨어에서는 이러한 접근이 프로세스를 종료시키는 데이터 어보트를 발생시키는 것과 달랐습니다. 이 PR은 이러한 접근을 치명적으로 만듭니다: JIT가 폴트 코드와 함께 실행을 중단하며, 자동 테스트 스위트가 이제 네 개의 데이터 어보트 테스트를 통과로 표시합니다. 여러 커널 익스포트(sceKernelGetMemBlockBase, sceKernelPollEventFlag, sceKernelCancelSema, sceKernelGetThreadExitStatus)도 출력을 쓸 수 없을 때 실패를 무시하는 대신 SCE_KERNEL_ERROR_INVALID_MEMORY_ACCESS를 반환하도록 수정되었습니다. sceKernelGetSystemTime도 동시에 적절한 구현을 얻었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "읽기 전용 메모리 블록이 이제 게스트에 대해 적용됩니다"
+    },
+    {
+      "type": "paragraph",
+      "text": "user-access 필드가 읽기 전용인 블록 타입(USER_MAIN_R, USER_CDRAM_R, 공유 폰트 블록)은 MemPerm::ReadOnly로 매핑되어 에뮬레이션된 애플리케이션이 이를 수정할 수 없습니다. 호스트 측은 페이지를 쓰기 가능하게 유지하여 HLE 코드가 로딩 중에 여전히 채울 수 있도록 합니다. 이는 Vita의 메모리 보호 모델과 더 가깝게 일치하며, 타이틀이 실수로 또는 의도적으로 읽기 전용 세그먼트를 손상시키는 것을 방지합니다. 개발자는 업데이트된 자동 테스트 스위트(커밋 1d4fc16)를 실행하고, 읽기 전용 섹션에 쓰는 홈브루가 이제 조용히 성공하는 대신 충돌하는지 확인하여 변경 사항을 검증할 수 있습니다."
+    }
+  ]
+}

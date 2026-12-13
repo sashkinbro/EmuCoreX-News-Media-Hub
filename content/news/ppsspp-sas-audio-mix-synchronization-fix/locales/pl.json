@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-sas-audio-mix-synchronization-fix",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP naprawia warunek wyścigu wątku audio SAS powodujący trzeszczenie",
+  "summary": "Warunek wyścigu między wątkiem mieszania SAS a odtwarzaniem kanałów audio powodował słyszalne kliknięcia co 2048 próbek. Naprawa gwarantuje, że mieszanie SAS zostanie zakończone przed odczytem bufora przez kanały.",
+  "heroAlt": "Srebrna konsola przenośna PlayStation Portable spoczywająca na ciemnej powierzchni, pokazująca swoją przednią stronę z kontrolkami i obramowaniem ekranu",
+  "searchKeywords": [
+    "PPSSPP",
+    "audio",
+    "SAS",
+    "synchronizacja wątków",
+    "naprawa trzeszczenia",
+    "dokładność emulacji",
+    "Gradius Collection"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Pull request PPSSPP #23440",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Warunek wyścigu stojący za trzeszczeniem"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gdy wątek mieszania SAS (Sound Audio System) działa równolegle z odtwarzaniem kanałów audio, pojawia się luka w czasie. Gry takie jak Gradius Collection natychmiast uzupełniają swoje bufory audio po powrocie z blokującego wywołania wyjściowego, ale wątek SAS może nadal pisać kolejne mieszanie. Kanały audio wtedy odczytują częściowo zapisane dane dla pierwszego jednego lub dwóch bloków 64-probkowych każdego bufora. To generuje ostre kliknięcie co 2048 próbek — najbardziej słyszalne na dźwiękach przejściowych, a nie na ciągłej muzyce. Problem stał się widoczny dla użytkowników po tym, jak PPSSPP 2.0 domyślnie włączył wątek SAS, co doprowadziło do zgłoszeń o trzeszczeniu na urządzeniach takich jak Galaxy S26+."
+    },
+    {
+      "type": "heading",
+      "text": "Oczekiwanie na zakończenie mieszania"
+    },
+    {
+      "type": "paragraph",
+      "text": "Poprawka dodaje pojedynczy punkt synchronizacji na początku funkcji `__AudioUpdate`. Zanim mikser zacznie łączyć dane kanałów, wywołuje on `__SasWaitForMix()`, istniejący prymityw, który blokuje do momentu zakończenia wszelkiej kolejkowanej operacji mieszania SAS. To gwarantuje, że bufor gry zawiera w pełni zapisane mieszanie zanim kanały zaczną je czytać. Zmiana jest minimalna — pięć linii wliczając komentarz i nowy include dla `sceSas.h` — i ponownie wykorzystuje istniejącą infrastrukturę koordynacji wątków zamiast wprowadzać nowe blokady czy kolejki."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na rozgrywkę i kompatybilność"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gracze powinni usłyszeć czyste efekty dźwiękowe w tytułach przesyłających audio przez mieszania SAS, przy czym Gradius Collection jest podstawowym potwierdzonym przypadkiem. Ponieważ naprawa jedynie uporządkowuje istniejącą pracę — nie zmienia częstotliwości próbkowania, resamplingu ani matematyki mieszania — odtwarzanie muzyki i inne ścieżki audio pozostają bez zmian. Ustawienie deweloperskie przełączające wątek SAS nie wpływa już na słyszalny output, wyrównując ścieżki kodu wielowątkowego i jednowątkowego. Ryzyko regresji jest niskie, ale każda gra polegająca na precyzyjnym czasowaniu SAS-do-kanału powinna zostać przetestowana."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i przyszłe rozważania"
+    },
+    {
+      "type": "paragraph",
+      "text": "Naprawę można zweryfikować, uruchamiając Gradius Collection (lub podobne tytuły intensywnie korzystające z SAS) z włączonym wątkiem SAS i słuchając charakterystycznego wzorca kliknięć co 2048 próbek na efektach dźwiękowych. Zautomatyzowane testy mogłyby przechwycić wyjście miksera i sprawdzić dyskontynuacje na granicach buforów. Jeśli inne gry wykazują podobne objawy, prawdopodobnie dzielą ten sam wzór uzupełniania buforów i skorzystają z tej samej synchronizacji. Pull request nie opisuje dalszych zmian."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-unified-memory-page-map-strict-access",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Bellek Sayfa Takibini Birleştirir ve Katı Konuk Erişimini Zorunlu Kılar",
+  "summary": "Birleştirilen bir pull request, üç ayrı bellek bitmap'ını tek bir sayfa haritasıyla değiştirir, geçersiz konuk erişimlerini ölümcül hale getirir ve salt okunur bellek bloklarını taklit edilen uygulama için gerçekten salt okunur olarak eşler.",
+  "heroAlt": "Koyu bir yüzeyde dinlenen bir PlayStation Vita el konsolu, OLED ekranını ve çift analog kolunu gösteriyor.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emülatör",
+    "bellek yönetimi",
+    "sayfa eşleme",
+    "erişim kontrolü",
+    "çekirdek taklidi"
+  ],
+  "categoryLabels": {
+    "emulation": "Taklit",
+    "core": "Çekirdek"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4598",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Parçalanmış sayfa durumu bellek hakkında mantık kurmayı zorlaştırıyordu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bu değişiklikten önce emülatör, her 4 KiB sayfa için üç bağımsız veri yapısını tutuyordu: bir ayırıcı bitmap'ı, konuktan eşlenmemiş sayfaları işaretleyen ayrı bir bitmap ve yazma korumalı konak sayfalarının bir mutex ile korunan kümesi. Konuğun bir sayfayı okuyup okuyamayacağını, yazıp yazmayacağını hatta görebileceğini bilmesi gereken herhangi bir işlem birden fazla yeri danışmak zorundaydı, bu da tutarsızlık ihtimalini artırıyordu ve hata işleyicisini gerekenden daha karmaşık hale getiriyordu."
+    },
+    {
+      "type": "heading",
+      "text": "Sayfa başına tek bayt izinleri ve korumayı kodlar"
+    },
+    {
+      "type": "paragraph",
+      "text": "Yeni tasarım bu üç yapıyı tek bir atomik bayt dizisinde birleştirir. İki düşük bit bir MemPerm değerini saklar — none, read-only veya read-write — bu da konuğun sayfa ile ne yapabileceğini açıklar, üçüncü bir bit ise bir korumanın (mprotect gibi) sayfayı şu anda konaktan uzak tutup tutmadığını belirtir. Ayırma işlevleri artık sayfaları otomatik olarak eşlemez; arayanlar istenen izinle map_to_guest'i çağırır ve copy_to_guest, aralık yazılabilir olmadığı sürece yazmayı reddeder. Hata işleyicisinin iki yazma korumalı dalı birleşir ve yeni bir yardımcı olan is_writable_addr_len, alt sistemlerin yazma erişimini tek bir çağrıda kontrol etmesine olanak tanır."
+    },
+    {
+      "type": "heading",
+      "text": "Geçersiz erişimler artık sessizce devam etmek yerine taklit edilen başlığı çökertiyor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Önceden konuğun erişimi olmayan bir adrese yükleme veya depolama sadece günlüğe kaydediliyordu; yükleme sıfır döndürüyordu ve yürütme devam ediyordu. Bu davranış homebrew ve ticari başlıklardaki hataları gizliyordu ve böyle erişimlerin veri durdurması (data abort) ile süreci sonlandırdığı gerçek donanımdan sapıyordu. PR bu erişimleri ölümcül hale getiriyor: JIT bir hata kodu ile yürütmeyi durduruyor ve ototest paketi artık dört veri durdurma testini geçen olarak işaretliyor. Birkaç çekirdek dışa aktarımı — sceKernelGetMemBlockBase, sceKernelPollEventFlag, sceKernelCancelSema ve sceKernelGetThreadExitStatus — çıktılarını yazamadıklarında hatayı yok saymak yerine SCE_KERNEL_ERROR_INVALID_MEMORY_ACCESS döndürecek şekilde düzeltildi. sceKernelGetSystemTime aynı anda uygun bir uygulamaya kavuştu."
+    },
+    {
+      "type": "heading",
+      "text": "Salt okunur bellek blokları artık konuk için zorunlu kılıyor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Kullanıcı erişim alanı salt okunur olan blok türleri — USER_MAIN_R, USER_CDRAM_R ve paylaşılan yazı tipi blokları — MemPerm::ReadOnly ile eşlenir böylece taklit edilen uygulama onları değiştiremez. Konak tarafı sayfaları yazılabilir tutar böylece HLE kodu yükleme sırasında onları doldurabilir. Bu, Vita'nın bellek koruma modeline daha yakından uyar ve başlıkların salt okunur segmentleri yanlışlıkla veya kasıtla bozmasını engeller. Geliştiriciler güncellenmiş ototest paketini (commit 1d4fc16) çalıştırarak ve salt okunur bölümlere yazan homebrew'ların artık sessizce başarmak yerine çöktüğünü kontrol ederek değişikliği doğrulayabilir."
+    }
+  ]
+}

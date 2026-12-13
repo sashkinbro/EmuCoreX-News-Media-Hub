@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-unified-memory-page-map-strict-access",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K sjednotí sledování stránek paměti a vynutí přísný přístup hosta",
+  "summary": "Sloučený pull request nahrazuje tři oddělené bitmapy paměti jedinou mapou stránek, činí neplatné přístupy hosta fatálními a mapuje bloky paměti pouze pro čtení jako skutečně pouze pro čtení pro emulovanou aplikaci.",
+  "heroAlt": "Rukojetná konzole PlayStation Vita ležící na tmavém povrchu, ukazující svůj OLED displej a dva analogové joysticky.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulátor",
+    "správa paměti",
+    "mapování stránek",
+    "řízení přístupu",
+    "emulace jádra"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "core": "Jádro"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4598",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Fragmentovaný stav stránek ztěžoval uvažování o paměti."
+    },
+    {
+      "type": "paragraph",
+      "text": "Před touto změnou emulátor udržoval tři nezávislé datové struktury pro každou 4 KiB stránku: bitmapu alokátoru, samostatnou bitmapu, která označovala stránky ne mapované pro hosta, a množinu hostitelských stránek chráněných mutexem, které byly chráněny proti zápisu. Jakákoli operace, která potřebovala zjistit, zda host může stránku číst, zapisovat, nebo dokonce vidět, musela konzultovat několik míst, což zvyšovalo šanci na inkonsistence a zbytečně komplikovalo obsluhu chyb."
+    },
+    {
+      "type": "heading",
+      "text": "Jeden bajt na stránku kóduje oprávnění a ochranu."
+    },
+    {
+      "type": "paragraph",
+      "text": "Nový návrh sloučí ty tři struktury do jednoho atomického bajtového pole. Dva spodní bity ukládají hodnotu MemPerm — none, read-only, nebo read-write — popisující, co host se stránkou může dělat, zatímco třetí bit signalizuje, zda ochrana (např. mprotect) v současnosti zadržuje stránku před hostitelem. Alokační funkce již ne mapují stránky automaticky; volající nyní vyvolají map_to_guest s požadovaným oprávněním, a copy_to_guest se odmítne zapisovat, pokud není rozsah zapisovatelný. Dvě větve obsluhy chyb chráněné proti zápisu se sloučí do jedné, a nový pomocník is_writable_addr_len umožňuje podsystémům ověřit přístup pro zápis jediným voláním."
+    },
+    {
+      "type": "heading",
+      "text": "Neplatné přístupy nyní způsobí pád emulovaného titulu namísto toho, aby tiše pokračovaly."
+    },
+    {
+      "type": "paragraph",
+      "text": "Dříve byl načtení nebo zápis na adresu, ke které host neměl přístup, pouze protokolován; načtení vrátilo nulu a provádění pokračovalo. Toto chování skrývalo chyby v homebrew a komerčních titulech a odchýlilo se od skutečného hardwaru, kde takové přístupy vyvolávají data abort, který proces ukončí. PR tyto přístupy činí fatálními: JIT zastaví provádění s kódem chyby, a autotestová sada nyní označuje čtyři testy data-abort jako úspěšné. Několik kernelových exportů — sceKernelGetMemBlockBase, sceKernelPollEventFlag, sceKernelCancelSema a sceKernelGetThreadExitStatus — bylo také opraveno tak, aby vracely SCE_KERNEL_ERROR_INVALID_MEMORY_ACCESS, když nemohou zapsat svůj výstup, namísto aby ignorovaly selhání. sceKernelGetSystemTime získá správnou implementaci ve stejnou chvíli."
+    },
+    {
+      "type": "heading",
+      "text": "Bloky paměti pouze pro čtení jsou nyní vynuceny pro hosta."
+    },
+    {
+      "type": "paragraph",
+      "text": "Typy bloků, jejichž pole uživatelského přístupu je pouze pro čtení — USER_MAIN_R, USER_CDRAM_R a sdílené fontové bloky — jsou mapovány s MemPerm::ReadOnly, takže emulovaná aplikace je nemůže modifikovat. Hostitelská strana udržuje stránky zapisovatelné, aby HLE kód mohl je stále naplňovat při načítání. To lépe odpovídá modelu ochrany paměti Vity a zabraňuje titulum v náhodném nebo úmyslném poškození segmentů pouze pro čtení. Vývojáři mohou změnu ověřit spuštěním aktualizované autotestové sady (commit 1d4fc16) a kontrolou, že homebrew, který zapisuje do sekcí pouze pro čtení, nyní spadne namísto aby tiše uspěl."
+    }
+  ]
+}

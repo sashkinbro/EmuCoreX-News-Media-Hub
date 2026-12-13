@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-sas-audio-mix-synchronization-fix",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP behebt SAS-Audio-Thread-Race-Condition, die Knacken verursacht",
+  "summary": "Ein Race zwischen dem SAS-Misch-Thread und der Audiokanal-Wiedergabe verursachte hörbare Klicks alle 2048 Samples. Der Fix stellt sicher, dass SAS-Mischungen abgeschlossen sind, bevor die Kanäle den Puffer lesen.",
+  "heroAlt": "Eine silberne PlayStation Portable Handheld-Konsole, die auf einer dunklen Oberfläche ruht und ihre Vorderseite mit Bedienelementen und Bildschirmrahmen zeigt",
+  "searchKeywords": [
+    "PPSSPP",
+    "Audio",
+    "SAS",
+    "Thread-Synchronisation",
+    "Knacken-Fix",
+    "Emulationsgenauigkeit",
+    "Gradius Collection"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP Pull Request #23440",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Die Race Condition hinter dem Knacken"
+    },
+    {
+      "type": "paragraph",
+      "text": "Wenn der SAS-Misch-Thread (Sound Audio System) parallel zur Audiokanal-Wiedergabe läuft, entsteht eine Zeitlücke. Spiele wie Gradius Collection füllen ihre Audio-Puffer sofort nach Rückkehr eines blockierenden Ausgabeaufrufs wieder auf, aber der SAS-Thread schreibt möglicherweise noch den nächsten Mix. Die Audiokanäle lesen dann teilweise geschriebene Daten für die ersten ein oder zwei 64-Sample-Blöcke jedes Puffers. Dies erzeugt alle 2048 Samples einen scharfen Klick — am deutlichsten bei transienten Soundeffekten und nicht bei anhaltender Musik. Das Problem wurde für Benutzer sichtbar, nachdem PPSSPP 2.0 den SAS-Thread standardmäßig aktivierte, was zu Berichten über Knacken auf Geräten wie dem Galaxy S26+ führte."
+    },
+    {
+      "type": "heading",
+      "text": "Warten auf das Ende des Mischens"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Patch fügt einen einzelnen Synchronisationspunkt am Anfang von `__AudioUpdate` hinzu. Bevor der Mixer beginnt, Kanaldaten zu kombinieren, ruft er nun `__SasWaitForMix()` auf, eine bestehende Primitive, die blockiert, bis jede in der Warteschlange stehende SAS-Mischoperation abgeschlossen ist. Dies garantiert, dass der Puffer des Spiels einen vollständig geschriebenen Mix enthält, bevor die Kanäle damit beginnen, ihn zu lesen. Die Änderung ist minimal — fünf Zeilen einschließlich eines Kommentars und des neuen Includes für `sceSas.h` — und nutzt die etablierte Thread-Koordinations-Infrastruktur wieder, anstatt neue Sperren oder Warteschlangen einzuführen."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Gameplay und Kompatibilität"
+    },
+    {
+      "type": "paragraph",
+      "text": "Spieler sollten saubere Soundeffekte in Titeln hören, die Audio über SAS-Mixes streamen, wobei Gradius Collection der primäre bestätigte Fall ist. Da der Fix nur die bestehende Arbeit ordnet — er ändert weder Sample-Raten, Resampling noch Mischmathematik — bleiben Musikwiedergabe und andere Audiopfade unbeeinflusst. Die Entwicklereinstellung, die den SAS-Thread umschaltet, verändert die hörbare Ausgabe nicht mehr, wodurch die Threaded- und Single-Threaded-Codepfade angeglichen werden. Das Regressionsrisiko ist gering, aber jedes Spiel, das auf präzises SAS-zu-Kanal-Timing angewiesen ist, sollte getestet werden."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikation und zukünftige Überlegungen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Fix kann verifiziert werden, indem man Gradius Collection (oder ähnliche SAS-lastige Titel) mit aktiviertem SAS-Thread ausführt und auf das charakteristische 2048-Sample-Klickmuster bei Soundeffekten hört. Automatisierte Tests könnten die Mixer-Ausgabe erfassen und auf Diskontinuitäten an Puffergrenzen prüfen. Wenn andere Spiele ähnliche Symptome zeigen, nutzen sie wahrscheinlich das gleiche Puffer-Nachfüllmuster und profitieren von der gleichen Synchronisation. Im Pull Request werden keine weiteren Änderungen beschrieben."
+    }
+  ]
+}

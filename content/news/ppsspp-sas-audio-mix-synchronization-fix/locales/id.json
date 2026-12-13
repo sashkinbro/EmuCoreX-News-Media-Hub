@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-sas-audio-mix-synchronization-fix",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Memperbaiki Race Condition Thread Audio SAS yang Menyebabkan Kretakan",
+  "summary": "Race antara thread pencampuran SAS dan pemutaran channel audio menyebabkan klik yang terdengar setiap 2048 sampel. Perbaikan memastikan pencampuran SAS selesai sebelum channel membaca buffer.",
+  "heroAlt": "Konsol genggam PlayStation Portable berwarna perak beristirahat di permukaan gelap, menampilkan bagian depannya dengan kontrol dan bezel layar",
+  "searchKeywords": [
+    "PPSSPP",
+    "audio",
+    "SAS",
+    "sinkronisasi thread",
+    "perbaikan kretakan",
+    "akurasi emulasi",
+    "Gradius Collection"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Pull request PPSSPP #23440",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Kondisi race di balik kretakan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ketika thread pencampuran SAS (Sound Audio System) berjalan bersamaan dengan pemutaran channel audio, muncul celah waktu. Game seperti Gradius Collection mengisi ulang buffer audio mereka segera setelah pemblokiran panggilan output kembali, tetapi thread SAS mungkin masih sedang menulis pencampuran berikutnya. Channel audio kemudian membaca data yang tertulis sebagian untuk satu atau dua blok 64-sampel pertama dari setiap buffer. Ini menghasilkan klik tajam setiap 2048 sampel — paling terasa pada efek suara transien daripada musik yang berkelanjutan. Masalah ini menjadi terlihat oleh pengguna setelah PPSSPP 2.0 mengaktifkan thread SAS secara default, yang mengarah pada laporan kretakan di perangkat seperti Galaxy S26+."
+    },
+    {
+      "type": "heading",
+      "text": "Menunggu pencampuran selesai"
+    },
+    {
+      "type": "paragraph",
+      "text": "Patch menambahkan satu titik sinkronisasi di awal `__AudioUpdate`. Sebelum mixer mulai menggabungkan data channel, ia sekarang memanggil `__SasWaitForMix()`, primitif yang sudah ada yang memblokir hingga operasi pencampuran SAS yang antre selesai. Ini menjamin buffer game menampung pencampuran yang tertulis sepenuhnya sebelum channel mulai membacanya. Perubahan ini minimal — lima baris termasuk komentar dan include baru untuk `sceSas.h` — dan menggunakan kembali infrastruktur koordinasi thread yang sudah mapan daripada memperkenalkan kunci atau antrean baru."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada gameplay dan kompatibilitas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pemain seharusnya mendengar efek suara yang bersih di judul yang men-stream audio melalui pencampuran SAS, dengan Gradius Collection sebagai kasus terkonfirmasi utama. Karena perbaikan hanya mengatur urutan pekerjaan yang sudah ada — tidak mengubah sample rate, resampling, atau matematika pencampuran — pemutaran musik dan jalur audio lain tidak terpengaruh. Pengaturan developer yang mengalihkan thread SAS tidak lagi mengubah output yang terdengar, menyelaraskan jalur kode multi-thread dan single-thread. Risiko regresi rendah, tetapi game mana pun yang mengandalkan timing SAS-ke-channel yang presisi seharusnya diuji."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan pertimbangan masa depan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perbaikan dapat diverifikasi dengan menjalankan Gradius Collection (atau judul serupa yang intensif SAS) dengan thread SAS diaktifkan dan mendengarkan pola klik 2048-sampel khas pada efek suara. Pengujian otomatis dapat menangkap output mixer dan memeriksa diskontinuitas di batas buffer. Jika game lain menunjukkan gejala serupa, kemungkinan besar mereka berbagi pola pengisian ulang buffer yang sama dan akan mendapat manfaat dari sinkronisasi yang sama. Tidak ada perubahan lebih lanjut yang dijelaskan dalam pull request."
+    }
+  ]
+}

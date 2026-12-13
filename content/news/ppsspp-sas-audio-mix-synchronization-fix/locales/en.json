@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-sas-audio-mix-synchronization-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Fixes SAS Audio Thread Race Condition Causing Crackling",
+  "summary": "A race between the SAS mixing thread and audio channel playback caused audible clicks every 2048 samples. The fix ensures SAS mixes complete before channels read the buffer.",
+  "heroAlt": "A silver PlayStation Portable handheld console resting on a dark surface, showing its front face with controls and screen bezel",
+  "searchKeywords": [
+    "PPSSPP",
+    "audio",
+    "SAS",
+    "thread synchronization",
+    "crackling fix",
+    "emulation accuracy",
+    "Gradius Collection"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23440",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "The race condition behind the crackling"
+    },
+    {
+      "type": "paragraph",
+      "text": "When the SAS (Sound Audio System) mixing thread runs concurrently with audio channel playback, a timing gap appears. Games like Gradius Collection refill their audio buffers immediately after a blocking output call returns, but the SAS thread may still be writing the next mix. The audio channels then read partially written data for the first one or two 64-sample blocks of each buffer. This produces a sharp click every 2048 samples — most noticeable on transient sound effects rather than sustained music. The issue became user-visible after PPSSPP 2.0 enabled the SAS thread by default, leading to reports of crackling on devices such as the Galaxy S26+."
+    },
+    {
+      "type": "heading",
+      "text": "Waiting for the mix to finish"
+    },
+    {
+      "type": "paragraph",
+      "text": "The patch adds a single synchronization point at the start of `__AudioUpdate`. Before the mixer begins combining channel data, it now calls `__SasWaitForMix()`, an existing primitive that blocks until any queued SAS mix operation completes. This guarantees the game's buffer holds a fully written mix before the channels start reading it. The change is minimal — five lines including a comment and the new include for `sceSas.h` — and reuses established thread-coordination infrastructure rather than introducing new locks or queues."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on gameplay and compatibility"
+    },
+    {
+      "type": "paragraph",
+      "text": "Players should hear clean sound effects in titles that stream audio through SAS mixes, with Gradius Collection being the primary confirmed case. Because the fix only orders existing work — it does not change sample rates, resampling, or mixing math — music playback and other audio paths remain unaffected. The developer setting that toggles the SAS thread no longer alters audible output, aligning the threaded and single-threaded code paths. Regression risk is low, but any game relying on precise SAS-to-channel timing should be tested."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and future considerations"
+    },
+    {
+      "type": "paragraph",
+      "text": "The fix can be verified by running Gradius Collection (or similar SAS-heavy titles) with the SAS thread enabled and listening for the characteristic 2048-sample click pattern on sound effects. Automated testing could capture the mixer output and check for discontinuities at buffer boundaries. If other games exhibit similar symptoms, they likely share the same buffer-refill pattern and will benefit from the same synchronization. No further changes are described in the pull request."
+    }
+  ]
+}

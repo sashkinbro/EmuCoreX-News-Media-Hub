@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-unified-memory-page-map-strict-access",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Menyatukan Pelacakan Halaman Memori dan Menegakkan Akses Tamu yang Ketat",
+  "summary": "Sebuah pull request yang digabungkan menggantikan tiga bitmap memori terpisah dengan satu peta halaman, membuat akses tamu yang tidak valid menjadi fatal, dan memetakan blok memori hanya-baca sebagai benar-benar hanya-baca untuk aplikasi yang diemulasi.",
+  "heroAlt": "Konsol genggam PlayStation Vita beristirahat di permukaan gelap, menampilkan layar OLED dan dual analog stick-nya.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "manajemen memori",
+    "pemetaan halaman",
+    "kontrol akses",
+    "emulasi kernel"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "core": "Inti"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4598",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Status halaman yang terfragmentasi membuat penalaran tentang memori menjadi sulit"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sebelum perubahan ini, emulator menyimpan tiga struktur data independen untuk setiap halaman 4 KiB: sebuah bitmap alokator, sebuah bitmap terpisah yang menandai halaman yang tidak dipetakan dari tamu, dan sebuah himpunan halaman host yang dilindungi mutex dan dilindungi tulis. Setiap operasi yang perlu mengetahui apakah tamu dapat membaca, menulis, atau bahkan melihat halaman harus berkonsultasi ke beberapa tempat, meningkatkan peluang inkonsistensi dan membuat penangan kesalahan lebih kompleks dari yang diperlukan."
+    },
+    {
+      "type": "heading",
+      "text": "Satu byte per halaman mengenkode izin dan proteksi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Desain baru menggabungkan ketiga struktur tersebut menjadi satu array byte atomik. Dua bit terendah menyimpan nilai MemPerm — none, read-only, atau read-write — yang mendeskripsikan apa yang dapat dilakukan tamu dengan halaman tersebut, sedangkan bit ketiga menandakan apakah sebuah proteksi (seperti mprotect) saat ini menahan halaman dari host. Fungsi alokasi tidak lagi memetakan halaman secara otomatis; pemanggil sekarang memanggil map_to_guest dengan izin yang diinginkan, dan copy_to_guest menolak menulis kecuali rentang tersebut dapat ditulis. Dua cabang write-protected pada penangan kesalahan digabung menjadi satu, dan helper baru, is_writable_addr_len, memungkinkan subsistem memeriksa akses tulis dalam satu panggilan."
+    },
+    {
+      "type": "heading",
+      "text": "Akses yang tidak valid sekarang menghentikan judul yang diemulasi alih-alih diam-diam melanjutkan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sebelumnya, load atau store ke alamat yang tidak diakses tamu hanya dicatat; load mengembalikan nol dan eksekusi berlanjut. Perilaku itu menyembunyikan bug di homebrew dan judul komersial serta menyimpang dari perangkat keras asli, di mana akses semacam itu memicu data abort yang mengakhiri proses. PR ini membuat akses tersebut fatal: JIT menghentikan eksekusi dengan kode kesalahan, dan suite autotest sekarang menandakan empat tes data-abort sebagai lulus. Beberapa ekspor kernel — sceKernelGetMemBlockBase, sceKernelPollEventFlag, sceKernelCancelSema, dan sceKernelGetThreadExitStatus — juga diperbaiki untuk mengembalikan SCE_KERNEL_ERROR_INVALID_MEMORY_ACCESS ketika mereka tidak dapat menulis output mereka, alih-alih mengabaikan kegagalan. sceKernelGetSystemTime mendapatkan implementasi yang proper pada saat yang sama."
+    },
+    {
+      "type": "heading",
+      "text": "Blok memori hanya-baca sekarang ditegakkan untuk tamu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tipe blok yang kolom user-access-nya hanya-baca — USER_MAIN_R, USER_CDRAM_R, dan blok font bersama — dipetakan dengan MemPerm::ReadOnly sehingga aplikasi yang diemulasi tidak dapat memodifikasinya. Sisi host menjaga halaman tetap dapat ditulis agar kode HLE masih dapat mengisinya selama pemuatan. Ini lebih dekat dengan model proteksi memori Vita dan mencegah judul dari merusak segmen hanya-baca secara tidak sengaja atau sengaja. Pengembang dapat memverifikasi perubahan dengan menjalankan suite autotest yang diperbarui (commit 1d4fc16) dan dengan memeriksa bahwa homebrew yang menulis ke bagian hanya-baca sekarang crash alih-alih berhasil diam-diam."
+    }
+  ]
+}

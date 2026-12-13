@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-sas-audio-mix-synchronization-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP 修复 SAS 音频线程竞态条件导致的爆音",
+  "summary": "SAS 混音线程与音频通道播放之间的竞态导致每 2048 个采样出现可听见的点击声。修复确保 SAS 混音在通道读取缓冲区前完成。",
+  "heroAlt": "一台银色的 PlayStation Portable 手持游戏机放置在深色表面上，显示其带有控制按钮和屏幕边框的正面",
+  "searchKeywords": [
+    "PPSSPP",
+    "音频",
+    "SAS",
+    "线程同步",
+    "爆音修复",
+    "模拟准确性",
+    "Gradius Collection"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "audio": "音频"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP 拉取请求 #23440",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "爆音背后的竞态条件"
+    },
+    {
+      "type": "paragraph",
+      "text": "当 SAS（Sound Audio System）混音线程与音频通道播放并发运行时，会出现时序间隙。像《Gradius Collection》这样的游戏会在阻塞输出调用返回后立即重新填充音频缓冲区，但 SAS 线程可能仍在写入下一次混音。随后音频通道会读取每个缓冲区前一两个 64 采样块的部分写入数据。这会导致每 2048 个采样产生一次尖锐的点击声——在瞬态音效上比持续音乐更明显。该问题在 PPSSPP 2.0 默认启用 SAS 线程后变得用户可感知，导致 Galaxy S26+ 等设备出现爆音报告。"
+    },
+    {
+      "type": "heading",
+      "text": "等待混音完成"
+    },
+    {
+      "type": "paragraph",
+      "text": "补丁在 `__AudioUpdate` 开头添加了一个同步点。在混音器开始合并通道数据之前，它现在会调用 `__SasWaitForMix()`，这是一个现有的原语，会阻塞直到任何排队的 SAS 混音操作完成。这确保了游戏的缓冲区在通道开始读取前已包含完全写入的混音。该改动极小——仅五行，包含一条注释和新增的 `sceSas.h` 引用——并复用了成熟的线程协调基础设施，而非引入新的锁或队列。"
+    },
+    {
+      "type": "heading",
+      "text": "对游戏体验和兼容性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "玩家在通过 SAS 混音流式传输音频的标题中应能听到清晰的音效，《Gradius Collection》是主要确认案例。由于修复仅调整现有工作的顺序——不改变采样率、重采样或混音数学——音乐播放和其他音频路径保持不受影响。切换 SAS 线程的开发者设置不再改变可听输出，使多线程和单线程代码路径保持一致。回归风险较低，但任何依赖精确 SAS 到通道时序的游戏都应进行测试。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与未来考量"
+    },
+    {
+      "type": "paragraph",
+      "text": "可通过在启用 SAS 线程的情况下运行《Gradius Collection》（或类似 SAS 密集型标题），并聆听音效上是否存在特征性的 2048 采样点击模式来验证修复。自动化测试可捕获混音器输出并检查缓冲区边界处的不连续性。如果其他游戏表现出类似症状，它们很可能共享相同的缓冲区重填模式，并将从相同的同步中受益。拉取请求中未描述进一步变更。"
+    }
+  ]
+}

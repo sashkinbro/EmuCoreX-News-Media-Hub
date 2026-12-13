@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-sas-audio-mix-synchronization-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP opravuje podmínku soutěže vlákna SAS audio způsobující kmitání",
+  "summary": "Podmínka soutěže mezi vláknem pro mixování SAS a přehráváním audio kanálů způsobila slyšitelné kliknutí každých 2048 vzorků. Oprava zajišťuje, že SAS mixy dokončí předtím, než kanály přečtou buffer.",
+  "heroAlt": "Stříbrná ruční konzole PlayStation Portable odpočívající na tmavé ploše, zobrazující svou přední stranu s ovládacími prvky a rámečkem obrazovky",
+  "searchKeywords": [
+    "PPSSPP",
+    "audio",
+    "SAS",
+    "synchronizace vláken",
+    "oprava kmitání",
+    "přesnost emulace",
+    "Gradius Collection"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23440",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Podmínka soutěže za kmitáním"
+    },
+    {
+      "type": "paragraph",
+      "text": "Když vlákno pro mixování SAS (Sound Audio System) běží souběžně s přehráváním audio kanálů, vznikne časová mezera. Hry jako Gradius Collection znovu naplňují své audio buffery hned po návratu blokujícího výstupního volání, ale vlákno SAS může stále zapisovat další mix. Audio kanály pak čtou částečně zapsaná data pro první jeden nebo dva 64-vzorkové bloky každého bufferu. To vytváří ostré kliknutí každých 2048 vzorků — nejvíce slyšitelné u přechodových zvukových efektů spíše než u udržované hudby. Problém se stal uživatelsky viditelným po tom, co PPSSPP 2.0 ve výchozím nastavení povolilo vlákno SAS, což vedlo k hlášení kmitání na zařízeních jako je Galaxy S26+."
+    },
+    {
+      "type": "heading",
+      "text": "Čekání na dokončení mixu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oprava přidává jediný synchronizační bod na začátku `__AudioUpdate`. Než mixer začne kombinovat data kanálů, nyní volá `__SasWaitForMix()`, existující primitivu, která blokuje dokud nedokončí jakákoliv zařazená operace SAS mixu. To zaručuje, že herní buffer obsahuje plně zapsaný mix předtím, než kanály začnou číst. Změna je minimální — pět řádků včetně komentáře a nového include pro `sceSas.h` — a znovu využívá stávající infrastrukturu pro koordinaci vláken místo zavádění nových zámků nebo front."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na hratelnost a kompatibilitu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hráči by měli slyšet čisté zvukové efekty v titulech, které streamují audio přes SAS mixy, wobei Gradius Collection je primárním potvrzeným případem. Protože oprava pouze uspořádává existující práci — nemění vzorkovací frekvence, resampling ani matematiku mixování — přehrávání hudby a jiné audio cesty zůstanou neovlivněny. Vývojářské nastavení, které přepíná vlákno SAS, již nemění slyšitelný výstup, čímž zarovnává vláknové a single-threaded kódové cesty. Riziko regrese je nízké, ale každá hra spoléhající na přesné SAS-to-channel časování by měla být testována."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a budoucí úvahy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Opravu lze ověřit spuštěním Gradius Collection (nebo podobných SAS-náročných titulů) s povoleným vláknem SAS a poslouchením charakteristického vzoru kliknutí 2048 vzorků u zvukových efektů. Automatizované testování by mohlo zachytit výstup mixeru a zkontrolovat nespojitosti na hranicích bufferů. Pokud jiné hry projeví podobné symptomy, pravděpodobně sdílejí stejný vzor opětovného naplňování bufferu a profitují ze stejné synchronizace. V pull requestu nejsou popsány žádné další změny."
+    }
+  ]
+}

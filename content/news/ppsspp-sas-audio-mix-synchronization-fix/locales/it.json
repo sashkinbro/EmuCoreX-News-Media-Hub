@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-sas-audio-mix-synchronization-fix",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP risolve la condizione di competizione del thread audio SAS che causa crepitio",
+  "summary": "Una competizione tra il thread di mixaggio SAS e la riproduzione dei canali audio causava clic udibili ogni 2048 campioni. La correzione garantisce che i mix SAS siano completati prima che i canali leggano il buffer.",
+  "heroAlt": "Una console portatile PlayStation Portable argentata appoggiata su una superficie scura, che mostra il suo lato anteriore con comandi e cornice dello schermo",
+  "searchKeywords": [
+    "PPSSPP",
+    "audio",
+    "SAS",
+    "sincronizzazione thread",
+    "correzione crepitio",
+    "accuratezza emulazione",
+    "Gradius Collection"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Pull request PPSSPP #23440",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La condizione di competizione all'origine del crepitio"
+    },
+    {
+      "type": "paragraph",
+      "text": "Quando il thread di mixaggio SAS (Sound Audio System) viene eseguito contemporaneamente alla riproduzione dei canali audio, si crea un intervallo di temporizzazione. Giochi come Gradius Collection riempiono nuovamente i propri buffer audio immediatamente dopo il ritorno di una chiamata di output bloccante, ma il thread SAS potrebbe ancora stare scrivendo il mix successivo. I canali audio leggono quindi dati scritti solo parzialmente per i primi uno o due blocchi da 64 campioni di ogni buffer. Ciò produce un clic netto ogni 2048 campioni — più evidente sugli effetti sonori transienti che sulla musica sostenuta. Il problema è diventato visibile agli utenti dopo che PPSSPP 2.0 ha abilitato il thread SAS per impostazione predefinita, generando segnalazioni di crepitio su dispositivi come il Galaxy S26+."
+    },
+    {
+      "type": "heading",
+      "text": "Attesa del completamento del mix"
+    },
+    {
+      "type": "paragraph",
+      "text": "La patch aggiunge un unico punto di sincronizzazione all'inizio di `__AudioUpdate`. Prima che il mixer inizi a combinare i dati dei canali, ora chiama `__SasWaitForMix()`, una primitiva esistente che blocca fino al completamento di qualsiasi operazione di mix SAS in coda. Ciò garantisce che il buffer del gioco contenga un mix completamente scritto prima che i canali inizino a leggerlo. La modifica è minima — cinque righe inclusi un commento e il nuovo include per `sceSas.h` — e riutilizza l'infrastruttura di coordinamento dei thread già consolidata invece di introdurre nuovi lock o code."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto su gameplay e compatibilità"
+    },
+    {
+      "type": "paragraph",
+      "text": "I giocatori dovrebbero sentire effetti sonori puliti nei titoli che trasmettono l'audio attraverso mix SAS, con Gradius Collection come caso principale confermato. Poiché la correzione si limita a ordinare il lavoro esistente — non modifica frequenze di campionamento, ricampionamento o matematica di mixaggio — la riproduzione musicale e gli altri percorsi audio rimangono inalterati. L'impostazione sviluppatore che attiva o disattiva il thread SAS non altera più l'output udibile, allineando i percorsi di codice single-threaded e multi-threaded. Il rischio di regressione è basso, ma qualsiasi gioco che faccia affidamento su una temporizzazione precisa tra SAS e canali dovrebbe essere testato."
+    },
+    {
+      "type": "heading",
+      "text": "Verifiche e considerazioni future"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correzione può essere verificata eseguendo Gradius Collection (o titoli simili ad alto uso di SAS) con il thread SAS abilitato e ascoltando il caratteristico pattern di clic ogni 2048 campioni sugli effetti sonori. Test automatizzati potrebbero acquisire l'output del mixer e controllare la presenza di discontinuità ai bordi dei buffer. Se altri giochi mostrano sintomi analoghi, probabilmente condividono lo stesso schema di riempimento del buffer e trarranno beneficio dalla stessa sincronizzazione. Nessulteriori modifiche sono descritte nella pull request."
+    }
+  ]
+}

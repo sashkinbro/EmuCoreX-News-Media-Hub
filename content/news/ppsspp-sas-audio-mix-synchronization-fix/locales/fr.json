@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-sas-audio-mix-synchronization-fix",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP corrige la condition de concurrence du thread audio SAS provoquant des crépitements",
+  "summary": "Une concurrence entre le thread de mixage SAS et la lecture des canaux audio provoquait des clics audibles toutes les 2048 échantillons. Le correctif garantit que les mixages SAS se terminent avant que les canaux ne lisent le tampon.",
+  "heroAlt": "Une console portable PlayStation Portable argentée posée sur une surface sombre, montrant sa face avant avec les commandes et le cadre de l'écran",
+  "searchKeywords": [
+    "PPSSPP",
+    "audio",
+    "SAS",
+    "synchronisation de thread",
+    "correction des crépitements",
+    "précision de l'émulation",
+    "Gradius Collection"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23440",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La condition de concurrence à l'origine des crépitements"
+    },
+    {
+      "type": "paragraph",
+      "text": "Lorsque le thread de mixage SAS (Sound Audio System) s'exécute en parallèle avec la lecture des canaux audio, un écart de temporisation apparaît. Les jeux comme Gradius Collection rechargent leurs tampons audio immédiatement après le retour d'un appel de sortie bloquant, mais le thread SAS peut encore être en train d'écrire le mix suivant. Les canaux audio lisent alors des données partiellement écrites pour les premiers un ou deux blocs de 64 échantillons de chaque tampon. Cela produit un clic net toutes les 2048 échantillons — plus perceptible sur les effets sonores transitoires que sur la musique soutenue. Le problème est devenu visible pour l'utilisateur après que PPSSPP 2.0 a activé le thread SAS par défaut, entraînant des rapports de crépitements sur des appareils tels que le Galaxy S26+."
+    },
+    {
+      "type": "heading",
+      "text": "Attendre la fin du mixage"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le correctif ajoute un unique point de synchronisation au début de `__AudioUpdate`. Avant que le mélangeur ne commence à combiner les données des canaux, il appelle désormais `__SasWaitForMix()`, une primitive existante qui bloque jusqu'à la fin de toute opération de mixage SAS en file d'attente. Cela garantit que le tampon du jeu contient un mixage entièrement écrit avant que les canaux ne commencent à le lire. La modification est minime — cinq lignes incluant un commentaire et le nouvel include pour `sceSas.h` — et réutilise l'infrastructure de coordination de threads établie au lieu d'introduire de nouveaux verrous ou files d'attente."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur le gameplay et la compatibilité"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les joueurs devraient entendre des effets sonores nets dans les titres qui diffusent l'audio via des mixages SAS, Gradius Collection étant le cas confirmé principal. Comme le correctif ne fait qu'ordonner le travail existant — il ne modifie pas les taux d'échantillonnage, le rééchantillonnage ni les calculs de mixage — la lecture de la musique et les autres chemins audio restent inchangés. Le paramètre développeur qui active ou désactive le thread SAS n'altère plus la sortie audible, alignant ainsi les chemins de code multithread et monothread. Le risque de régression est faible, mais tout jeu dépendant d'un minutage précis entre SAS et canaux devrait être testé."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et considérations futures"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le correctif peut être vérifié en exécutant Gradius Collection (ou des titres similaires faisant un usage intensif du SAS) avec le thread SAS activé et en écoutant le motif de clic caractéristique de 2048 échantillons sur les effets sonores. Les tests automatisés pourraient capturer la sortie du mélangeur et vérifier l'absence de discontinuités aux limites des tampons. Si d'autres jeux présentent des symptômes similaires, ils partagent probablement le même schéma de rechargement de tampon et bénéficieront de la même synchronisation. Aucune autre modification n'est décrite dans la pull request."
+    }
+  ]
+}

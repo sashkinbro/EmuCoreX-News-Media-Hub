@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-unified-memory-page-map-strict-access",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K 统一内存页面跟踪并强制执行严格的客户访问控制",
+  "summary": "一个已合并的拉取请求将三个独立的内存位图替换为单一页面映射，使无效的客户访问变为致命错误，并将只读内存块映射为对模拟应用程序真正只读。",
+  "heroAlt": "一台 PlayStation Vita 手持游戏机放置在深色表面上，显示其 OLED 屏幕和双模拟摇杆。",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "模拟器",
+    "内存管理",
+    "页面映射",
+    "访问控制",
+    "内核模拟"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "core": "核心"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 拉取请求 #4598",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "碎片化的页面状态使内存推理变得困难"
+    },
+    {
+      "type": "paragraph",
+      "text": "在此更改之前，模拟器为每个 4 KiB 页面维护三个独立的数据结构：一个分配器位图、一个标记页面从客户取消映射的单独位图，以及一个受互斥锁保护的、被写保护的主机页面集合。任何需要知道客户能否读取、写入甚至看到某个页面的操作，都必须查询多个位置，这增加了不一致的可能性，并使故障处理程序变得比必要时更复杂。"
+    },
+    {
+      "type": "heading",
+      "text": "每页面单字节编码权限与保护"
+    },
+    {
+      "type": "paragraph",
+      "text": "新设计将这三个结构折叠为一个原子字节数组。两个低位存储 MemPerm 值——无、只读或读写——描述客户可对页面执行的操作，而第三位标记某个保护（如 mprotect）当前是否将页面从主机侧阻挡。分配函数不再自动映射页面；调用者现在使用所需权限调用 map_to_guest，而 copy_to_guest 除非范围可写，否则拒绝写入。故障处理程序的两个写保护分支合并为一个，新的辅助函数 is_writable_addr_len 让子系统能在一次调用中检查写入访问。"
+    },
+    {
+      "type": "heading",
+      "text": "无效访问现在会导致模拟标题崩溃，而不是静默继续"
+    },
+    {
+      "type": "paragraph",
+      "text": "以前，对客户无权访问的地址进行加载或存储仅会被记录日志；加载返回零并继续执行。这种行为隐藏了自制软件和商业标题中的 bug，且与真实硬件不符，后者会因这类访问触发数据中止并终止进程。该 PR 使这些访问变为致命：JIT 以故障代码停止执行，自动测试套件现在将四个数据中止测试标记为通过。几个内核导出——sceKernelGetMemBlockBase、sceKernelPollEventFlag、sceKernelCancelSema 和 sceKernelGetThreadExitStatus——也被修复为在无法写入输出时返回 SCE_KERNEL_ERROR_INVALID_MEMORY_ACCESS，而不是忽略失败。sceKernelGetSystemTime 同时获得了正确的实现。"
+    },
+    {
+      "type": "heading",
+      "text": "现在对客户强制执行只读内存块"
+    },
+    {
+      "type": "paragraph",
+      "text": "用户访问字段为只读的块类型——USER_MAIN_R、USER_CDRAM_R 和共享字体块——现在使用 MemPerm::ReadOnly 映射，因此模拟应用程序无法修改它们。主机侧保持页面可写，以便 HLE 代码在加载期间仍能填充它们。这更贴近 Vita 的内存保护模型，防止标题意外或故意破坏只读段。开发者可通过运行更新后的自动测试套件（提交 1d4fc16）并检查写入只读段的自制软件现在会崩溃而非静默成功来验证该更改。"
+    }
+  ]
+}
