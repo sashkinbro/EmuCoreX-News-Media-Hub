@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-sas-audio-mix-emulation-thread-default",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Moves SAS Audio Mixing to Emulation Thread for Better Mobile Performance",
+  "summary": "The PSP emulator now mixes SAS audio on the main emulation thread by default, avoiding slow-core scheduling on phones that made the separate thread slower than inline mixing.",
+  "heroAlt": "A silver PlayStation Portable handheld console resting on a dark surface, showing its signature widescreen display and control layout.",
+  "searchKeywords": [
+    "PPSSPP",
+    "PSP emulator",
+    "audio mixing",
+    "SAS",
+    "emulation thread",
+    "mobile performance",
+    "audio emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23416",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Why the separate SAS thread became a bottleneck"
+    },
+    {
+      "type": "paragraph",
+      "text": "The original design offloaded the Sony Audio System (SAS) mix to a background thread, assuming parallel work would always help. In practice the mix is very short — only a few hundred microseconds — and the emulation thread quickly blocks waiting for it to finish. On Android phones the scheduler often places that helper thread on a low-power efficiency core, so the wait lasts longer than doing the mix inline. Benchmarks across PowerVR GE8320, Mali-G52 and Adreno 630 devices show the separate thread consistently adds 1–5 ms per frame at 1× speed, with the worst case (The 3rd Birthday on PowerVR GE8320 Vulkan) jumping from 11.6 ms to 16.9 ms."
+    },
+    {
+      "type": "heading",
+      "text": "How the change works"
+    },
+    {
+      "type": "paragraph",
+      "text": "The PR flips the default so SAS mixing runs on the emulation thread unless the user explicitly enables the new \"Mix SAS audio on a separate thread\" option in Developer Settings. The configuration key was renamed from SeparateSASThread to SASMixingThread and its default value changed from true (on multi-core devices) to false, ensuring existing users immediately benefit without editing config files. The setting takes effect the next time a game starts, and the label is currently English-only."
+    },
+    {
+      "type": "heading",
+      "text": "What players will notice"
+    },
+    {
+      "type": "paragraph",
+      "text": "Frame-time reductions of 10–30 % appear in several titles on mid-range phone GPUs, translating to smoother gameplay or lower battery draw at the same clock speed. Games that previously stuttered when the SAS thread landed on a slow core — such as The 3rd Birthday, Split/Second and Burnout Dominator — show the clearest gains. On devices with homogeneous cores (e.g., Galaxy A2 Core) the difference is negligible, within ±2 %. Desktop platforms were not benchmarked but inherit the same default; users can re-enable the thread if their workload benefits from it."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and follow-up"
+    },
+    {
+      "type": "paragraph",
+      "text": "The performance table in the PR description (corrected in follow-up #23421) provides the primary evidence; it compares 1.20.4, the old threaded path, and the new inline path across five games and two APIs on two GPU families. To verify locally, open Developer Settings, toggle \"Mix SAS audio on a separate thread\", restart a game, and observe frame-time changes in the on-screen display. No regression tests are mentioned, so users should report any audio glitches — crackling, missing voices or desync — that might indicate the inline mix is too late for certain titles."
+    }
+  ]
+}

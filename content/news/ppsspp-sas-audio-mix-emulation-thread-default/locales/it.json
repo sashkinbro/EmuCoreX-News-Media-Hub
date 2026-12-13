@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-sas-audio-mix-emulation-thread-default",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP sposta il missaggio audio SAS sul thread di emulazione per migliori prestazioni mobile",
+  "summary": "L'emulatore PSP ora missa l'audio SAS sul thread principale di emulazione per impostazione predefinita, evitando la pianificazione su core lenti sui telefoni che rendeva il thread separato più lento del missaggio inline.",
+  "heroAlt": "Una console portatile PlayStation Portable argentata appoggiata su una superficie scura, che mostra il suo caratteristico display widescreen e la disposizione dei controlli.",
+  "searchKeywords": [
+    "PPSSPP",
+    "emulatore PSP",
+    "missaggio audio",
+    "SAS",
+    "thread di emulazione",
+    "prestazioni mobile",
+    "emulazione audio"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "pull request PPSSPP #23416",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Perché il thread SAS separato è diventato un collo di bottiglia"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il design originale scaricava il missaggio del Sony Audio System (SAS) su un thread in background, assumendo che il lavoro parallelo avrebbe sempre aiutato. In pratica il missaggio è molto breve — solo poche centinaia di microsecondi — e il thread di emulazione si blocca rapidamente in attesa del suo completamento. Su telefoni Android lo scheduler colloca spesso quel thread ausiliario su un core a bassa potenza ad alta efficienza, quindi l'attesa dura più a lungo che eseguire il missaggio inline. I benchmark su dispositivi PowerVR GE8320, Mali-G52 e Adreno 630 mostrano che il thread separato aggiunge costantemente 1–5 ms per frame a velocità 1×, con il caso peggiore (The 3rd Birthday su PowerVR GE8320 Vulkan) che passa da 11,6 ms a 16,9 ms."
+    },
+    {
+      "type": "heading",
+      "text": "Come funziona la modifica"
+    },
+    {
+      "type": "paragraph",
+      "text": "La PR inverte l'impostazione predefinita in modo che il missaggio SAS venga eseguito sul thread di emulazione a meno che l'utente non abiliti esplicitamente la nuova opzione \"Mix SAS audio on a separate thread\" nelle Impostazioni sviluppatore. La chiave di configurazione è stata rinominata da SeparateSASThread a SASMixingThread e il suo valore predefinito è passato da true (su dispositivi multi-core) a false, garantendo che gli utenti esistenti ne traggano subito vantaggio senza modificare i file di configurazione. L'impostazione ha effetto alla prossima avvio di un gioco, e l'etichetta è attualmente solo in inglese."
+    },
+    {
+      "type": "heading",
+      "text": "Cosa noteranno i giocatori"
+    },
+    {
+      "type": "paragraph",
+      "text": "Riduzioni del frame-time del 10–30 % appaiono in diversi titoli su GPU per telefoni di fascia media, traducendosi in un gameplay più fluido o in un minor consumo della batteria alla stessa frequenza di clock. I giochi che prima balbettavano quando il thread SAS finiva su un core lento — come The 3rd Birthday, Split/Second e Burnout Dominator — mostrano i guadagni più evidenti. Su dispositivi con core omogenei (ad es. Galaxy A2 Core) la differenza è trascurabile, entro ±2 %. Le piattaforme desktop non sono state testate ma ereditano la stessa impostazione predefinita; gli utenti possono riabilitare il thread se il loro carico di lavoro ne trae vantaggio."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e follow-up"
+    },
+    {
+      "type": "paragraph",
+      "text": "La tabella delle prestazioni nella descrizione della PR (corretta nel follow-up #23421) fornisce la prova principale; confronta la 1.20.4, il vecchio percorso threaded e il nuovo percorso inline su cinque giochi e due API su due famiglie di GPU. Per verificare localmente, aprire le Impostazioni sviluppatore, attivare \"Mix SAS audio on a separate thread\", riavviare un gioco e osservare le variazioni del frame-time nell'on-screen display. Non sono menzionati test di regressione, quindi gli utenti dovrebbero segnalare eventuali glitch audio — crepitii, voci mancanti o desincronizzazione — che potrebbero indicare che il missaggio inline arriva troppo tardi per certi titoli."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-sas-audio-mix-emulation-thread-default",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP déplace le mixage audio SAS vers le thread d'émulation pour de meilleures performances mobiles",
+  "summary": "L'émulateur PSP mixe désormais l'audio SAS sur le thread d'émulation principal par défaut, évitant la planification sur cœur lent des téléphones qui rendait le thread séparé plus lent que le mixage en ligne.",
+  "heroAlt": "Une console portable PlayStation Portable argentée posée sur une surface sombre, affichant son écran large caractéristique et sa disposition de commandes.",
+  "searchKeywords": [
+    "PPSSPP",
+    "émulateur PSP",
+    "mixage audio",
+    "SAS",
+    "thread d'émulation",
+    "performances mobiles",
+    "émulation audio"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Demande de tirage PPSSPP #23416",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Pourquoi le thread SAS séparé est devenu un goulot d'étranglement"
+    },
+    {
+      "type": "paragraph",
+      "text": "La conception originale déchargeait le mixage du Sony Audio System (SAS) sur un thread d'arrière-plan, en supposant qu'un travail parallèle aiderait toujours. En pratique, le mixage est très court — seulement quelques centaines de microsecondes — et le thread d'émulation se bloque rapidement en attendant sa fin. Sur les téléphones Android, l'ordonnanceur place souvent ce thread auxiliaire sur un cœur d'efficacité à faible consommation, ce qui allonge l'attente par rapport à un mixage en ligne. Les benchmarks sur les appareils PowerVR GE8320, Mali-G52 et Adreno 630 montrent que le thread séparé ajoute systématiquement 1–5 ms par image à vitesse 1×, le pire cas (The 3rd Birthday sur PowerVR GE8320 Vulkan) passant de 11.6 ms à 16.9 ms."
+    },
+    {
+      "type": "heading",
+      "text": "Comment fonctionne le changement"
+    },
+    {
+      "type": "paragraph",
+      "text": "La PR inverse la valeur par défaut afin que le mixage SAS s'exécute sur le thread d'émulation, sauf si l'utilisateur active explicitement la nouvelle option « Mix SAS audio on a separate thread » dans les paramètres développeur. La clé de configuration a été renommée de SeparateSASThread en SASMixingThread et sa valeur par défaut est passée de true (sur les appareils multi-cœurs) à false, ce qui permet aux utilisateurs existants de bénéficier immédiatement du changement sans modifier les fichiers de configuration. Le paramètre prend effet au prochain démarrage d'un jeu, et son libellé est actuellement uniquement en anglais."
+    },
+    {
+      "type": "heading",
+      "text": "Ce que les joueurs remarqueront"
+    },
+    {
+      "type": "paragraph",
+      "text": "Des réductions du temps d'image de 10–30 % apparaissent dans plusieurs titres sur les GPU de téléphones milieu de gamme, ce qui se traduit par un gameplay plus fluide ou une consommation d'énergie inférieure à fréquence égale. Les jeux qui saccadaient auparavant lorsque le thread SAS se retrouvait sur un cœur lent — comme The 3rd Birthday, Split/Second et Burnout Dominator — affichent les gains les plus nets. Sur les appareils à cœurs homogènes (par exemple Galaxy A2 Core), la différence est négligeable, dans une marge de ±2 %. Les plateformes de bureau n'ont pas été testées mais héritent du même paramètre par défaut ; les utilisateurs peuvent réactiver le thread si leur charge de travail en tire profit."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et suivi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le tableau de performances dans la description de la PR (corrigé dans le suivi #23421) constitue la preuve principale ; il compare la version 1.20.4, l'ancien chemin threadé et le nouveau chemin en ligne sur cinq jeux et deux API sur deux familles de GPU. Pour vérifier localement, ouvrez les paramètres développeur, basculez « Mix SAS audio on a separate thread », redémarrez un jeu et observez les variations du temps d'image dans l'affichage à l'écran. Aucun test de régression n'est mentionné, donc les utilisateurs doivent signaler tout artefact audio — crépitements, voix manquantes ou désynchronisation — qui pourrait indiquer que le mixage en ligne arrive trop tard pour certains titres."
+    }
+  ]
+}

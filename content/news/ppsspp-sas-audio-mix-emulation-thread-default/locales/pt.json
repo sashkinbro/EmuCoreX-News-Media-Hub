@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-sas-audio-mix-emulation-thread-default",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Move a Mixagem de Áudio SAS para a Thread de Emulação para Melhor Desempenho Móvel",
+  "summary": "O emulador de PSP agora mixa o áudio SAS na thread principal de emulação por padrão, evitando o agendamento em núcleos lentos nos telefones que tornava a thread separada mais lenta que a mixagem inline.",
+  "heroAlt": "Um console portátil PlayStation Portable prateado repousando sobre uma superfície escura, mostrando sua tela widescreen característica e layout de controles.",
+  "searchKeywords": [
+    "PPSSPP",
+    "emulador PSP",
+    "mixagem de áudio",
+    "SAS",
+    "thread de emulação",
+    "desempenho móvel",
+    "emulação de áudio"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "audio": "Áudio"
+  },
+  "sourceLabels": {
+    "change": "Pull request #23416 do PPSSPP",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Por que a thread separada do SAS se tornou um gargalo"
+    },
+    {
+      "type": "paragraph",
+      "text": "O design original descarregava a mixagem do Sony Audio System (SAS) para uma thread em segundo plano, assumindo que o trabalho paralelo sempre ajudaria. Na prática, a mixagem é muito curta — apenas alguns centenas de microssegundos — e a thread de emulação rapidamente bloqueia esperando sua conclusão. Em telefones Android, o escalonador frequentemente coloca essa thread auxiliar em um núcleo de eficiência de baixa potência, fazendo com que a espera dure mais do que fazer a mixagem inline. Benchmarks em dispositivos PowerVR GE8320, Mali-G52 e Adreno 630 mostram que a thread separada consistentemente adiciona 1–5 ms por quadro na velocidade 1×, com o pior caso (The 3rd Birthday no PowerVR GE8320 Vulkan) saltando de 11.6 ms para 16.9 ms."
+    },
+    {
+      "type": "heading",
+      "text": "Como a mudança funciona"
+    },
+    {
+      "type": "paragraph",
+      "text": "O PR inverte o padrão para que a mixagem do SAS rode na thread de emulação, a menos que o usuário habilite explicitamente a nova opção \"Mix SAS audio on a separate thread\" nas Configurações de Desenvolvedor. A chave de configuração foi renomeada de SeparateSASThread para SASMixingThread e seu valor padrão alterado de true (em dispositivos multi-core) para false, garantindo que usuários existentes se beneficiem imediatamente sem editar arquivos de configuração. A configuração entra em vigor na próxima vez que um jogo é iniciado, e o rótulo está atualmente apenas em inglês."
+    },
+    {
+      "type": "heading",
+      "text": "O que os jogadores notarão"
+    },
+    {
+      "type": "paragraph",
+      "text": "Reduções de tempo de quadro de 10–30 % aparecem em vários títulos em GPUs de celulares de médio desempenho, resultando em jogabilidade mais suave ou menor consumo de bateria na mesma velocidade de clock. Jogos que anteriormente travavam quando a thread do SAS caía em um núcleo lento — como The 3rd Birthday, Split/Second e Burnout Dominator — mostram os ganhos mais claros. Em dispositivos com núcleos homogêneos (ex.: Galaxy A2 Core), a diferença é insignificante, dentro de ±2 %. Plataformas desktop não foram testadas, mas herdam o mesmo padrão; usuários podem reativar a thread se sua carga de trabalho se beneficiar dela."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e acompanhamento"
+    },
+    {
+      "type": "paragraph",
+      "text": "A tabela de desempenho na descrição do PR (corrigida no acompanhamento #23421) fornece a evidência principal; ela compara a versão 1.20.4, o caminho antigo com thread e o novo caminho inline em cinco jogos e duas APIs em duas famílias de GPU. Para verificar localmente, abra as Configurações de Desenvolvedor, alterne a opção \"Mix SAS audio on a separate thread\", reinicie um jogo e observe as mudanças no tempo de quadro na exibição na tela. Não há menção a testes de regressão, então os usuários devem relatar quaisquer falhas de áudio — estalos, vozes ausentes ou dessincronização — que possam indicar que a mixagem inline está muito atrasada para certos títulos."
+    }
+  ]
+}

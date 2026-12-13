@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-sas-audio-mix-emulation-thread-default",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP 将 SAS 音频混音移至模拟线程以提升移动端性能",
+  "summary": "PSP 模拟器现在默认在主模拟线程上混合 SAS 音频，避免了手机上慢核调度导致单独线程比内联混音更慢的问题。",
+  "heroAlt": "一台银色的 PlayStation Portable 掌上游戏机放置在深色表面上，展示其标志性的宽屏显示和控制布局。",
+  "searchKeywords": [
+    "PPSSPP",
+    "PSP 模拟器",
+    "音频混音",
+    "SAS",
+    "模拟线程",
+    "移动端性能",
+    "音频模拟"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "audio": "音频"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP 拉取请求 #23416",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "为什么单独的 SAS 线程成为了瓶颈"
+    },
+    {
+      "type": "paragraph",
+      "text": "原始设计将 Sony Audio System (SAS) 混音卸载到后台线程，假设并行工作总是有帮助。实际上混音非常短——仅几百微秒——模拟线程很快就会阻塞等待其完成。在 Android 手机上，调度器经常将该辅助线程放在低功耗效率核心上，导致等待时间比内联混音更长。在 PowerVR GE8320、Mali-G52 和 Adreno 630 设备上的基准测试显示，单独线程在 1× 速度下每帧持续增加 1–5 毫秒，最坏情况（PowerVR GE8320 Vulkan 上的《The 3rd Birthday》）从 11.6 毫秒跳升至 16.9 毫秒。"
+    },
+    {
+      "type": "heading",
+      "text": "更改如何工作"
+    },
+    {
+      "type": "paragraph",
+      "text": "该 PR 反转了默认设置，使 SAS 混音在模拟线程上运行，除非用户在开发者设置中显式启用新的“在单独线程上混合 SAS 音频”选项。配置键从 SeparateSASThread 重命名为 SASMixingThread，其默认值从 true（在多核设备上）改为 false，确保现有用户无需编辑配置文件即可立即受益。该设置在下次游戏启动时生效，且标签目前仅支持英语。"
+    },
+    {
+      "type": "heading",
+      "text": "玩家将注意到什么"
+    },
+    {
+      "type": "paragraph",
+      "text": "在中端手机 GPU 上的多个游戏中出现了 10–30% 的帧时间减少，转化为更流畅的游戏体验或在相同时钟频率下更低的电量消耗。之前当 SAS 线程落在慢核心上时会卡顿的游戏——如《The 3rd Birthday》、《Split/Second》和《Burnout Dominator》——显示出最明显的提升。在同构核心设备上（例如 Galaxy A2 Core），差异可忽略不计，在 ±2% 以内。桌面平台未进行基准测试但继承相同的默认设置；如果用户的工作负载受益于该线程，可以重新启用它。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与后续跟进"
+    },
+    {
+      "type": "paragraph",
+      "text": "PR 描述中的性能表（在后续跟进 #23421 中已修正）提供了主要证据；它对比了 1.20.4 版本、旧线程路径和新内联路径在两个 GPU 系列上的五个游戏和两个 API 的表现。要在本地验证，请打开开发者设置，切换“在单独线程上混合 SAS 音频”，重启游戏，并在屏幕显示中观察帧时间变化。未提及回归测试，因此用户应报告任何音频故障——爆音、声音缺失或不同步——这可能表明内联混音对某些游戏来说太晚了。"
+    }
+  ]
+}

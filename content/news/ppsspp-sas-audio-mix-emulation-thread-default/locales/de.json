@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-sas-audio-mix-emulation-thread-default",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP verschiebt SAS-Audio-Mixing in den Emulations-Thread für bessere mobile Leistung",
+  "summary": "Der PSP-Emulator mischt SAS-Audio nun standardmäßig im Haupt-Emulations-Thread, wodurch die langsame Kernplanung auf Telefonen vermieden wird, die den separaten Thread langsamer als das Inline-Mischen machten.",
+  "heroAlt": "Eine silberne PlayStation Portable Handheld-Konsole, die auf einer dunklen Oberfläche liegt und ihr charakteristisches Breitbild-Display sowie die Steuerungsanordnung zeigt.",
+  "searchKeywords": [
+    "PPSSPP",
+    "PSP-Emulator",
+    "Audio-Mixing",
+    "SAS",
+    "Emulations-Thread",
+    "mobile Leistung",
+    "Audio-Emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP Pull Request #23416",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Warum der separate SAS-Thread zum Flaschenhals wurde"
+    },
+    {
+      "type": "paragraph",
+      "text": "Das ursprüngliche Design lagerte den Mix des Sony Audio System (SAS) in einen Hintergrund-Thread aus, in der Annahme, dass parallele Arbeit immer hilft. In der Praxis ist der Mix sehr kurz – nur wenige hundert Mikrosekunden – und der Emulations-Thread blockiert schnell, während er auf dessen Abschluss wartet. Auf Android-Telefonen platziert der Scheduler diesen Helfer-Thread häufig auf einem energiesparenden Effizienz-Kern, sodass das Warten länger dauert als das Inline-Mischen. Benchmarks auf Geräten mit PowerVR GE8320, Mali-G52 und Adreno 630 zeigen, dass der separate Thread bei 1×-Geschwindigkeit konstant 1–5 ms pro Frame hinzufügt, wobei der schlimmste Fall (The 3rd Birthday auf PowerVR GE8320 Vulkan) von 11,6 ms auf 16,9 ms ansteigt."
+    },
+    {
+      "type": "heading",
+      "text": "Wie die Änderung funktioniert"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der PR kehrt den Standard um, sodass das SAS-Mischen auf dem Emulations-Thread läuft, es sei denn, der Nutzer aktiviert explizit die neue Option „Mix SAS audio on a separate thread“ in den Entwickler-Einstellungen. Der Konfigurationsschlüssel wurde von SeparateSASThread in SASMixingThread umbenannt und sein Standardwert von true (auf Mehrkern-Geräten) auf false geändert, wodurch bestehende Nutzer sofort profitieren, ohne Konfigurationsdateien bearbeiten zu müssen. Die Einstellung tritt beim nächsten Spielstart in Kraft, und die Beschriftung ist derzeit nur auf Englisch verfügbar."
+    },
+    {
+      "type": "heading",
+      "text": "Was Spieler bemerken werden"
+    },
+    {
+      "type": "paragraph",
+      "text": "Framezeit-Reduktionen von 10–30 % zeigen sich in mehreren Titeln auf Mittelklasse-Telefon-GPUs, was zu flüssigerem Gameplay oder geringerem Akkuverbrauch bei gleicher Taktrate führt. Spiele, die zuvor ruckelten, wenn der SAS-Thread auf einem langsamen Kern landete – wie The 3rd Birthday, Split/Second und Burnout Dominator – weisen die deutlichsten Verbesserungen auf. Auf Geräten mit homogenen Kernen (z. B. Galaxy A2 Core) ist der Unterschied vernachlässigbar, innerhalb von ±2 %. Desktop-Plattformen wurden nicht benchmarkt, übernehmen jedoch denselben Standard; Nutzer können den Thread wieder aktivieren, falls ihre Arbeitslast davon profitiert."
+    },
+    {
+      "type": "heading",
+      "text": "Verifizierung und Nachbereitung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Leistungstabelle in der PR-Beschreibung (korrigiert in Follow-up #23421) liefert den Hauptbeweis; sie vergleicht 1.20.4, den alten Thread-Pfad und den neuen Inline-Pfad über fünf Spiele und zwei APIs auf zwei GPU-Familien. Zur lokalen Verifizierung öffnen Sie die Entwickler-Einstellungen, schalten Sie „Mix SAS audio on a separate thread“ um, starten Sie ein Spiel neu und beobachten Sie die Framezeit-Änderungen in der On-Screen-Anzeige. Es werden keine Regressionstests erwähnt, daher sollten Nutzer etwaige Audio-Artefakte – Knacken, fehlende Stimmen oder Desync – melden, die darauf hindeuten könnten, dass der Inline-Mix für bestimmte Titel zu spät erfolgt."
+    }
+  ]
+}
