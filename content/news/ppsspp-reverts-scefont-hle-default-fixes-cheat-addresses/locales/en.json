@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-reverts-scefont-hle-default-fixes-cheat-addresses",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Reverts sceFont to HLE by Default to Restore Cheat Compatibility",
+  "summary": "PPSSPP switches back to its high-level sceFont emulation by default, using the real libfont.prx only for specific titles. This restores memory layouts that cheats and RetroAchievements expect, fixing a regression introduced in version 2.0.",
+  "heroAlt": "A silver PlayStation Portable handheld resting on a dark surface, showing its widescreen display and control layout.",
+  "searchKeywords": [
+    "PPSSPP",
+    "sceFont",
+    "HLE",
+    "libfont",
+    "cheats",
+    "RetroAchievements",
+    "memory layout",
+    "compatibility"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "compatibility": "Compatibility"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23408",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Why the real libfont broke existing cheats"
+    },
+    {
+      "type": "paragraph",
+      "text": "In PPSSPP 2.0 the emulator began executing the actual libfont.prx module found on each game disc instead of its own high-level sceFont implementation. Both modules request memory through the game's own allocation callbacks, but they request different amounts. That difference shifts every subsequent allocation the game makes. In Gran Turismo the credits buffer moved from 0x09016400 to 0x0900EA00, so cheat codes and RetroAchievements triggers authored against the HLE layout stopped working. The issue was not the MPEG module; live allocations were identical with or without it, confirming sceFont as the sole culprit."
+    },
+    {
+      "type": "heading",
+      "text": "How the fallback list restores the old layout"
+    },
+    {
+      "type": "paragraph",
+      "text": "The merged change makes the HLE sceFont the default path again. Only titles that demonstrably need the real libfont are opted in via a new DisableHLESceFont section in compat.ini. The list currently covers Jeanne d'Arc (wrong font selection), LocoRoco 2 and LocoRoco Midnight Carnival (Korean text rendering), the Chinese translation of Suzumiya Haruhi no Tsuisou (missing text), and Earth Saver Plus (wrong font selection). For every other game the emulator uses its own implementation, reproducing the 1.20.4 memory map. The firmware-font availability check still runs at boot, so the HLE automatically takes over when flash0:/font is missing."
+    },
+    {
+      "type": "heading",
+      "text": "What players will notice in daily use"
+    },
+    {
+      "type": "paragraph",
+      "text": "Cheat tables and RetroAchievements sets created before 2.0 should function again without updates, provided the game is started fresh; savestates captured on 2.0 retain that version's addresses and will not revert automatically. Korean system-font text in unlisted titles such as Gran Turismo returns to the 1.20.4 appearance. Titles on the compat.ini list keep the real libfont, so their specific font bugs stay fixed, but their memory layouts still differ from 1.20.4, meaning cheats authored for a real PSP may not match either emulator version. Users can verify the active path by checking the log for the \"manually disabled\" message, which now only appears when the user toggles the setting, not when compat.ini forces the real module."
+    },
+    {
+      "type": "heading",
+      "text": "Open questions and next verification steps"
+    },
+    {
+      "type": "paragraph",
+      "text": "The PR notes that RetroAchievements integration has not been formally tested after the revert, so community confirmation is still pending. Any game that silently relied on the real libfont but was never reported will revert to 1.20.4 behavior and can be added to the compat.ini list if regressions appear. Developers should also monitor whether the HLE font selection logic introduced since 1.20.4 introduces new edge cases in the now-default path. The simplest validation is to launch a previously affected title such as Gran Turismo, apply a known cheat or trigger a RetroAchievement, and confirm the expected address is hit on a clean boot."
+    }
+  ]
+}
