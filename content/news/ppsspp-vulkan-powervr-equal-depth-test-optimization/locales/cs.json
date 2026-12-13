@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-powervr-equal-depth-test-optimization",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Vulkan přeskočí PowerVR EQUAL depth workaround, když pass již zapsal depth",
+  "summary": "Cílená oprava se vyhne nákladným přerušení render passů na PowerVR Rogue GPU tím, že aplikuje EQUAL depth-test workaround pouze proti depth z předchozích passů, čímž zkrátí čas snímku ve Split/Second z ~80 ms na 23 ms na Galaxy A21.",
+  "heroAlt": "Stříbrná konzole PlayStation Portable spočívající na tmavé ploše, její obrazovka je vypnutá, ukazuje ikonický zakřivený tvar a rozložení ovládání.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "PowerVR",
+    "test hloubky",
+    "render pass",
+    "výkon",
+    "emulace"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23423",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Chyba PowerVR Rogue EQUAL depth-test"
+    },
+    {
+      "type": "paragraph",
+      "text": "PowerVR Rogue GPU (jako GE8320 v Galaxy A21) nesprávně zpracovávají Vulkanovo EQUAL porovnání hloubky, když referenční hloubka pochází z předchozího render passu. Tato chyba způsobila, že svíce v titulech Silent Hill zmizely, a donutila PPSSPP implementovat software workaround: nahradit hardwarový EQUAL test GEQUAL plus shaderovou komparaci proti zkopírovanému depth bufferu. Kopírování tohoto bufferu však vyžaduje ukončení aktuálního render passu, a některé hry spouštějí workaround desítky až stovkykrát za snímek — Split/Second v průměru 37 přerušení passů, zatímco určité závodní hry překročily 200."
+    },
+    {
+      "type": "heading",
+      "text": "Omezení workaroundu pouze na cross-pass depth"
+    },
+    {
+      "type": "paragraph",
+      "text": "Testování na Galaxy A21 odhalilo, že hardwarový EQUAL test funguje správně, když testovaná hloubka byla zapsána dříve ve stejném render passu. Vynucení přerušení passu před těmito vykresleními ve skutečnosti rozbilo Split/Second a F1 2009, které jinak vykreslují v pořádku. Sloučená změna přidává per-pass flag (depthWrittenInPass_), který framebuffer manager nastaví, když jakékoliv vykreslení zapíše depth. Během konverze stavu pipeline nyní Vulkan backend zkontroluje tento flag: pokud aktuální pass již zapsal depth, shader-based workaround je přeskočen a používá se nativní EQUAL test."
+    },
+    {
+      "type": "heading",
+      "text": "Naměřený dopad na čas snímku a kompatibilitu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na stejném Galaxy A21 při 2× renderovacím rozlišení klesl čas snímku ve Split/Second zhruba z 80 ms na 23 ms — odpovídá to baselines 1.20.4 změřenému po časové korekci. Porovnání všech 133 frame dumpů, které cvičí EQUAL depth testy, ukázalo, že 131 dumpů vykresluje identicky s plnou workaround cestou; zbývající dva (ATV Offroad Fury Pro) se ve skutečnosti posunuly o něco blíže k PSP referenci. Silent Hill: Shattered Memories dříve vynutil workaround přes TolerantDepthEqual flag, který byl od té doby odstraněn, takže nyní následuje nové pravidlo a bude potřebovat nový verifikační běh na Rogue hardwaru."
+    },
+    {
+      "type": "heading",
+      "text": "Zbývající riziko a rozsah verifikace"
+    },
+    {
+      "type": "paragraph",
+      "text": "Optimalizace předpokládá, že jakmile pass zapíše depth, následné EQUAL testy v tom passu cílí na tu právě zapsanou depth. Hra, která zapíše nějakou depth, pak testuje proti staršímu depth bufferu z předchozího passu bez přerušení passu, by stále mohla projevit chybu. Změna ovlivňuje pouze PowerVR Rogue GPU spouštějící Vulkan backend; ostatní vendoré a OpenGL backend nejsou dotčeni. Vývojáři mohou ověřit opravu spuštěním existující frame-dump sady na Rogue zařízení a kontrolou regresí v titulech, které intenzivně používají EQUAL depth testing."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-powervr-equal-depth-test-optimization",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Vulkan, 패스가 이미 깊이 값을 썼을 때 PowerVR EQUAL 깊이 우회 방안 건너뛰기",
+  "summary": "대상 수정으로 PowerVR Rogue GPU에서 비용이 많이 드는 렌더 패스 중단을 피할 수 있게 되었으며, 이는 이전 패스에서 온 깊이에 대해서만 EQUAL 깊이 테스트 우회 방안을 적용함으로써 달성되었습니다. 이로 인해 Galaxy A21에서 Split/Second의 프레임 시간이 약 80ms에서 23ms로 단축되었습니다.",
+  "heroAlt": "어두운 표면 위에 놓인 은색 PlayStation Portable 콘솔로, 화면이 꺼진 상태이며 상징적인 곡선 형태와 컨트롤 배열이 보입니다.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "PowerVR",
+    "depth test (깊이 테스트)",
+    "render pass (렌더 패스)",
+    "performance (성능)",
+    "emulation (에뮬레이션)"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "graphics": "그래픽스"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP 풀 리퀘스트 #23423",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "PowerVR Rogue EQUAL 깊이 테스트 버그"
+    },
+    {
+      "type": "paragraph",
+      "text": "PowerVR Rogue GPU(예: Galaxy A21의 GE8320)는 참조 깊이가 이전 렌더 패스에서 온 경우 Vulkan의 EQUAL 깊이 비교를 잘못 처리합니다. 이 버그로 인해 Silent Hill 시리즈에서 손전등 광선이 사라지게 되었고, PPSSPP는 소프트웨어 우회 방안을 구현해야 했습니다: 하드웨어 EQUAL 테스트를 GEQUAL과 복사된 깊이 버퍼에 대한 셰이더 측 비교로 대체하는 것입니다. 그러나 이 버퍼를 복사하려면 현재 렌더 패스를 종료해야 하며, 일부 게임은 프레임당 수십에서 수백 번 우회 방안을 트리거합니다. Split/Second는 평균 37회 패스 중단이 발생했고, 특정 레이싱 타이틀은 200회를 초과했습니다."
+    },
+    {
+      "type": "heading",
+      "text": "우회 방안을 크로스 패스 깊이에만 제한하기"
+    },
+    {
+      "type": "paragraph",
+      "text": "Galaxy A21에서의 테스트 결과, 테스트 대상 깊이가 같은 렌더 패스 내에서 앞서 쓰여진 경우 하드웨어 EQUAL 테스트가 올바르게 작동함을 확인했습니다. 그러한 드로우 전에 패스 중단을 강제하면, 그렇지 않으면 정상적으로 렌더링되는 Split/Second와 F1 2009가 깨집니다. 병합된 변경은 프레임버퍼 관리자가 드로우가 깊이를 쓸 때마다 설정하는 플래그(depthWrittenInPass_)를 패스별로 추가합니다. 파이프라인 상태 변환 중에 Vulkan 백엔드는 이제 이 플래그를 확인합니다: 현재 패스가 이미 깊이를 쓴 경우, 셰이더 기반 우회 방안을 건너뛰고 네이티브 EQUAL 테스트를 대신 사용합니다."
+    },
+    {
+      "type": "heading",
+      "text": "프레임 시간 및 호환성에 대한 측정된 영향"
+    },
+    {
+      "type": "paragraph",
+      "text": "동일한 Galaxy A21에서 2배 렌더링 해상도로 테스트한 결과, Split/Second 프레임 시간이 약 80ms에서 23ms로 감소했습니다. 이는 타이밍 보정 후 측정된 1.20.4 기준선과 일치합니다. EQUAL 깊이 테스트를 실행하는 133개의 모든 프레임 덤프를 비교한 결과, 131개 덤프가 전체 우회 방안 경로와 동일하게 렌더링되었으며, 나머지 2개(ATV Offroad Fury Pro)는 실제로 PSP 레퍼런스에 약간 더 가까워졌습니다. Silent Hill: Shattered Memories는 이전에 TolerantDepthEqual 플래그를 통해 우회 방안을 강제했으나 이 플래그가 제거되었으므로, 이제 새로운 규칙을 따르며 Rogue 하드웨어에서 새로운 검증 실행이 필요합니다."
+    },
+    {
+      "type": "heading",
+      "text": "남은 위험 및 검증 범위"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 최적화는 패스가 한 번 깊이를 쓰면, 해당 패스 내 후속 EQUAL 테스트가 그 새로 쓴 깊이를 대상으로 한다고 가정합니다. 게임이 일부 깊이를 쓴 다음, 패스를 중단하지 않고 이전 패스의 오래된 깊이 버퍼를 대상으로 테스트하는 경우 여전히 버그가 나타날 수 있습니다. 이 변경은 Vulkan 백엔드를 실행하는 PowerVR Rogue GPU에만 영향을 미치며, 다른 벤더와 OpenGL 백엔드는 영향을 받지 않습니다. 개발자는 기존 프레임 덤프 제품군을 Rogue 기기에서 실행하고 EQUAL 깊이 테스트를 많이 사용하는 타이틀에서 회귀가 있는지 확인하여 수정 사항을 검증할 수 있습니다."
+    }
+  ]
+}

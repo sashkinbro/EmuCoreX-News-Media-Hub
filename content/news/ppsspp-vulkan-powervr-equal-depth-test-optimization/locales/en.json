@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-powervr-equal-depth-test-optimization",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Vulkan skips PowerVR EQUAL depth workaround when pass already wrote depth",
+  "summary": "A targeted fix avoids costly render-pass breaks on PowerVR Rogue GPUs by only applying the EQUAL depth-test workaround against depth from earlier passes, cutting frame time in Split/Second from ~80 ms to 23 ms on a Galaxy A21.",
+  "heroAlt": "A silver PlayStation Portable console resting on a dark surface, its screen off, showing the iconic curved shape and control layout.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "PowerVR",
+    "depth test",
+    "render pass",
+    "performance",
+    "emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23423",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "The PowerVR Rogue EQUAL depth-test bug"
+    },
+    {
+      "type": "paragraph",
+      "text": "PowerVR Rogue GPUs (such as the GE8320 in the Galaxy A21) mishandle Vulkan's EQUAL depth comparison when the reference depth comes from a previous render pass. The bug made flashlight beams vanish in Silent Hill titles and forced PPSSPP to implement a software workaround: replace the hardware EQUAL test with GEQUAL plus a shader-side comparison against a copied depth buffer. Copying that buffer, however, requires ending the current render pass, and some games trigger the workaround dozens or even hundreds of times per frame — Split/Second averaged 37 pass breaks, while certain racing titles exceeded 200."
+    },
+    {
+      "type": "heading",
+      "text": "Limiting the workaround to cross-pass depth only"
+    },
+    {
+      "type": "paragraph",
+      "text": "Testing on a Galaxy A21 revealed that the hardware EQUAL test works correctly when the depth being tested against was written earlier in the same render pass. Forcing a pass break before those draws actually broke Split/Second and F1 2009, which otherwise render fine. The merged change adds a per-pass flag (depthWrittenInPass_) that the framebuffer manager sets when any draw writes depth. During pipeline-state conversion, the Vulkan backend now checks this flag: if the current pass has already written depth, the shader-based workaround is skipped and the native EQUAL test is used instead."
+    },
+    {
+      "type": "heading",
+      "text": "Measured impact on frame time and compatibility"
+    },
+    {
+      "type": "paragraph",
+      "text": "On the same Galaxy A21 at 2× rendering resolution, Split/Second frame time dropped from roughly 80 ms to 23 ms — matching the 1.20.4 baseline measured after a timing correction. A comparison of all 133 frame dumps that exercise EQUAL depth tests showed 131 dumps rendering identically to the full-workaround path; the remaining two (ATV Offroad Fury Pro) actually moved slightly closer to the PSP reference. Silent Hill: Shattered Memories previously forced the workaround via a TolerantDepthEqual flag that has since been removed, so it now follows the new rule and will need a fresh verification run on Rogue hardware."
+    },
+    {
+      "type": "heading",
+      "text": "Remaining risk and verification scope"
+    },
+    {
+      "type": "paragraph",
+      "text": "The optimization assumes that once a pass writes depth, subsequent EQUAL tests in that pass target that freshly written depth. A game that writes some depth, then tests against an older depth buffer from a prior pass without breaking the pass could still exhibit the bug. The change affects only PowerVR Rogue GPUs running the Vulkan backend; other vendors and the OpenGL backend are untouched. Developers can validate the fix by running the existing frame-dump suite on a Rogue device and checking for regressions in titles that heavily use EQUAL depth testing."
+    }
+  ]
+}

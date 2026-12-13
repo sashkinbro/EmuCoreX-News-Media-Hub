@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-powervr-equal-depth-test-optimization",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Vulkan überspringt PowerVR EQUAL-Tiefen-Workaround, wenn der Pass bereits Tiefe geschrieben hat",
+  "summary": "Ein gezielter Fix vermeidet teure Render-Pass-Unterbrechungen auf PowerVR Rogue GPUs, indem der EQUAL-Tiefentest-Workaround nur gegen Tiefen aus früheren Passes angewendet wird, wodurch die Frame-Zeit in Split/Second von ~80 ms auf 23 ms auf einem Galaxy A21 sinkt.",
+  "heroAlt": "Eine silberne PlayStation Portable-Konsole ruht auf einer dunklen Oberfläche, der Bildschirm ist aus und zeigt die ikonische geschwungene Form und das Steuerlayout.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "PowerVR",
+    "Tiefentest",
+    "Renderpass",
+    "Leistung",
+    "Emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23423",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Der PowerVR Rogue EQUAL-Tiefentest-Bug"
+    },
+    {
+      "type": "paragraph",
+      "text": "PowerVR Rogue GPUs (wie der GE8320 im Galaxy A21) behandeln Vulkan's EQUAL-Tiefenvergleich fehlerhaft, wenn die Referenztiefe aus einem vorherigen Renderpass stammt. Der Bug ließ Taschenlampenstrahlen in Silent-Hill-Titeln verschwinden und zwang PPSSPP zu einem Software-Workaround: Ersetzen des hardwarebasierten EQUAL-Tests durch GEQUAL plus einen Shader-seitigen Vergleich gegen einen kopierten Tiefenpuffer. Das Kopieren dieses Puffers erfordert jedoch das Beenden des aktuellen Renderpasses, und einige Spiele lösen den Workaround dutzende oder sogar hunderte Male pro Frame aus — Split/Second hatte im Durchschnitt 37 Pass-Unterbrechungen, während bestimmte Rennspiele 200 überschritten."
+    },
+    {
+      "type": "heading",
+      "text": "Workaround nur auf Tiefen über Pass-Grenzen beschränken"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tests auf einem Galaxy A21 zeigten, dass der hardwarebasierte EQUAL-Test korrekt funktioniert, wenn die zu testende Tiefe zuvor im selben Renderpass geschrieben wurde. Das Erzwingen eines Pass-Bruchs vor diesen Draw-Calls brach tatsächlich Split/Second und F1 2009, die ansonsten einwandfrei rendern. Die zusammengefügte Änderung fügt ein pro-Pass-Flag (depthWrittenInPass_) hinzu, das der Framebuffer-Manager setzt, sobald ein Draw-Call Tiefe schreibt. Während der Pipeline-Status-Konvertierung prüft das Vulkan-Backend nun dieses Flag: Wenn der aktuelle Pass bereits Tiefe geschrieben hat, wird der shaderbasierte Workaround übersprungen und stattdessen der native EQUAL-Test verwendet."
+    },
+    {
+      "type": "heading",
+      "text": "Gemessene Auswirkungen auf Frame-Zeit und Kompatibilität"
+    },
+    {
+      "type": "paragraph",
+      "text": "Auf demselben Galaxy A21 bei 2-facher Renderauflösung sank die Frame-Zeit von Split/Second von etwa 80 ms auf 23 ms — was dem 1.20.4-Baseline entspricht, das nach einer Zeitkorrektur gemessen wurde. Ein Vergleich aller 133 Frame-Dumps, die EQUAL-Tiefentests ausführen, zeigte, dass 131 Dumps identisch zum vollständigen Workaround-Pfad renderten; die verbleibenden zwei (ATV Offroad Fury Pro) bewegten sich tatsächlich leicht näher an die PSP-Referenz. Silent Hill: Shattered Memories erzwang zuvor den Workaround über ein TolerantDepthEqual-Flag, das mittlerweile entfernt wurde, sodass es nun der neuen Regel folgt und einen neuen Verifikationslauf auf Rogue-Hardware benötigt."
+    },
+    {
+      "type": "heading",
+      "text": "Verbleibendes Risiko und Verifikationsumfang"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Optimierung geht davon aus, dass sobald ein Pass Tiefe schreibt, nachfolgende EQUAL-Tests in diesem Pass auf diese frisch geschriebene Tiefe abzielen. Ein Spiel, das etwas Tiefe schreibt, dann gegen einen älteren Tiefenpuffer aus einem vorherigen Pass testet, ohne den Pass zu brechen, könnte den Bug weiterhin zeigen. Die Änderung betrifft nur PowerVR Rogue GPUs, die das Vulkan-Backend nutzen; andere Anbieter und das OpenGL-Backend bleiben unberührt. Entwickler können den Fix validieren, indem sie die bestehende Frame-Dump-Suite auf einem Rogue-Gerät ausführen und auf Regressionen in Titeln prüfen, die EQUAL-Tiefentests intensiv nutzen."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-powervr-equal-depth-test-optimization",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Vulkan 在渲染通道已写入深度时跳过 PowerVR EQUAL 深度变通方案",
+  "summary": "一个针对性修复通过仅对来自早期渲染通道的深度应用 EQUAL 深度测试变通方案，避免了在 PowerVR Rogue GPU 上代价高昂的渲染通道中断，将 Galaxy A21 上《Split/Second》的帧时间从约 80 ms 降至 23 ms。",
+  "heroAlt": "一台银色的 PlayStation Portable 掌机静置在深色表面上，屏幕关闭，展示其标志性的曲面造型和控制布局。",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "PowerVR",
+    "depth test",
+    "深度测试",
+    "render pass",
+    "渲染通道",
+    "performance",
+    "性能",
+    "emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP 拉取请求 #23423",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "PowerVR Rogue EQUAL 深度测试 Bug"
+    },
+    {
+      "type": "paragraph",
+      "text": "PowerVR Rogue GPU（如 Galaxy A21 中的 GE8320）在参考深度来自前一个渲染通道时，会错误处理 Vulkan 的 EQUAL 深度比较。该 Bug 导致《寂静岭》系列中的手电筒光束消失，迫使 PPSSPP 实现软件变通方案：用 GEQUAL 加上着色器端对拷贝深度缓冲区的比较，替代硬件 EQUAL 测试。然而，拷贝该缓冲区需要结束当前渲染通道，某些游戏每帧会触发变通方案几十甚至上百次——《Split/Second》平均触发 37 次通道中断，而某些赛车游戏甚至超过 200 次。"
+    },
+    {
+      "type": "heading",
+      "text": "将变通方案限制为仅跨通道深度"
+    },
+    {
+      "type": "paragraph",
+      "text": "在 Galaxy A21 上的测试显示，当被测试的深度是在同一渲染通道中较早写入时，硬件 EQUAL 测试能正确工作。在这些绘制调用前强制通道中断反而会破坏《Split/Second》和《F1 2009》的渲染，而这两款游戏原本渲染正常。合并的变更添加了一个逐通道标志（depthWrittenInPass_），当任意绘制写入深度时，帧缓冲区管理器会设置该标志。在管线状态转换期间，Vulkan 后端现在会检查此标志：如果当前通道已写入深度，则跳过基于着色器的变通方案，改用原生 EQUAL 测试。"
+    },
+    {
+      "type": "heading",
+      "text": "帧时间与兼容性的实测影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "在同一台 Galaxy A21 上以 2× 渲染分辨率运行，《Split/Second》的帧时间从约 80 ms 降至 23 ms —— 与修正计时后测得的 1.20.4 基线持平。对所有 133 个触发 EQUAL 深度测试的帧转储进行对比，显示 131 个转储的渲染结果与完整变通方案路径完全一致；剩余两个（ATV Offroad Fury Pro）实际上比 PSP 参考更接近。《寂静岭：破碎记忆》此前通过一个现已移除的 TolerantDepthEqual 标志强制启用变通方案，因此它现在遵循新规则，需要在 Rogue 硬件上重新进行验证。"
+    },
+    {
+      "type": "heading",
+      "text": "剩余风险与验证范围"
+    },
+    {
+      "type": "paragraph",
+      "text": "该优化假设一旦通道写入深度，该通道后续的 EQUAL 测试都针对刚写入的深度。如果游戏写入部分深度后，又在不中断通道的情况下针对来自先前通道的旧深度缓冲区进行测试，仍可能触发该 Bug。此变更仅影响运行 Vulkan 后端的 PowerVR Rogue GPU；其他厂商 GPU 及 OpenGL 后端不受影响。开发者可在 Rogue 设备上运行现有帧转储套件，检查大量使用 EQUAL 深度测试的标题是否有回归，以验证修复效果。"
+    }
+  ]
+}

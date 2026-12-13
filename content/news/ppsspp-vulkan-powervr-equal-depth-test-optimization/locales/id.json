@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-powervr-equal-depth-test-optimization",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Vulkan melewati solusi alternatif kedalaman EQUAL PowerVR ketika pass sudah menulis kedalaman",
+  "summary": "Perbaikan terarah menghindari pemutusan render-pass yang mahal pada GPU PowerVR Rogue dengan hanya menerapkan solusi alternatif tes-kedalaman EQUAL terhadap kedalaman dari pass sebelumnya, memangkas waktu frame di Split/Second dari ~80 ms menjadi 23 ms pada Galaxy A21.",
+  "heroAlt": "Konsol PlayStation Portable berwarna perak beristirahat pada permukaan gelap, layarnya mati, menampilkan bentuk melengkung khas dan tata letak kontrol.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "PowerVR",
+    "depth test",
+    "tes kedalaman",
+    "render pass",
+    "pass render",
+    "performance",
+    "kinerja",
+    "emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23423",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Bug tes-kedalaman EQUAL PowerVR Rogue"
+    },
+    {
+      "type": "paragraph",
+      "text": "GPU PowerVR Rogue (seperti GE8320 di Galaxy A21) menangani perbandingan kedalaman EQUAL Vulkan dengan salah ketika kedalaman referensi berasal dari render pass sebelumnya. Bug ini membuat sinar senter menghilang di judul Silent Hill dan memaksa PPSSPP mengimplementasikan solusi alternatif perangkat lunak: mengganti tes EQUAL perangkat keras dengan GEQUAL ditambah perbandingan sisi shader terhadap buffer kedalaman yang disalin. Menyalin buffer tersebut, namun, memerlukan pengakhiran render pass saat ini, dan beberapa game memicu solusi alternatif puluhan bahkan ratusan kali per frame — Split/Second rata-rata 37 pemutusan pass, sementara judul balap tertentu melebihi 200."
+    },
+    {
+      "type": "heading",
+      "text": "Membatasi solusi alternatif hanya pada kedalaman lintas-pass"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pengujian pada Galaxy A21 mengungkapkan bahwa tes EQUAL perangkat keras berfungsi dengan benar ketika kedalaman yang diuji ditulis sebelumnya dalam render pass yang sama. Memaksa pemutusan pass sebelum gambaran tersebut justru merusak Split/Second dan F1 2009, yang selain itu merender dengan baik. Perubahan yang digabungkan menambahkan flag per-pass (depthWrittenInPass_) yang pengelola framebuffer tetapkan ketika gambaran apa pun menulis kedalaman. Selama konversi status pipeline, backend Vulkan kini memeriksa flag ini: jika pass saat ini sudah menulis kedalaman, solusi alternatif berbasis shader dilewati dan tes EQUAL asli digunakan sebagai gantinya."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak terukur pada waktu frame dan kompatibilitas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pada Galaxy A21 yang sama dengan resolusi rendering 2×, waktu frame Split/Second turun dari sekitar 80 ms menjadi 23 ms — cocok dengan baseline 1.20.4 yang diukur setelah koreksi waktu. Perbandingan semua 133 dump frame yang menguji tes kedalaman EQUAL menunjukkan 131 dump merender identik dengan jalur solusi-alternatif penuh; dua sisanya (ATV Offroad Fury Pro) justru bergerak sedikit lebih dekat ke referensi PSP. Silent Hill: Shattered Memories sebelumnya memaksa solusi alternatif melalui flag TolerantDepthEqual yang telah dihapus, sehingga kini mengikuti aturan baru dan akan memerlukan verifikasi baru pada perangkat keras Rogue."
+    },
+    {
+      "type": "heading",
+      "text": "Risiko tersisa dan cakupan verifikasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Optimisasi ini berasumsi bahwa begitu pass menulis kedalaman, tes EQUAL berikutnya dalam pass tersebut menargetkan kedalaman yang baru ditulis. Game yang menulis beberapa kedalaman, lalu menguji terhadap buffer kedalaman lama dari pass sebelumnya tanpa memutus pass masih bisa menunjukkan bug tersebut. Perubahan ini hanya memengaruhi GPU PowerVR Rogue yang menjalankan backend Vulkan; vendor lain dan backend OpenGL tidak tersentuh. Pengembang dapat memvalidasi perbaikan dengan menjalankan rangkaian frame-dump yang ada pada perangkat Rogue dan memeriksa regresi pada judul yang banyak menggunakan tes kedalaman EQUAL."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-memory-management-refactor-gpu-driver-isolation",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K oddziela alokację pamięci od mapowania gościa dla poprawności sterownika GPU",
+  "summary": "Refaktoryzacja rdzenia pamięci dzieli alokację od mapowania gościa, pozwalając sterownikowi GPU ukrywać pamięć render targetu i bufora parametrów przed grami, zachowując ich zawartość. To naprawia zachowanie HLE dla wywołań sceGxm i umożliwia prawidłowy układ CDRAM.",
+  "heroAlt": "Konsola PlayStation Vita z widocznymi układami pamięci na płycie głównej",
+  "searchKeywords": [
+    "Vita3K",
+    "memory management",
+    "zarządzanie pamięcią",
+    "GPU driver",
+    "sterownik GPU",
+    "GXM",
+    "CDRAM",
+    "emulation accuracy",
+    "dokładność emulacji",
+    "HLE"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "core": "Rdzeń"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4597",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Dlaczego stary model pamięci nie sprawdzał się"
+    },
+    {
+      "type": "paragraph",
+      "text": "Wcześniej warstwa pamięci Vita3K łączyła alokację i mapowanie gościa w jednym kroku. Gdy pamięć była odmapowywana, strony były zwracane do alokatora hosta, niszcząc ich zawartość i uniemożliwiając ponowne mapowanie. Sprawiło to, że było niemożliwe tymczasowe ukrycie regionu pamięci przed gościem — na przykład pamięci sterownika za render targetem lub bufora parametrów, który libgxm rezerwuje przy inicjalizacji — przy zachowaniu danych nienaruszonych do późniejszego przywrócenia. Gry, które zapytują te regiony, widziałyby poprawne mapowania zamiast błędów, które generuje prawdziwy sprzęt, a drugi render target umieszczony w tym samym bloku błędnie się powiodłby zamiast zwrócić SCE_GXM_ERROR_INVALID_VALUE."
+    },
+    {
+      "type": "heading",
+      "text": "Jak działa podzielona alokacja i mapowanie"
+    },
+    {
+      "type": "paragraph",
+      "text": "Refaktoryzacja wprowadza cztery nowe prymitywy: `allocate`/`allocate_at`/`deallocate` zarządzają zakresem adresów wirtualnych i ich podkładowymi stronami, podczas gdy `unmap_from_guest`/`map_to_guest` przełączają widoczność dla gościa bez zwalniaania stron. Strona strażnika wątku teraz używa `unmap_from_guest`, więc strona pozostaje zaalokowana, ale odczytuje się jako odmapowana dla kontroli HLE i powoduje błędy dla CPU. Bloki pamięci otrzymują flagę `MEMBLOCK_ATTR_MAPPED` i licznik referencji blokady; `unmap_block` i `map_block` manipulują flagą pod tą blokadą, gwarantując, że nie mogą one działać na bloku, który został już zwolniony. Sterownik GPU pobiera referencję blokady na każdy zarejestrowany blok — blok sterownika, bufor parametrów i pamięć sterownika render targetu — i ustawia flagę `restoreMapping`, dzięki czemu blok jest automatycznie mapowany z powrotem dla aplikacji przy wyrejestrowaniu, chyba że aplikacja go w międzyczasie zwolniła."
+    },
+    {
+      "type": "heading",
+      "text": "Widoczne efekty dla gier i homebrew"
+    },
+    {
+      "type": "paragraph",
+      "text": "Z ukrytą pamięcią sterownika, `sceGxmMapMemory` i wywołania info/find na regionie sterownika render targetu teraz zwracają `SCE_KERNEL_ERROR_VA2PA_FAULT` jak na prawdziwym sprzęcie, a drugi render target zaalokowany w tym samym bloku poprawnie kończy się błędem `SCE_GXM_ERROR_INVALID_VALUE`. Bufor parametrów jest alokowany jako prawdziwy blok CDRAM, więc własne alokacje CDRAM aplikacji lądują nad nim, a wywołanie `sceGxmInitialize` z buforem parametrów o zerowym rozmiarze teraz daje `SCE_GXM_ERROR_OUT_OF_MEMORY` zamiast się powieść. Zestaw autotestów odzwierciedla te naprawy: `gxm_parameter_buffer_block`, `gxm_render_target_block_free`, `gxm_render_target_memory` i `gxm_render_target_size_flags` wszystkie zmieniają się z fail na pass, podczas gdy pozostałe błędy dokumentują znane luki, takie jak walidacja callbacka patchera."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i obszary do obserwacji"
+    },
+    {
+      "type": "paragraph",
+      "text": "Zmiana dotyka 18 plików w rdzeniu pamięci, loaderach jądra, module GXM i kilku modułach HLE (AvPlayer, Http, libc, taiHEN), wszystkie zaktualizowane do używania `deallocate` zamiast starego `free`. Test `unmapped_pages_keep_their_contents` jawnie weryfikuje, że strona odmapowana od gościa zachowuje swoje dane i staje się czytelna ponownie po `map_to_guest`. Programiści powinni zweryfikować, że żadna ścieżka kodu nie wywołuje już usuniętych pomocników `try_alloc_at`, `alloc_first_fit` ani `unmap`, oraz że każda nowa alokacja jądra używa trio `allocate`/`allocate_at`/`deallocate`. Mechanizm lock-ref w `MemBlock` oznacza też, że każdy przyszły podsystem, który przypina blok, musi inkrementować `lock_ref` pod mutexem bloku, aby uniknąć wyścigów przedwczesnego zwalniania."
+    }
+  ]
+}

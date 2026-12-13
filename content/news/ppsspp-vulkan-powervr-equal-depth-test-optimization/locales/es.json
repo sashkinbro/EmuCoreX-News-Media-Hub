@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-powervr-equal-depth-test-optimization",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Vulkan omite la solución alternativa de profundidad EQUAL de PowerVR cuando el paso ya escribió profundidad",
+  "summary": "Una corrección específica evita costosas interrupciones de paso de renderizado en GPU PowerVR Rogue al aplicar la solución alternativa de la prueba de profundidad EQUAL solo contra la profundidad de pasos anteriores, reduciendo el tiempo de fotograma en Split/Second de ~80 ms a 23 ms en un Galaxy A21.",
+  "heroAlt": "Una consola PlayStation Portable plateada reposando sobre una superficie oscura, con la pantalla apagada, mostrando su icónica forma curva y disposición de controles.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "PowerVR",
+    "prueba de profundidad",
+    "paso de renderizado",
+    "rendimiento",
+    "emulación"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Solicitud de extracción #23423 de PPSSPP",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "El error de la prueba de profundidad EQUAL de PowerVR Rogue"
+    },
+    {
+      "type": "paragraph",
+      "text": "Las GPU PowerVR Rogue (como la GE8320 en el Galaxy A21) manejan incorrectamente la comparación de profundidad EQUAL de Vulkan cuando la profundidad de referencia proviene de un paso de renderizado anterior. El error hacía que los haces de linterna desaparecieran en los títulos de Silent Hill y obligó a PPSSPP a implementar una solución alternativa por software: reemplazar la prueba EQUAL de hardware por GEQUAL más una comparación en el shader contra un búfer de profundidad copiado. Sin embargo, copiar ese búfer requiere finalizar el paso de renderizado actual, y algunos juegos activan la solución alternativa docenas o incluso cientos de veces por fotograma: Split/Second promediaba 37 interrupciones de paso, mientras que ciertos títulos de carreras superaban las 200."
+    },
+    {
+      "type": "heading",
+      "text": "Limitar la solución alternativa solo a la profundidad entre pasos"
+    },
+    {
+      "type": "paragraph",
+      "text": "Las pruebas en un Galaxy A21 revelaron que la prueba EQUAL de hardware funciona correctamente cuando la profundidad contra la que se prueba se escribió anteriormente en el mismo paso de renderizado. Forzar una interrupción de paso antes de esos dibujos rompía realmente Split/Second y F1 2009, que de lo contrario se renderizan correctamente. El cambio fusionado añade una bandera por paso (depthWrittenInPass_) que el administrador de búfer de marco establece cuando cualquier dibujo escribe profundidad. Durante la conversión del estado de la canalización, el backend de Vulkan ahora verifica esta bandera: si el paso actual ya ha escrito profundidad, se omite la solución alternativa basada en shader y se utiliza la prueba EQUAL nativa en su lugar."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto medido en el tiempo de fotograma y la compatibilidad"
+    },
+    {
+      "type": "paragraph",
+      "text": "En el mismo Galaxy A21 a una resolución de renderizado 2×, el tiempo de fotograma de Split/Second pasó de aproximadamente 80 ms a 23 ms, coincidiendo con la línea base 1.20.4 medida tras una corrección de temporización. Una comparación de los 133 volcados de fotograma que ejercitan las pruebas de profundidad EQUAL mostró que 131 volcados se renderizan de forma idéntica a la ruta con la solución alternativa completa; los dos restantes (ATV Offroad Fury Pro) en realidad se acercaron ligeramente a la referencia de PSP. Silent Hill: Shattered Memories anteriormente forzaba la solución alternativa mediante una bandera TolerantDepthEqual que desde entonces se ha eliminado, por lo que ahora sigue la nueva regla y necesitará una nueva ejecución de verificación en hardware Rogue."
+    },
+    {
+      "type": "heading",
+      "text": "Riesgo restante y alcance de verificación"
+    },
+    {
+      "type": "paragraph",
+      "text": "La optimización asume que una vez que un paso escribe profundidad, las pruebas EQUAL posteriores en ese paso se dirigen a esa profundidad recién escrita. Un juego que escribe algo de profundidad y luego prueba contra un búfer de profundidad anterior de un paso previo sin interrumpir el paso podría seguir mostrando el error. El cambio afecta únicamente a las GPU PowerVR Rogue que ejecutan el backend de Vulkan; los demás proveedores y el backend de OpenGL no se ven afectados. Los desarrolladores pueden validar la corrección ejecutando la suite existente de volcados de fotograma en un dispositivo Rogue y comprobando si hay regresiones en los títulos que hacen un uso intensivo de las pruebas de profundidad EQUAL."
+    }
+  ]
+}

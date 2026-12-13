@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-powervr-equal-depth-test-optimization",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Vulkan ignore la solution de contournement PowerVR EQUAL depth lorsque le passage a déjà écrit la profondeur",
+  "summary": "Un correctif ciblé évite les ruptures coûteuses de render-pass sur les GPU PowerVR Rogue en n'appliquant la solution de contournement du test de profondeur EQUAL qu'à la profondeur provenant de passages antérieurs, réduisant le temps d'image dans Split/Second de ~80 ms à 23 ms sur un Galaxy A21.",
+  "heroAlt": "Une console PlayStation Portable argentée reposant sur une surface sombre, son écran éteint, montrant sa forme courbe emblématique et sa disposition des commandes.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "PowerVR",
+    "depth test",
+    "test de profondeur",
+    "render pass",
+    "passe de rendu",
+    "performance",
+    "emulation",
+    "émulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23423",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Le bug du test de profondeur EQUAL PowerVR Rogue"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les GPU PowerVR Rogue (tels que le GE8320 dans le Galaxy A21) gèrent mal la comparaison de profondeur EQUAL de Vulkan lorsque la profondeur de référence provient d'une render-pass précédente. Ce bug faisait disparaître les faisceaux de lampe torche dans les titres Silent Hill et a forcé PPSSPP à implémenter une solution de contournement logicielle : remplacer le test EQUAL matériel par GEQUAL plus une comparaison côté shader contre un tampon de profondeur copié. Cependant, la copie de ce tampon nécessite de terminer la render-pass courante, et certains jeux déclenchent la solution de contournement des dizaines, voire des centaines de fois par image — Split/Second en moyenne 37 ruptures de passe, tandis que certains titres de course en dépassaient 200."
+    },
+    {
+      "type": "heading",
+      "text": "Limiter la solution de contournement à la profondeur inter-passes uniquement"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les tests sur un Galaxy A21 ont révélé que le test EQUAL matériel fonctionne correctement lorsque la profondeur testée a été écrite plus tôt dans la même render-pass. Forcer une rupture de passe avant ces dessins cassait en fait Split/Second et F1 2009, qui s'affichent sinon correctement. La modification fusionnée ajoute un drapeau par passe (depthWrittenInPass_) que le gestionnaire de framebuffer définit lorsqu'un dessin écrit de la profondeur. Lors de la conversion d'état de pipeline, le backend Vulkan vérifie désormais ce drapeau : si la passe courante a déjà écrit de la profondeur, la solution de contournement basée sur le shader est ignorée et le test EQUAL natif est utilisé à la place."
+    },
+    {
+      "type": "heading",
+      "text": "Impact mesuré sur le temps d'image et la compatibilité"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sur le même Galaxy A21 à une résolution de rendu 2×, le temps d'image de Split/Second est passé d'environ 80 ms à 23 ms — correspondant à la référence 1.20.4 mesurée après une correction de timing. Une comparaison des 133 captures d'image exerçant les tests de profondeur EQUAL a montré 131 captures s'affichant de manière identique au chemin avec solution de contournement complète ; les deux restantes (ATV Offroad Fury Pro) se sont en fait rapprochées légèrement de la référence PSP. Silent Hill: Shattered Memories forçait auparavant la solution de contournement via un drapeau TolerantDepthEqual qui a depuis été supprimé, il suit donc désormais la nouvelle règle et nécessitera une nouvelle exécution de vérification sur du matériel Rogue."
+    },
+    {
+      "type": "heading",
+      "text": "Risque restant et portée de la vérification"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'optimisation suppose qu'une fois qu'une passe écrit de la profondeur, les tests EQUAL ultérieurs dans cette passe ciblent cette profondeur fraîchement écrite. Un jeu qui écrit de la profondeur, puis teste contre un tampon de profondeur plus ancien d'une passe antérieure sans casser la passe pourrait encore présenter le bug. La modification n'affecte que les GPU PowerVR Rogue exécutant le backend Vulkan ; les autres fournisseurs et le backend OpenGL ne sont pas touchés. Les développeurs peuvent valider le correctif en exécutant la suite de captures d'image existante sur un appareil Rogue et en vérifiant les régressions dans les titres qui utilisent intensivement les tests de profondeur EQUAL."
+    }
+  ]
+}

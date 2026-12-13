@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-memory-management-refactor-gpu-driver-isolation",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Separa Alocação de Memória do Mapeamento do Guest para Precisão do Driver GPU",
+  "summary": "Uma refatoração central de memória separa alocação do mapeamento do guest, permitindo que o driver GPU oculte memória de render target e parameter buffer dos jogos enquanto preserva o conteúdo. Isso corrige comportamento HLE para chamadas sceGxm e permite layout adequado de CDRAM.",
+  "heroAlt": "Console PlayStation Vita com chips de memória visíveis na placa-mãe",
+  "searchKeywords": [
+    "Vita3K",
+    "gerenciamento de memória",
+    "memory management",
+    "driver GPU",
+    "GPU driver",
+    "GXM",
+    "CDRAM",
+    "precisão de emulação",
+    "emulation accuracy",
+    "HLE"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "Pull request #4597 do Vita3K",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Por que o modelo de memória antigo era insuficiente"
+    },
+    {
+      "type": "paragraph",
+      "text": "Anteriormente, a camada de memória do Vita3K combinava alocação e mapeamento do guest em uma única etapa. Quando a memória era desmapeada, as páginas eram devolvidas ao alocador do host, destruindo seu conteúdo e impedindo que fossem mapeadas novamente. Isso tornava impossível ocultar temporariamente uma região de memória do guest — por exemplo, a memória do driver por trás de um render target ou o parameter buffer que a libgxm reserva na inicialização — mantendo os dados intactos para restauração posterior. Jogos que consultavam essas regiões viam mapeamentos válidos em vez das falhas que o hardware real produz, e um segundo render target colocado no mesmo bloco incorretamente tinha sucesso em vez de retornar SCE_GXM_ERROR_INVALID_VALUE."
+    },
+    {
+      "type": "heading",
+      "text": "Como funciona a separação entre alocação e mapeamento"
+    },
+    {
+      "type": "paragraph",
+      "text": "A refatoração introduz quatro novas primitivas: `allocate`/`allocate_at`/`deallocate` gerenciam o intervalo de endereços virtuais e suas páginas de backing, enquanto `unmap_from_guest`/`map_to_guest` alternam a visibilidade do guest sem liberar as páginas. A guard page de uma thread agora usa `unmap_from_guest`, então a página permanece alocada, mas é lida como não mapeada para verificações HLE e gera falhas para a CPU. Blocos de memória ganham uma flag `MEMBLOCK_ATTR_MAPPED` e uma contagem de referência de lock; `unmap_block` e `map_block` manipulam a flag sob esse lock, garantindo que não possam rodar em um bloco que já foi liberado. O driver GPU obtém uma lock ref em todo bloco que registra — bloco do driver, parameter buffer e memória do driver do render target — e define uma flag `restoreMapping` para que o bloco seja automaticamente mapeado de volta para o app quando desregistrado, a menos que o app o tenha liberado enquanto isso."
+    },
+    {
+      "type": "heading",
+      "text": "Efeitos visíveis para jogos e homebrew"
+    },
+    {
+      "type": "paragraph",
+      "text": "Com a memória do driver oculta, `sceGxmMapMemory` e as chamadas info/find na região do driver de um render target agora retornam `SCE_KERNEL_ERROR_VA2PA_FAULT` como no hardware real, e um segundo render target alocado no mesmo bloco corretamente falha com `SCE_GXM_ERROR_INVALID_VALUE`. O parameter buffer é alocado como um bloco CDRAM genuíno, então as próprias alocações CDRAM do app ficam acima dele, e chamar `sceGxmInitialize` com um parameter buffer de tamanho zero agora resulta em `SCE_GXM_ERROR_OUT_OF_MEMORY` em vez de ter sucesso. A suíte de autotestes reflete essas correções: `gxm_parameter_buffer_block`, `gxm_render_target_block_free`, `gxm_render_target_memory` e `gxm_render_target_size_flags` todos mudam de falha para passagem, enquanto as falhas restantes documentam lacunas conhecidas, como a validação do callback do patcher."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e áreas a observar"
+    },
+    {
+      "type": "paragraph",
+      "text": "A alteração toca 18 arquivos no core de memória, kernel loaders, módulo GXM e vários módulos HLE (AvPlayer, Http, libc, taiHEN), todos atualizados para usar `deallocate` em vez do antigo `free`. O teste `unmapped_pages_keep_their_contents` valida explicitamente que uma página desmapeada do guest retém seus dados e se torna legível novamente após `map_to_guest`. Desenvolvedores devem verificar que nenhum caminho de código ainda chama os helpers removidos `try_alloc_at`, `alloc_first_fit` ou `unmap`, e que qualquer nova alocação de kernel use o trio `allocate`/`allocate_at`/`deallocate`. O mecanismo de lock-ref no `MemBlock` também significa que qualquer subsistema futuro que fixe um bloco deve incrementar `lock_ref` sob o mutex do bloco para evitar corridas de free prematuro."
+    }
+  ]
+}

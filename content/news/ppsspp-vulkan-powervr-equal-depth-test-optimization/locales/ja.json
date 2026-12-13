@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-powervr-equal-depth-test-optimization",
+  "locale": "ja",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Vulkan、パスがすでに深度を書き込んでいる場合にPowerVR EQUAL深度ワークアラウンドをスキップ",
+  "summary": "ターゲットを絞った修正により、EQUAL深度テストのワークアラウンドを以前のパスからの深度に対してのみ適用することで、PowerVR Rogue GPUでのコストの高いレンダーパス分割を回避し、Galaxy A21上でSplit/Secondのフレーム時間を約80msから23msに短縮。",
+  "heroAlt": "暗い表面の上に置かれた銀色のPlayStation Portable本体、画面はオフで、象徴的な曲線形状とコントロール配列が見えている。",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "PowerVR",
+    "depth test",
+    "深度テスト",
+    "render pass",
+    "レンダーパス",
+    "performance",
+    "パフォーマンス",
+    "emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "エミュレーション",
+    "graphics": "グラフィックス"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP プルリクエスト #23423",
+    "implementation": "パッチとレビュー"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "PowerVR Rogue EQUAL深度テストのバグ"
+    },
+    {
+      "type": "paragraph",
+      "text": "PowerVR Rogue GPU（Galaxy A21のGE8320など）は、参照深度が前のレンダーパスから来る場合にVulkanのEQUAL深度比較を誤って処理します。このバグにより、『Silent Hill』シリーズで懐中電灯の光が消える現象が発生し、PPSSPPはソフトウェアワークアラウンドの実装を余儀なくされました：ハードウェアEQUALテストをGEQUALと、コピーされた深度バッファに対するシェーダー側の比較で置き換えます。しかし、そのバッファをコピーするには現在のレンダーパスを終了する必要があり、一部のゲームでは1フレームあたり数十回、場合によっては数百回もワークアラウンドがトリガーされます——Split/Secondでは平均37回のパス分割が発生し、特定のレーシングタイトルでは200回を超えていました。"
+    },
+    {
+      "type": "heading",
+      "text": "ワークアラウンドをクロスパス深度のみに限定"
+    },
+    {
+      "type": "paragraph",
+      "text": "Galaxy A21でのテストにより、テスト対象の深度が同じレンダーパス内で以前に書き込まれたものであれば、ハードウェアEQUALテストが正しく機能することが判明しました。それらの描画前にパス分割を強制すると、本来正常に描画されるSplit/SecondとF1 2009が逆に壊れてしまいます。マージされた変更では、フレームバッファマネージャーが任意の描画が深度を書き込んだときに設定するパスごとのフラグ（depthWrittenInPass_）が追加されました。パイプライン状態変換時に、Vulkanバックエンドはこのフラグをチェックするようになりました：現在のパスがすでに深度を書き込んでいる場合、シェーダーベースのワークアラウンドをスキップし、代わりにネイティブのEQUALテストを使用します。"
+    },
+    {
+      "type": "heading",
+      "text": "フレーム時間と互換性への測定された影響"
+    },
+    {
+      "type": "paragraph",
+      "text": "同じGalaxy A21で2倍レンダリング解像度において、Split/Secondのフレーム時間が約80msから23msに低下しました——これはタイミング修正後に測定された1.20.4のベースラインと一致します。EQUAL深度テストを実行する全133のフレームダンプを比較したところ、131ダンプが完全ワークアラウンドパスと同一に描画されました；残りの2つ（ATV Offroad Fury Pro）は実際にはPSPリファレンスによりわずかに近づきました。Silent Hill: Shattered Memoriesは以前、TolerantDepthEqualフラグによりワークアラウンドを強制していましたが、このフラグはその後削除されたため、現在は新しいルールに従っており、Rogueハードウェアでの再検証が必要です。"
+    },
+    {
+      "type": "heading",
+      "text": "残るリスクと検証範囲"
+    },
+    {
+      "type": "paragraph",
+      "text": "この最適化は、パスが一度深度を書き込めば、そのパス内の後続のEQUALテストがその新しく書き込まれた深度を対象とすることを前提としています。深度を書き込んだ後、パスを分割せずに前のパスからの古い深度バッファに対してテストを行うゲームでは、依然としてバグが発生する可能性があります。この変更はVulkanバックエンドを実行しているPowerVR Rogue GPUのみに影響し、他のベンダーとOpenGLバックエンドは影響を受けません。開発者は既存のフレームダンプスイートをRogueデバイスで実行し、EQUAL深度テストを多用するタイトルでのリグレッションを確認することで、この修正を検証できます。"
+    }
+  ]
+}

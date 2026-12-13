@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-memory-management-refactor-gpu-driver-isolation",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Memisahkan Alokasi Memori dari Pemetaan Guest untuk Akurasi Driver GPU",
+  "summary": "Refaktor memori inti memisahkan alokasi dari pemetaan guest, memungkinkan driver GPU menyembunyikan memori render target dan buffer parameter dari game sambil mempertahankan isinya. Ini memperbaiki perilaku HLE untuk panggilan sceGxm dan memungkinkan tata letak CDRAM yang benar.",
+  "heroAlt": "Konsol PlayStation Vita dengan chip memori terlihat pada motherboard",
+  "searchKeywords": [
+    "Vita3K",
+    "memory management",
+    "GPU driver",
+    "GXM",
+    "CDRAM",
+    "emulation accuracy",
+    "HLE",
+    "manajemen memori",
+    "driver GPU",
+    "akurasi emulasi"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "core": "Inti"
+  },
+  "sourceLabels": {
+    "change": "Pull request Vita3K #4597",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mengapa Model Memori Lama Tidak Memadai"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sebelumnya, lapisan memori Vita3K menggabungkan alokasi dan pemetaan guest dalam satu langkah. Saat memori tidak dipetakan, halaman-halaman tersebut dikembalikan ke alokator host, menghancurkan isinya dan mencegahnya untuk dipetakan lagi. Hal ini membuat tidak mungkin untuk sementara menyembunyikan wilayah memori dari guest — misalnya, memori driver di balik render target atau buffer parameter yang dicadangkan libgxm saat inisialisasi — sambil menjaga data tetap utuh untuk pemulihan nanti. Game yang meminta wilayah tersebut akan melihat pemetaan yang valid alih-alih kesalahan yang dihasilkan perangkat keras asli, dan render target kedua yang ditempatkan di blok yang sama akan berhasil secara tidak benar alih-alih mengembalikan SCE_GXM_ERROR_INVALID_VALUE."
+    },
+    {
+      "type": "heading",
+      "text": "Cara Kerja Alokasi dan Pemetaan Terpisah"
+    },
+    {
+      "type": "paragraph",
+      "text": "Refaktor ini memperkenalkan empat primitif baru: `allocate`/`allocate_at`/`deallocate` mengelola rentang alamat virtual dan halaman pendukungnya, sementara `unmap_from_guest`/`map_to_guest` mengalihkan visibilitas guest tanpa membebaskan halaman-halaman tersebut. Halaman guard thread sekarang menggunakan `unmap_from_guest`, sehingga halaman tetap dialokasikan tetapi terbaca sebagai tidak dipetakan untuk pemeriksaan HLE dan fault untuk CPU. Blok memori mendapatkan bendera `MEMBLOCK_ATTR_MAPPED` dan hitungan referensi kunci; `unmap_block` dan `map_block` memanipulasi bendera di bawah kunci tersebut, menjamin mereka tidak dapat berjalan pada blok yang sudah dibebaskan. Driver GPU mengambil referensi kunci pada setiap blok yang didaftarkannya — blok driver, buffer parameter, dan memori driver render target — dan menetapkan bendera `restoreMapping` sehingga blok secara otomatis dipetakan kembali untuk aplikasi saat tidak terdaftar, kecuali aplikasi membebaskannya di antara waktu tersebut."
+    },
+    {
+      "type": "heading",
+      "text": "Efek Terlihat untuk Game dan Homebrew"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dengan memori driver tersembunyi, `sceGxmMapMemory` dan panggilan info/temukan pada wilayah driver render target sekarang mengembalikan `SCE_KERNEL_ERROR_VA2PA_FAULT` seperti pada perangkat keras asli, dan render target kedua yang dialokasikan di blok yang sama dengan benar gagal dengan `SCE_GXM_ERROR_INVALID_VALUE`. Buffer parameter dialokasikan sebagai blok CDRAM asli, sehingga alokasi CDRAM milik aplikasi sendiri berada di atasnya, dan memanggil `sceGxmInitialize` dengan buffer parameter berukuran nol sekarang menghasilkan `SCE_GXM_ERROR_OUT_OF_MEMORY` alih-alih berhasil. Suite autotest mencerminkan perbaikan ini: `gxm_parameter_buffer_block`, `gxm_render_target_block_free`, `gxm_render_target_memory`, dan `gxm_render_target_size_flags` semuanya berubah dari gagal ke lulus, sementara kegagalan yang tersisa mendokumentasikan kesenjangan yang diketahui seperti validasi callback patcher."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Area yang Perlu Diperhatikan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perubahan ini menyentuh 18 file di seluruh inti memori, loader kernel, modul GXM, dan beberapa modul HLE (AvPlayer, Http, libc, taiHEN), semuanya diperbarui untuk menggunakan `deallocate` alih-alih `free` lama. Pengujian `unmapped_pages_keep_their_contents` secara eksplisit memvalidasi bahwa halaman yang tidak dipetakan dari guest mempertahankan datanya dan menjadi terbaca lagi setelah `map_to_guest`. Pengembang harus memverifikasi bahwa tidak ada jalur kode yang masih memanggil helper `try_alloc_at`, `alloc_first_fit`, atau `unmap` yang dihapus, dan bahwa alokasi kernel baru menggunakan trio `allocate`/`allocate_at`/`deallocate`. Mekanisme lock-ref pada `MemBlock` juga berarti subsistem masa depan apa pun yang menancapkan blok harus menaikkan `lock_ref` di bawah mutex blok untuk menghindari race condition pembebasan prematur."
+    }
+  ]
+}

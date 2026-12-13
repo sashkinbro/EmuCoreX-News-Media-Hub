@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-memory-management-refactor-gpu-driver-isolation",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K separa la asignación de memoria del mapeo de invitado para la precisión del controlador GPU",
+  "summary": "Una refactorización central de memoria separa la asignación del mapeo de invitado, permitiendo que el controlador GPU oculte la memoria del objetivo de renderizado y del búfer de parámetros a los juegos mientras preserva su contenido. Esto corrige el comportamiento HLE para las llamadas sceGxm y permite un diseño adecuado de CDRAM.",
+  "heroAlt": "Consola PlayStation Vita con chips de memoria visibles en la placa base",
+  "searchKeywords": [
+    "Vita3K",
+    "gestión de memoria",
+    "controlador GPU",
+    "GXM",
+    "CDRAM",
+    "precisión de emulación",
+    "HLE"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "core": "Núcleo"
+  },
+  "sourceLabels": {
+    "change": "Solicitud de extracción #4597 de Vita3K",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Por qué el modelo de memoria anterior quedó corto"
+    },
+    {
+      "type": "paragraph",
+      "text": "Anteriormente, la capa de memoria de Vita3K combinaba la asignación y el mapeo de invitado en un solo paso. Cuando la memoria se desmapeaba, las páginas se devolvían al asignador del host, destruyendo su contenido e impidiendo que se volvieran a mapear. Esto hacía imposible ocultar temporalmente una región de memoria del invitado —por ejemplo, la memoria del controlador detrás de un objetivo de renderizado o el búfer de parámetros que libgxm reserva en la inicialización— manteniendo los datos intactos para su posterior restauración. Los juegos que consultaban esas regiones veían mapeos válidos en lugar de los fallos que produce el hardware real, y un segundo objetivo de renderizado colocado en el mismo bloque tenía éxito incorrectamente en lugar de devolver SCE_GXM_ERROR_INVALID_VALUE."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo funciona la asignación y el mapeo separados"
+    },
+    {
+      "type": "paragraph",
+      "text": "La refactorización introduce cuatro nuevas primitivas: `allocate`/`allocate_at`/`deallocate` gestionan el rango de direcciones virtuales y sus páginas de respaldo, mientras que `unmap_from_guest`/`map_to_guest` alternan la visibilidad del invitado sin liberar las páginas. La página de guarda de un hilo ahora usa `unmap_from_guest`, por lo que la página permanece asignada pero se lee como no mapeada para las comprobaciones HLE y fallos para la CPU. Los bloques de memoria ganan una bandera `MEMBLOCK_ATTR_MAPPED` y un contador de referencias de bloqueo; `unmap_block` y `map_block` manipulan la bandera bajo ese bloqueo, garantizando que no puedan ejecutarse en un bloque que ya ha sido liberado. El controlador GPU toma una referencia de bloqueo en cada bloque que registra —bloque del controlador, búfer de parámetros y memoria del controlador del objetivo de renderizado— y establece una bandera `restoreMapping` para que el bloque se mapee automáticamente de nuevo para la aplicación cuando se desregistra, a menos que la aplicación lo haya liberado mientras tanto."
+    },
+    {
+      "type": "heading",
+      "text": "Efectos visibles para juegos y homebrew"
+    },
+    {
+      "type": "paragraph",
+      "text": "Con la memoria del controlador oculta, `sceGxmMapMemory` y las llamadas de información/búsqueda en la región del controlador de un objetivo de renderizado ahora devuelven `SCE_KERNEL_ERROR_VA2PA_FAULT` como en el hardware real, y un segundo objetivo de renderizado asignado en el mismo bloque falla correctamente con `SCE_GXM_ERROR_INVALID_VALUE`. El búfer de parámetros se asigna como un bloque CDRAM genuino, por lo que las propias asignaciones CDRAM de la aplicación quedan por encima de él, y llamar a `sceGxmInitialize` con un búfer de parámetros de tamaño cero ahora produce `SCE_GXM_ERROR_OUT_OF_MEMORY` en lugar de tener éxito. El conjunto de autotests refleja estas correcciones: `gxm_parameter_buffer_block`, `gxm_render_target_block_free`, `gxm_render_target_memory` y `gxm_render_target_size_flags` pasan de fallar a pasar, mientras que los fallos restantes documentan brechas conocidas como la validación de la devolución de llamada del parcheador."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y áreas a vigilar"
+    },
+    {
+      "type": "paragraph",
+      "text": "El cambio afecta a 18 archivos en el núcleo de memoria, cargadores del kernel, módulo GXM y varios módulos HLE (AvPlayer, Http, libc, taiHEN), todos actualizados para usar `deallocate` en lugar del antiguo `free`. La prueba `unmapped_pages_keep_their_contents` valida explícitamente que una página desmapeada del invitado retiene sus datos y vuelve a ser legible después de `map_to_guest`. Los desarrolladores deben verificar que ninguna ruta de código aún llame a los ayudantes eliminados `try_alloc_at`, `alloc_first_fit` o `unmap`, y que cualquier nueva asignación del kernel use el trío `allocate`/`allocate_at`/`deallocate`. El mecanismo de referencia de bloqueo en `MemBlock` también significa que cualquier subsistema futuro que fije un bloque debe incrementar `lock_ref` bajo el mutex del bloque para evitar carreras de liberación prematura."
+    }
+  ]
+}

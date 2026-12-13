@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-powervr-equal-depth-test-optimization",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Vulkan pomija obejście problemu z głębokością EQUAL PowerVR, gdy przejście już zapisało głębokość",
+  "summary": "Celowana poprawka unika kosztownych przerw przejścia renderowania na GPU PowerVR Rogue, stosując obejście problemu z testem głębokości EQUAL tylko względem głębokości z wcześniejszych przejść, skracając czas klatki w Split/Second z ~80 ms do 23 ms na Galaxy A21.",
+  "heroAlt": "Srebrna konsola PlayStation Portable spoczywająca na ciemnej powierzchni, z wyłączonym ekranem, pokazująca ikoniczny wygięty kształt i układ sterowania.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "PowerVR",
+    "depth test",
+    "test głębokości",
+    "render pass",
+    "przejęcie renderowania",
+    "performance",
+    "wydajność",
+    "emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23423",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Błąd testu głębokości EQUAL w PowerVR Rogue"
+    },
+    {
+      "type": "paragraph",
+      "text": "GPU PowerVR Rogue (takie jak GE8320 w Galaxy A21) nieprawidłowo obsługują porównanie głębokości EQUAL w Vulkanie, gdy głębokość referencyjna pochodzi z poprzedniego przejścia renderowania. Błąd sprawiał, że wiązki latarni znikały w grach z serii Silent Hill i zmuszał PPSSPP do zaimplementowania programowego obejścia: zastąpienia sprzętowego testu EQUAL testem GEQUAL oraz porównaniem w shaderze z kopiowanym buforem głębokości. Kopiowanie tego bufora wymaga jednak zakończenia bieżącego przejścia renderowania, a niektóre gry uruchamiają to obejście dziesiątki, a nawet setki razy na klatkę — Split/Second średnio powodowało 37 przerw przejścia, podczas gdy pewne tytuły wyścigowe przekraczały 200."
+    },
+    {
+      "type": "heading",
+      "text": "Ograniczenie obejścia tylko do głębokości między przejściami"
+    },
+    {
+      "type": "paragraph",
+      "text": "Testy na Galaxy A21 wykazały, że sprzętowy test EQUAL działa poprawnie, gdy testowana głębokość została zapisana wcześniej w tym samym przejściu renderowania. Wymuszenie przerwy przejścia przed tymi rysowaniami faktycznie zepsuło Split/Second i F1 2009, które w przeciwnym razie renderują się poprawnie. Scalona zmiana dodaje flagę na przejście (depthWrittenInPass_), którą menedżer bufora ramki ustawia, gdy jakiekolwiek rysowanie zapisuje głębokość. Podczas konwersji stanu potoku, backend Vulkan teraz sprawdza tę flagę: jeśli bieżące przejście już zapisało głębokość, obejście oparte na shaderze jest pomijane, a zamiast niego używany jest natywny test EQUAL."
+    },
+    {
+      "type": "heading",
+      "text": "Zmierzony wpływ na czas klatki i kompatybilność"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na tym samym Galaxy A21 przy rozdzielczości renderowania 2×, czas klatki w Split/Second spadł z około 80 ms do 23 ms — zgodnie z linią bazową 1.20.4 zmierzoną po korekcie czasu. Porównanie wszystkich 133 zrzutów klatek testujących testy głębokości EQUAL pokazało, że 131 zrzutów renderuje się identycznie jak przy pełnym obejściu; pozostałe dwa (ATV Offroad Fury Pro) faktycznie nieznacznie zbliżyły się do referencji PSP. Silent Hill: Shattered Memories wcześniej wymuszało obejście przez flagę TolerantDepthEqual, która została od tamtej pory usunięta, więc teraz podlega nowej regule i będzie wymagała nowego przebiegu weryfikacji na sprzęcie Rogue."
+    },
+    {
+      "type": "heading",
+      "text": "Pozostałe ryzyko i zakres weryfikacji"
+    },
+    {
+      "type": "paragraph",
+      "text": "Optymalizacja zakłada, że gdy przejście raz zapisze głębokość, kolejne testy EQUAL w tym przejściu celują w tę świeżo zapisaną głębokość. Gra, która zapisze pewną głębokość, a następnie przetestuje ją przeciwko starszemu buforowi głębokości z poprzedniego przejścia bez przerywania przejścia, nadal może wykazowywać ten błąd. Zmiana dotyczy tylko GPU PowerVR Rogue działających z backendem Vulkan; inni dostawcy i backend OpenGL pozostają nienaruszeni. Programiści mogą zweryfikować poprawkę, uruchamiając istniejącą serię zrzutów klatek na urządzeniu Rogue i sprawdzając regresje w tytułach intensywnie korzystających z testów głębokości EQUAL."
+    }
+  ]
+}

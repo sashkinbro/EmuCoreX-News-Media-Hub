@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-memory-management-refactor-gpu-driver-isolation",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K, GPU 드라이버 정확성을 위해 메모리 할당과 게스트 매핑 분리",
+  "summary": "핵심 메모리 리팩터링으로 할당과 게스트 매핑을 분리하여, GPU 드라이버가 렌더 타겟과 파라미터 버퍼 메모리를 게임으로부터 숨기면서도 내용을 보존할 수 있게 되었습니다. 이는 sceGxm 호출에 대한 HLE 동작을 수정하고 적절한 CDRAM 레이아웃을 가능하게 합니다.",
+  "heroAlt": "메인보드에 메모리 칩이 보이는 PlayStation Vita 콘솔",
+  "searchKeywords": [
+    "Vita3K",
+    "메모리 관리",
+    "GPU 드라이버",
+    "GXM",
+    "CDRAM",
+    "에뮬레이션 정확성",
+    "HLE",
+    "memory management",
+    "GPU driver",
+    "emulation accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "core": "코어"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 풀 리퀘스트 #4597",
+    "implementation": "패치 및 리뷰"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "기존 메모리 모델이 부족했던 이유"
+    },
+    {
+      "type": "paragraph",
+      "text": "이전에는 Vita3K의 메모리 계층이 할당과 게스트 매핑을 단일 단계로 결합했습니다. 메모리가 언매핑되면 페이지가 호스트 할당자로 반환되어 내용이 파괴되고 다시 매핑할 수 없게 되었습니다. 이로 인해 데이터는 그대로 둔 채 메모리 영역을 게스트로부터 일시적으로 숨기는 것 — 예를 들어 렌더 타겟 뒤의 드라이버 메모리나 libgxm이 초기화 시 예약하는 파라미터 버퍼 — 이 불가능했습니다. 게임이 해당 영역을 쿼리하면 실제 하드웨어가 발생시키는 폴트 대신 유효한 매핑을 보게 되었고, 같은 블록에 두 번째 렌더 타겟을 배치하면 SCE_GXM_ERROR_INVALID_VALUE를 반환해야 하는데 잘못 성공하게 되었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "분리된 할당과 매핑의 작동 방식"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 리팩터링은 네 가지 새로운 프리미티브를 도입합니다: `allocate`/`allocate_at`/`deallocate`는 가상 주소 범위와 그 백킹 페이지를 관리하고, `unmap_from_guest`/`map_to_guest`는 페이지를 해제하지 않고 게스트 가시성을 토글합니다. 스레드의 가드 페이지는 이제 `unmap_from_guest`를 사용하므로 페이지는 할당된 상태로 유지되지만 HLE 검사에는 언매핑된 것으로 읽히고 CPU에는 폴트를 발생시킵니다. 메모리 블록은 `MEMBLOCK_ATTR_MAPPED` 플래그와 락 참조 카운트를 얻습니다; `unmap_block`과 `map_block`은 해당 락 하에서 플래그를 조작하여, 이미 해제된 블록에서 실행될 수 없음을 보장합니다. GPU 드라이버는 등록하는 모든 블록 — 드라이버 블록, 파라미터 버퍼, 렌더 타겟 드라이버 메모리 — 에 락 참조를 취하고 `restoreMapping` 플래그를 설정하여, 앱이 그동안 해제하지 않았다면 언등록 시 블록이 자동으로 앱에 다시 매핑되게 합니다."
+    },
+    {
+      "type": "heading",
+      "text": "게임과 홈브류에 보이는 효과"
+    },
+    {
+      "type": "paragraph",
+      "text": "드라이버 메모리가 숨겨짐에 따라, `sceGxmMapMemory`와 렌더 타겟의 드라이버 영역에 대한 정보/찾기 호출이 실제 하드웨어처럼 `SCE_KERNEL_ERROR_VA2PA_FAULT`를 반환하고, 같은 블록에 할당된 두 번째 렌더 타겟이 올바르게 `SCE_GXM_ERROR_INVALID_VALUE`로 실패합니다. 파라미터 버퍼가 진정한 CDRAM 블록으로 할당되어 앱의 자체 CDRAM 할당이 그 위에 위치하게 되고, 제로 크기 파라미터 버퍼로 `sceGxmInitialize`를 호출하면 성공하는 대신 `SCE_GXM_ERROR_OUT_OF_MEMORY`를 반환합니다. 자동 테스트 스위트가 이러한 수정을 반영합니다: `gxm_parameter_buffer_block`, `gxm_render_target_block_free`, `gxm_render_target_memory`, `gxm_render_target_size_flags`가 모두 실패에서 통과로 전환되었으며, 나머지 실패는 패처 콜백 검증 같은 알려진 격차를 문서화합니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 주의할 영역"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 변경은 메모리 코어, 커널 로더, GXM 모듈, 여러 HLE 모듈(AvPlayer, Http, libc, taiHEN) 등 18개 파일에 영향을 주며, 모두 기존 `free` 대신 `deallocate`를 사용하도록 업데이트되었습니다. 테스트 `unmapped_pages_keep_their_contents`는 게스트로부터 언매핑된 페이지가 데이터를 유지하고 `map_to_guest` 후 다시 읽을 수 있게 됨을 명시적으로 검증합니다. 개발자는 제거된 `try_alloc_at`, `alloc_first_fit`, `unmap` 헬퍼를 여전히 호출하는 코드 경로가 없는지, 그리고 새로운 커널 할당이 `allocate`/`allocate_at`/`deallocate` 트리오를 사용하는지 확인해야 합니다. `MemBlock`의 락-참조 메커니즘은 블록을 고정하는 향후 서브시스템이 블록의 뮤텍스 하에서 `lock_ref`를 증가시켜야 조기 해제 경쟁을 피할 수 있음을 의미합니다."
+    }
+  ]
+}

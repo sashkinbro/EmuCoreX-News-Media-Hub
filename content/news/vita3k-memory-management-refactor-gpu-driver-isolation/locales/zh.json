@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-memory-management-refactor-gpu-driver-isolation",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K 将内存分配与客户映射分离以提升 GPU 驱动准确性",
+  "summary": "核心内存重构将分配与客户映射拆分，使 GPU 驱动能够向游戏隐藏渲染目标和参数缓冲区内存，同时保留其内容。这修复了 sceGxm 调用的 HLE 行为，并启用了正确的 CDRAM 布局。",
+  "heroAlt": "PlayStation Vita 主机，主板上的内存芯片清晰可见",
+  "searchKeywords": [
+    "Vita3K",
+    "内存管理",
+    "GPU 驱动",
+    "GXM",
+    "CDRAM",
+    "模拟准确性",
+    "HLE",
+    "memory management",
+    "GPU driver",
+    "emulation accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "core": "核心"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 拉取请求 #4597",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "旧内存模型为何不足"
+    },
+    {
+      "type": "paragraph",
+      "text": "此前 Vita3K 的内存层将分配与客户映射合并为单一步骤。当内存被取消映射时，页面会被返还给宿主分配器，导致其内容被销毁，无法再次映射。这使得无法在保持数据完整以便后续恢复的同时，临时向客户隐藏内存区域 —— 例如渲染目标背后的驱动内存，或 libgxm 初始化时保留的参数缓冲区。查询这些区域的游戏会看到有效映射，而非真实硬件产生的错误；放置在同一块中的第二个渲染目标会错误地成功，而不是返回 SCE_GXM_ERROR_INVALID_VALUE。"
+    },
+    {
+      "type": "heading",
+      "text": "拆分分配与映射的工作原理"
+    },
+    {
+      "type": "paragraph",
+      "text": "重构引入了四个新原语：`allocate`/`allocate_at`/`deallocate` 管理虚拟地址范围及其后备页面，而 `unmap_from_guest`/`map_to_guest` 在不释放页面的情况下切换客户可见性。线程的保护页现在使用 `unmap_from_guest`，因此页面保持已分配状态，但对 HLE 检查表现为未映射，对 CPU 则产生错误。内存块获得 `MEMBLOCK_ATTR_MAPPED` 标志和锁引用计数；`unmap_block` 和 `map_block` 在该锁下操作标志，保证它们不会在已被释放的块上运行。GPU 驱动对其注册的每个块 —— 驱动块、参数缓冲区、渲染目标驱动内存 —— 取得锁引用，并设置 `restoreMapping` 标志，以便在注销时自动为应用重新映射该块，除非应用在此期间已将其释放。"
+    },
+    {
+      "type": "heading",
+      "text": "对游戏和自制软件的可见影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "驱动内存被隐藏后，`sceGxmMapMemory` 以及对渲染目标驱动区域的信息/查找调用现在返回 `SCE_KERNEL_ERROR_VA2PA_FAULT`，与真实硬件一致；在同一块中分配的第二个渲染目标正确地以 `SCE_GXM_ERROR_INVALID_VALUE` 失败。参数缓冲区作为真正的 CDRAM 块分配，因此应用自身的 CDRAM 分配落在其上方；使用零大小参数缓冲区调用 `sceGxmInitialize` 现在产生 `SCE_GXM_ERROR_OUT_OF_MEMORY` 而非成功。自动测试套件反映了这些修复：`gxm_parameter_buffer_block`、`gxm_render_target_block_free`、`gxm_render_target_memory` 和 `gxm_render_target_size_flags` 全部从失败转为通过，其余失败记录了已知缺口，如补丁器回调验证。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与需关注领域"
+    },
+    {
+      "type": "paragraph",
+      "text": "此变更涉及内存核心、内核加载器、GXM 模块及多个 HLE 模块（AvPlayer、Http、libc、taiHEN）共 18 个文件，均更新为使用 `deallocate` 替代旧的 `free`。测试 `unmapped_pages_keep_their_contents` 显式验证：从客户取消映射的页面保留其数据，并在 `map_to_guest` 后再次可读。开发者应确认没有代码路径仍调用已移除的 `try_alloc_at`、`alloc_first_fit` 或 `unmap` 辅助函数，且任何新的内核分配均使用 `allocate`/`allocate_at`/`deallocate` 三元组。`MemBlock` 上的锁引用机制也意味着，任何固定块的未来子系统必须在块的互斥锁下增加 `lock_ref`，以避免过早释放竞争。"
+    }
+  ]
+}

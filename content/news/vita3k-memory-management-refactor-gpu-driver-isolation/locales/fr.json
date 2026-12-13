@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-memory-management-refactor-gpu-driver-isolation",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K sépare l'allocation mémoire du mappage invité pour la précision du pilote GPU",
+  "summary": "Une refonte majeure de la mémoire sépare l'allocation du mappage invité, permettant au pilote GPU de masquer la mémoire des cibles de rendu et des tampons de paramètres aux jeux tout en préservant leur contenu. Cela corrige le comportement HLE pour les appels sceGxm et permet une disposition CDRAM correcte.",
+  "heroAlt": "Console PlayStation Vita avec puces mémoire visibles sur la carte mère",
+  "searchKeywords": [
+    "Vita3K",
+    "memory management",
+    "gestion de la mémoire",
+    "GPU driver",
+    "pilote GPU",
+    "GXM",
+    "CDRAM",
+    "emulation accuracy",
+    "précision de l'émulation",
+    "HLE"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "core": "Cœur"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4597",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Pourquoi l'ancien modèle de mémoire était insuffisant"
+    },
+    {
+      "type": "paragraph",
+      "text": "Auparavant, la couche mémoire de Vita3K combinait l'allocation et le mappage invité en une seule étape. Lorsque la mémoire était démappée, les pages étaient retournées à l'alloueur hôte, détruisant leur contenu et les empêchant d'être mappées à nouveau. Cela rendait impossible de masquer temporairement une région de mémoire à l'invité — par exemple, la mémoire du pilote derrière une cible de rendu ou le tampon de paramètres que libgxm réserve à l'initialisation — tout en conservant les données intactes pour une restauration ultérieure. Les jeux qui interrogeaient ces régions voyaient des mappages valides au lieu des fautes que produit le matériel réel, et une seconde cible de rendu placée dans le même bloc réussissait incorrectement au lieu de retourner SCE_GXM_ERROR_INVALID_VALUE."
+    },
+    {
+      "type": "heading",
+      "text": "Comment fonctionne la séparation de l'allocation et du mappage"
+    },
+    {
+      "type": "paragraph",
+      "text": "La refonte introduit quatre nouvelles primitives : `allocate`/`allocate_at`/`deallocate` gèrent la plage d'adresses virtuelles et ses pages de support, tandis que `unmap_from_guest`/`map_to_guest` basculent la visibilité invité sans libérer les pages. La page de garde d'un thread utilise désormais `unmap_from_guest`, de sorte que la page reste allouée mais se lit comme non mappée pour les vérifications HLE et génère une faute pour le CPU. Les blocs mémoire gagnent un drapeau `MEMBLOCK_ATTR_MAPPED` et un compteur de références de verrou ; `unmap_block` et `map_block` manipulent le drapeau sous ce verrou, garantissant qu'ils ne peuvent pas s'exécuter sur un bloc déjà libéré. Le pilote GPU prend une référence de verrou sur chaque bloc qu'il enregistre — bloc pilote, tampon de paramètres et mémoire pilote de cible de rendu — et définit un drapeau `restoreMapping` pour que le bloc soit automatiquement remappé pour l'application lors du désenregistrement, à moins que l'application ne l'ait libéré entre-temps."
+    },
+    {
+      "type": "heading",
+      "text": "Effets visibles pour les jeux et les homebrews"
+    },
+    {
+      "type": "paragraph",
+      "text": "Avec la mémoire du pilote masquée, `sceGxmMapMemory` et les appels info/trouver sur la région pilote d'une cible de rendu retournent désormais `SCE_KERNEL_ERROR_VA2PA_FAULT` comme sur le matériel réel, et une seconde cible de rendu allouée dans le même bloc échoue correctement avec `SCE_GXM_ERROR_INVALID_VALUE`. Le tampon de paramètres est alloué comme un véritable bloc CDRAM, de sorte que les allocations CDRAM propres à l'application se situent au-dessus, et l'appel de `sceGxmInitialize` avec un tampon de paramètres de taille nulle produit désormais `SCE_GXM_ERROR_OUT_OF_MEMORY` au lieu de réussir. La suite de tests automatiques reflète ces corrections : `gxm_parameter_buffer_block`, `gxm_render_target_block_free`, `gxm_render_target_memory` et `gxm_render_target_size_flags` passent tous de l'échec à la réussite, tandis que les échecs restants documentent des lacunes connues telles que la validation du rappel du patcher."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et points à surveiller"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le changement affecte 18 fichiers dans le cœur mémoire, les chargeurs de noyau, le module GXM et plusieurs modules HLE (AvPlayer, Http, libc, taiHEN), tous mis à jour pour utiliser `deallocate` au lieu de l'ancien `free`. Le test `unmapped_pages_keep_their_contents` valide explicitement qu'une page démappée de l'invité conserve ses données et redevient lisible après `map_to_guest`. Les développeurs doivent vérifier qu'aucun chemin de code n'appelle encore les assistants supprimés `try_alloc_at`, `alloc_first_fit` ou `unmap`, et que toute nouvelle allocation noyau utilise le trio `allocate`/`allocate_at`/`deallocate`. Le mécanisme de référence de verrou sur `MemBlock` signifie également que tout sous-système futur qui épingle un bloc doit incrémenter `lock_ref` sous le mutex du bloc pour éviter les courses de libération prématurée."
+    }
+  ]
+}

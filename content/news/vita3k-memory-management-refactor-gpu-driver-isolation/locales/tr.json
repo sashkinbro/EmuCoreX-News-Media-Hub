@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-memory-management-refactor-gpu-driver-isolation",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K, GPU Sürücü Doğruluğu için Bellek Ayırmayı Konuk Eşlemesinden Ayırıyor",
+  "summary": "Temel bir bellek yeniden yapılandırması, ayırmayı konuk eşlemesinden ayırarak, GPU sürücüsünün render hedefi ve parametre arabelleği belleğini oyunlardan gizlemesine olanak tanırken içerikleri korur. Bu, sceGxm çağrıları için HLE davranışını düzeltir ve uygun CDRAM düzenini sağlar.",
+  "heroAlt": "Anakart üzerinde bellek çipleri görünür durumda olan PlayStation Vita konsolu",
+  "searchKeywords": [
+    "Vita3K",
+    "bellek yönetimi",
+    "GPU sürücüsü",
+    "GXM",
+    "CDRAM",
+    "emülasyon doğruluğu",
+    "HLE"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "core": "Çekirdek"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4597",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Neden Eski Bellek Modeli Yetersiz Kaldı"
+    },
+    {
+      "type": "paragraph",
+      "text": "Daha önce Vita3K'nin bellek katmanı, ayırmayı ve konuk eşlemesini tek bir adımda birleştiriyordu. Bellek eşlemesi kaldırıldığında, sayfalar ana bilgisayar ayırıcısına iade edilirdi, bu da içeriklerini yok ederdi ve tekrar eşlenmelerini engellerdi. Bu, bir bellek bölgesini veriyi bozmadan geçici olarak konuktan gizlemeyi imkansız hale getiriyordu — örneğin, bir render hedefinin arkasında bulunan sürücü belleği veya libgxm'in başlatma sırasında ayırdığı parametre arabelleği — veriler daha sonraki geri yükleme için bozulmadan saklanırken. Bu bölgeleri sorgulayan oyunlar, gerçek donanımın ürettiği hatalar yerine geçerli eşlemeler görüyordu ve aynı blokta yerleştirilen ikinci bir render hedefi, SCE_GXM_ERROR_INVALID_VALUE döndürmek yerine yanlışlıkla başarılı oluyordu."
+    },
+    {
+      "type": "heading",
+      "text": "Bölünmüş Ayırma ve Eşleme Nasıl Çalışır"
+    },
+    {
+      "type": "paragraph",
+      "text": "Yeniden yapılandırma dört yeni ilkel işlevi tanıtıyor: `allocate`/`allocate_at`/`deallocate` sanal adres aralığını ve onun destekleyen sayfaları yönetirken, `unmap_from_guest`/`map_to_guest` sayfaları serbest bırakmadan konuk görünürlüğünü açar/kapar. Bir iş parçacığının koruma sayfası artık `unmap_from_guest` kullanıyor, böylece sayfa ayrılmış kalıyor ancak HLE kontrolleri için eşlenmemiş olarak okunuyor ve CPU için hata veriyor. Bellek blokları bir `MEMBLOCK_ATTR_MAPPED` bayrağı ve bir kilit referans sayısı kazanıyor; `unmap_block` ve `map_block` bu bayrağı o kilit altında değiştiriyor, bu da zaten serbest bırakılmış bir blokta çalışmalarını engelliyor. GPU sürücüsü, kaydettiği her blok üzerinde — sürücü bloğu, parametre arabelleği ve render hedefi sürücü belleği — bir kilit referansı alıyor ve bir `restoreMapping` bayrağı ayarlıyor, böylece blok, uygulama tarafından arada serbest bırakılmadığı sürece kaydı silindiğinde otomatik olarak uygulamaya tekrar eşleniyor."
+    },
+    {
+      "type": "heading",
+      "text": "Oyunlar ve Homebrew İçin Görünür Etkiler"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sürücü belleği gizli olduğu için, `sceGxmMapMemory` ve bir render hedefinin sürücü bölgesi üzerindeki bilgi/bulma çağrıları artık gerçek donanımda olduğu gibi `SCE_KERNEL_ERROR_VA2PA_FAULT` döndürüyor ve aynı blokta ayrılan ikinci bir render hedefi `SCE_GXM_ERROR_INVALID_VALUE` ile doğru şekilde başarısız oluyor. Parametre arabelleği gerçek bir CDRAM bloğu olarak ayrılıyor, böylece uygulamanın kendi CDRAM ayırmaları onun üstünde yer alıyor ve `sceGxmInitialize` sıfır boyutlu bir parametre arabelleği ile çağrıldığında başarılı olmak yerine `SCE_GXM_ERROR_OUT_OF_MEMORY` veriyor. Otomatik test paketi bu düzeltmeleri yansıtıyor: `gxm_parameter_buffer_block`, `gxm_render_target_block_free`, `gxm_render_target_memory` ve `gxm_render_target_size_flags` tümü başarısızlıktan başarıya geçiyor, kalan başarısızlıklar ise yama geri çağrısı doğrulama gibi bilinen boşlukları belgeleyerek."
+    },
+    {
+      "type": "heading",
+      "text": "Doğrulama ve Dikkat Edilmesi Gereken Alanlar"
+    },
+    {
+      "type": "paragraph",
+      "text": "Değişiklik, bellek çekirdeği, çekirdek yükleyicileri, GXM modülü ve birkaç HLE modülü (AvPlayer, Http, libc, taiHEN) genelinde 18 dosyaya etki ediyor, hepsi eski `free` yerine `deallocate` kullanacak şekilde güncellendi. `unmapped_pages_keep_their_contents` testi, konuktan eşlemesi kaldırılan bir sayfanın verilerini koruduğunu ve `map_to_guest` sonrasında tekrar okunabilir hale geldiğini açıkça doğruluyor. Geliştiriciler, kaldırılan `try_alloc_at`, `alloc_first_fit` veya `unmap` yardımcı işlevlerini çağıran hiçbir kod yolunun kalmadığını ve herhangi bir yeni çekirdek ayırmasının `allocate`/`allocate_at`/`deallocate` üçlüsünü kullandığını doğrulamalıdır. `MemBlock` üzerindeki kilit-referans mekanizması ayrıca, bir bloğu sabitleyen herhangi bir gelecek alt sistemin, bloğun mutex'i altında `lock_ref`i artırarak erken serbest bırakma yarışlarını önlemesi gerektiği anlamına geliyor."
+    }
+  ]
+}

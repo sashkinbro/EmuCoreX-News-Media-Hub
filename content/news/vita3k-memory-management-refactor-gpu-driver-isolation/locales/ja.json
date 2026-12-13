@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-memory-management-refactor-gpu-driver-isolation",
+  "locale": "ja",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K、GPUドライバの精度向上のためメモリ割り当てとゲストマッピングを分離",
+  "summary": "コアメモリのリファクタにより割り当てとゲストマッピングが分離され、GPUドライバがレンダーターゲットとパラメータバッファのメモリをゲームから隠蔽しつつ内容を保持できるようになりました。これによりsceGxm呼び出しのHLE動作が修正され、適切なCDRAMレイアウトが可能になります。",
+  "heroAlt": "マザーボード上のメモリチップが見えるPlayStation Vita本体",
+  "searchKeywords": [
+    "Vita3K",
+    "メモリ管理",
+    "GPUドライバ",
+    "GXM",
+    "CDRAM",
+    "エミュレーション精度",
+    "HLE",
+    "memory management",
+    "GPU driver",
+    "emulation accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "エミュレーション",
+    "core": "コア"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4597",
+    "implementation": "パッチとレビュー"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "従来のメモリモデルが不十分だった理由"
+    },
+    {
+      "type": "paragraph",
+      "text": "以前、Vita3Kのメモリレイヤーは割り当てとゲストマッピングを単一のステップで結合していました。メモリがアンマップされると、ページがホストアロケータに返却され、その内容が破棄され、再マッピングが不可能になっていました。これにより、データを後で復元するために保持しながら、レンダーターゲットの背後にあるドライバメモリや、libgxmが初期化時に確保するパラメータバッファなどのメモリ領域をゲストから一時的に隠蔽することが不可能でした。これらの領域をクエリするゲームは、実ハードウェアが生成するフォルトの代わりに有効なマッピングを見ることになり、同じブロックに配置された2番目のレンダーターゲットがSCE_GXM_ERROR_INVALID_VALUEを返す代わりに誤って成功していました。"
+    },
+    {
+      "type": "heading",
+      "text": "分離された割り当てとマッピングの仕組み"
+    },
+    {
+      "type": "paragraph",
+      "text": "このリファクタでは4つの新しいプリミティブが導入されました：`allocate`/`allocate_at`/`deallocate`が仮想アドレス範囲とそのバッキングページを管理し、`unmap_from_guest`/`map_to_guest`がページを解放せずにゲストの可視性を切り替えます。スレッドのガードページは`unmap_from_guest`を使用するようになり、ページは割り当てられたままですが、HLEチェックではアンマップとして読み取られ、CPUに対してフォルトします。メモリブロックは`MEMBLOCK_ATTR_MAPPED`フラグとロック参照カウントを獲得し、`unmap_block`と`map_block`がそのロック下でフラグを操作するため、すでに解放されたブロックで実行されることはありません。GPUドライバは登録するすべてのブロック（ドライバブロック、パラメータバッファ、レンダーターゲットドライバメモリ）でロック参照を取得し、`restoreMapping`フラグを設定することで、アプリがその間に解放しない限り、ブロックが登録解除時に自動的にアプリ用にマップバックされます。"
+    },
+    {
+      "type": "heading",
+      "text": "ゲームとホームブリューへの可視的な効果"
+    },
+    {
+      "type": "paragraph",
+      "text": "ドライバメモリが隠蔽されることで、レンダーターゲットのドライバ領域に対する`sceGxmMapMemory`およびinfo/find呼び出しが、実ハードウェアと同様に`SCE_KERNEL_ERROR_VA2PA_FAULT`を返すようになり、同じブロックに割り当てられた2番目のレンダーターゲットが正しく`SCE_GXM_ERROR_INVALID_VALUE`で失敗するようになりました。パラメータバッファが本物のCDRAMブロックとして割り当てられるため、アプリ自身のCDRAM割り当てがその上に配置され、ゼロサイズのパラメータバッファで`sceGxmInitialize`を呼び出すと、成功する代わりに`SCE_GXM_ERROR_OUT_OF_MEMORY`が返されるようになりました。オートテストスイートはこれらの修正を反映しています：`gxm_parameter_buffer_block`、`gxm_render_target_block_free`、`gxm_render_target_memory`、`gxm_render_target_size_flags`がすべてfailからpassに切り替わり、残りの失敗はパッチャーコールバック検証などの既知のギャップを文書化しています。"
+    },
+    {
+      "type": "heading",
+      "text": "検証と注目すべき領域"
+    },
+    {
+      "type": "paragraph",
+      "text": "この変更は、メモリコア、カーネルローダー、GXMモジュール、および複数のHLEモジュール（AvPlayer、Http、libc、taiHEN）にわたる18ファイルに影響し、すべて古い`free`の代わりに`deallocate`を使用するように更新されました。テスト`unmapped_pages_keep_their_contents`は、ゲストからアンマップされたページがデータを保持し、`map_to_guest`後に再び読み取り可能になることを明示的に検証します。開発者は、削除された`try_alloc_at`、`alloc_first_fit`、`unmap`ヘルパーを呼び出すコードパスが残っていないか、新しいカーネル割り当てが`allocate`/`allocate_at`/`deallocate`の組み合わせを使用しているかを確認する必要があります。`MemBlock`のロック参照メカニズムにより、将来ブロックをピン留めするサブシステムは、ブロックのミューテックス下で`lock_ref`をインクリメントして、早期の解放競合を回避する必要があります。"
+    }
+  ]
+}

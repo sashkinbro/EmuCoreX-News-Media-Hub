@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-memory-management-refactor-gpu-driver-isolation",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K odděluje alokaci paměti od mapování hosta pro přesnost GPU driveru",
+  "summary": "Základní refaktoring paměti rozděluje alokaci od mapování hosta, což umožňuje GPU driveru skrýt paměť render targetu a parametrového bufferu před hrami při zachování jejich obsahu. To opravuje chování HLE pro volání sceGxm a umožňuje správné rozložení CDRAM.",
+  "heroAlt": "Konzole PlayStation Vita s viditelnými paměťovými čipy na základní desce",
+  "searchKeywords": [
+    "Vita3K",
+    "správa paměti",
+    "GPU driver",
+    "GXM",
+    "CDRAM",
+    "přesnost emulace",
+    "HLE"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "core": "Jádro"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4597",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Proč starý paměťový model nestačil"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dříve vrstva paměti Vita3K kombinovala alokaci a mapování hosta v jednom kroku. Když byla paměť odmapována, stránky byly vráceny hostitelskému alokačnímu mechanismu, což zničilo jejich obsah a zabránilo jejich opětovnému mapování. To znemožnilo dočasné skrytí paměťové oblasti před hostem — například paměti driveru za render targetem nebo parametrového bufferu, který libgxm rezervuje při inicializaci — při zachování dat neporušených pro pozdější obnovení. Hry, které dotazovaly tyto oblasti, viděly platná mapování místo chyb, které produkuje skutečný hardware, a druhý render target umístěný ve stejném bloku by nesprávně uspěl místo vrácení SCE_GXM_ERROR_INVALID_VALUE."
+    },
+    {
+      "type": "heading",
+      "text": "Jak funguje rozdělená alokace a mapování"
+    },
+    {
+      "type": "paragraph",
+      "text": "Refaktoring zavádí čtyři nové primitiva: `allocate`/`allocate_at`/`deallocate` spravují virtuální adresový rozsah a jeho podkladové stránky, zatímco `unmap_from_guest`/`map_to_guest` přepínají viditelnost pro hosta bez uvolňování stránek. Ochranná stránka vlákna nyní používá `unmap_from_guest`, takže stránka zůstává alokovaná, ale čte se jako odmapovaná pro HLE kontroly a chyby pro CPU. Paměťové bloky získá příznak `MEMBLOCK_ATTR_MAPPED` a referenční počet zámku; `unmap_block` a `map_block` manipulují s příznakem pod tímto zámkem, což zaručuje, že nemohou běžet na bloku, který již byl uvolněn. GPU driver bere zamkovou referenci na každý blok, který registruje — driver blok, parametrový buffer a paměť driveru render targetu — a nastaví příznak `restoreMapping`, aby byl blok automaticky znovu namapován pro aplikaci při odregistraci, pokud ho aplikace mezitím neuvolnila."
+    },
+    {
+      "type": "heading",
+      "text": "Viditelné efekty pro hry a homebrew"
+    },
+    {
+      "type": "paragraph",
+      "text": "Se skrytou pamětí driveru nyní `sceGxmMapMemory` a volání info/find na oblasti driveru render targetu vracejí `SCE_KERNEL_ERROR_VA2PA_FAULT` jako na skutečném hardwaru, a druhý render target alokovaný ve stejném bloku správně selže s `SCE_GXM_ERROR_INVALID_VALUE`. Parametrový buffer je alokován jako skutečný CDRAM blok, takže vlastní CDRAM alokace aplikace končí nad ním, a volání `sceGxmInitialize` s parametrovým bufferem nulové velikosti nyní vrací `SCE_GXM_ERROR_OUT_OF_MEMORY` místo úspěchu. Automatizovaná testová sada odráží tyto opravy: `gxm_parameter_buffer_block`, `gxm_render_target_block_free`, `gxm_render_target_memory` a `gxm_render_target_size_flags` se všechny změnily z fail na pass, zatímco zbývající selhání dokumentují známé mezery jako validace patcher callbacku."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a oblasti k sledování"
+    },
+    {
+      "type": "paragraph",
+      "text": "Změna zasahuje 18 souborů napříč jádrem paměti, kernel loadery, GXM modulem a několika HLE moduly (AvPlayer, Http, libc, taiHEN), které byly všechny aktualizovány na použití `deallocate` místo starého `free`. Test `unmapped_pages_keep_their_contents` explicitně ověřuje, že stránka odmapovaná od hosta si zachová svá data a stane se znovu čitelná po `map_to_guest`. Vývojáři by měli ověřit, že žádná cesta kódu stále nevolá odstraněné pomocné funkce `try_alloc_at`, `alloc_first_fit` nebo `unmap`, a že jakákoli nová kernelová alokace používá trio `allocate`/`allocate_at`/`deallocate`. Mechanismus lock-ref na `MemBlock` také znamená, že jakýkoli budoucí podsystém, který připne blok, musí inkrementovat `lock_ref` pod mutexem bloku, aby se předešlo předčasným závodům při uvolňování."
+    }
+  ]
+}
