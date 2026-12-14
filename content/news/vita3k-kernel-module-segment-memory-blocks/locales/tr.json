@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-module-segment-memory-blocks",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Çekirdeği Artık Her Modül Segmentini Kendi Bellek Bloğuna Yükleiyor",
+  "summary": "Vita3K'ün modül yükleyicisi artık her yüklenebilir segment için ayrılmış bir bellek bloğu atıyor, bu da bellek sorguları ve hesaplamaları için PS Vita davranışıyla eşleşiyor. Dördüncü segmentten sonraki segmentler reddediliyor ve yeniden konumlandırılabilir modüller daha yüksek adreslere kaydırılıyor.",
+  "heroAlt": "Koyu bir yüzeyde dinlenen, OLED ekranı ve analog çubukları gösteren bir PlayStation Vita el konsolu, Vita3K'nın taklit ettiği platformu temsil ediyor.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emülatör",
+    "çekirdek",
+    "bellek yönetimi",
+    "modül yükleme",
+    "sysmem",
+    "Vita3K emulator",
+    "PlayStation Vita emulator",
+    "kernel"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "core": "Çekirdek"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4614",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Önceki davranış modül segmentlerini bellek sorgularından gizliyordu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bu değişiklikten önce, Vita3K'ün modül yükleyicisi bir modülün kod ve veri segmentlerini, onlar için ayrı bellek blokları oluşturmadan emülatörün ana bellek havuzundan doğrudan eşliyordu. Sonuç olarak, bu bölgeler çekirdeğin bellek bloğu takip yapılarında görünmüyordu. sceKernelGetMemBlockInfoByAddr veya sceKernelGetMemBlockInfoByRange gibi çağrılar, bir modülün metin veya veri içindeki adresler için blok bilgisi döndürmekte başarısız oluyordu ve sceKernelFindMemBlockByAddr beklenen hata kodunu üretmiyordu. Segmentler ayrıca uygulamanın ana bellek kullanımına sayılmıyordu, bu yüzden sceKernelGetFreeMemorySize gerçek bir PS Vita'nın bildirdiğinden daha büyük bir boş miktar raporluyordu. Ayrıca, dörtten fazla yüklenebilir segmenti olan modüller sessizce kabul ediliyordu; ek segmentler eşleniyordu ancak asla modül bilgi yapısında listelenmiyordu ve boşaltma sırasında asla serbest bırakılmıyordu, bu da bir sızıntı yaratıyordu."
+    },
+    {
+      "type": "heading",
+      "text": "Her yüklenebilir segment artık doğru türde ayrılmış bir bellek bloğu alıyor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Yükleyici artık her yüklenebilir segment için ayrı bir bellek bloğu oluşturuyor. Okunabilir ve çalıştırılabilir ancak yazılamayan bir segment SCE_KERNEL_MEMBLOCK_TYPE_USER_RX bloğu haline geliyor; diğer herhangi bir izin kombinasyonu SCE_KERNEL_MEMBLOCK_TYPE_USER_RW bloğu haline geliyor. Tüm bloklar \"SceModuleMgrUserTextData\" olarak isimlendiriliyor ve segmentin başlangıç adresini içeren sayfadan son baytını içeren sayfaya uzanıyor. Sabit adresli modüller dosyada istenen adrese yerleştiriliyor. Yeniden konumlandırılabilir modüller, adres boşsa ve ana bellek bölgesi içindeyse aynı adresi alıyor; aksi takdirde ana belleğin herhangi bir yerine yerleştiriliyor, evvelce 0x80000000'in üzerine zorlanıyorlardı. KernelModule yapısı her segmentin bloğuna bir referans depoluyor, böylece boşaltma veya başarısız bir yükleme free_block ile onları serbest bırakabiliyor."
+    },
+    {
+      "type": "heading",
+      "text": "Uygulamalar doğru bellek bloğu bilgilerini ve azaltılmış boş belleği görüyor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Segmentler gerçek bellek bloklarıyla desteklendiği için, sceKernelGetMemBlockInfoByAddr ve sceKernelGetMemBlockInfoByRange artık modül kodu veya verisi içindeki adresler için karşılık gelen bloğu döndürüyor. sceKernelFindMemBlockByAddr, firmware 3.65 çalıştıran bir PS Vita TV'de gözlemlenen davranışla eşleşen şekilde, bu adresler için SCE_KERNEL_ERROR_INVALID_UID (0x80024501) döndürüyor. Bloklar uygulamanın ana belleğinde hesaplandığı için, sceKernelGetFreeMemorySize, sistem modülleri dahil tüm yüklü modüllerin boyutunu içeren daha küçük bir değer raporluyor. Evvelce 0x80000000 adresine yerleşen yeniden konumlandırılabilir modüller artık 0x81000000 veya daha yüksek adreslerde görünüyor, bu da modül taban adresleri hakkında varsayımlar yapan oyunları etkileyebilir."
+    },
+    {
+      "type": "heading",
+      "text": "Segment sınırı zorlanıyor ve test beklentileri güncellendi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Yükleyici artık dörtten fazla yüklenebilir segmenti bildiren herhangi bir modülü reddediyor, ek segmentleri sessizce eşlemek yerine yükleme hatası döndürüyor. Bu, donanımın belgelenen sınırıyla uyumlu hale geliyor ve önceki sızıntıyı önlüyor. Ototest beklentileri dosyası güncellendi: app_start_free testi artık bir uygulamanın başlangıçta, kodunun, verisinin, yığınının, yığınının ve TLS'sinin yanı sıra aldığı belleğin 0x313000'in altında olduğunu belirtiyor. Geliştiriciler, bellek bloğu ile ilgili ototestleri çalıştırarak ve modül boşaltmanın segment bloklarını doğru bir şekilde serbest bırakıp bırakmadığını, yavru haritalamalar bırakmadan kontrol ederek değişikliği doğrulayabilir."
+    }
+  ]
+}

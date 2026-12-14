@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-module-segment-memory-blocks",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K 内核现将每个模块段加载到独立内存块中",
+  "summary": "Vita3K 的模块加载器现在为每个可加载段分配专用内存块，匹配 PS Vita 在内存查询和核算方面的行为。超过第四个的段会被拒绝，可重定位模块会移至更高地址。",
+  "heroAlt": "一台 PlayStation Vita 掌机放置在深色表面上，显示其 OLED 屏幕和模拟摇杆，代表 Vita3K 模拟的平台。",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "模拟器",
+    "内核",
+    "内存管理",
+    "模块加载",
+    "sysmem",
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "core": "核心"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 拉取请求 #4614",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "之前的行为导致模块段对内存查询不可见"
+    },
+    {
+      "type": "paragraph",
+      "text": "在此更改前，Vita3K 的模块加载器直接从模拟器的主内存池映射模块的代码和数据段，而未为它们创建不同的内存块。结果，这些区域未出现在内核的内存块跟踪结构中。诸如 sceKernelGetMemBlockInfoByAddr 或 sceKernelGetMemBlockInfoByRange 之类的调用无法返回模块文本或数据内地址的块信息，sceKernelFindMemBlockByAddr 也不会产生预期的错误代码。这些段也不计入应用程序的主内存使用量，因此 sceKernelGetFreeMemorySize 报告的可用量比真实 PS Vita 更大。此外，拥有超过四个可加载段的模块会被静默接受；额外的段被映射但从未列在模块信息结构中，也从未在卸载时释放，造成泄漏。"
+    },
+    {
+      "type": "heading",
+      "text": "每个可加载段现在都获得具有正确类型的专用内存块"
+    },
+    {
+      "type": "paragraph",
+      "text": "加载器现在为每个可加载段创建单独的内存块。可读且可执行但不可写的段成为 SCE_KERNEL_MEMBLOCK_TYPE_USER_RX 块；任何其他权限组合成为 SCE_KERNEL_MEMBLOCK_TYPE_USER_RW 块。所有块均命名为 \"SceModuleMgrUserTextData\"，跨度从包含段起始地址的页到包含其最后一个字节的页。固定地址模块按文件中请求的地址放置。当地址空闲且在主内存区域内时，可重定位模块获得相同地址；否则它们被放置在主内存的任意位置，而以前它们被强制放在 0x80000000 以上。KernelModule 结构存储对每个段块的引用，以便卸载或加载失败时能用 free_block 释放它们。"
+    },
+    {
+      "type": "heading",
+      "text": "应用程序看到准确的内存块信息和减少的可用内存"
+    },
+    {
+      "type": "paragraph",
+      "text": "由于段由真实内存块支撑，sceKernelGetMemBlockInfoByAddr 和 sceKernelGetMemBlockInfoByRange 现在会为模块代码或数据内的地址返回相应块。sceKernelFindMemBlockByAddr 对这些地址返回 SCE_KERNEL_ERROR_INVALID_UID (0x80024501)，匹配运行固件 3.65 的 PS Vita TV 上观察到的行为。因为块计入应用程序的主内存，sceKernelGetFreeMemorySize 报告的值变小，包含所有已加载模块（包括系统模块）的大小。以前落在 0x80000000 的可重定位模块现在出现在 0x81000000 或更高，这可能影响对模块基址做假设的标题。"
+    },
+    {
+      "type": "heading",
+      "text": "强制执行段限制并更新测试期望"
+    },
+    {
+      "type": "paragraph",
+      "text": "加载器现在拒绝声明超过四个可加载段的任何模块，返回加载失败，而不是静默映射额外段。这与硬件的文档限制一致，并防止了早期的泄漏。自动测试期望文件已更新：app_start_free 测试现在指出应用程序启动时除代码、数据、堆、栈和 TLS 外占用的内存低于 0x313000。开发者可通过运行内存块相关的自动测试，并检查模块卸载是否正确释放段块且不留孤儿映射来验证更改。"
+    }
+  ]
+}

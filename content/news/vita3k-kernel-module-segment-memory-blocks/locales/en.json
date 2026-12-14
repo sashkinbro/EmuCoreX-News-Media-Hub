@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-module-segment-memory-blocks",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Kernel Now Loads Each Module Segment Into Its Own Memory Block",
+  "summary": "Vita3K's module loader now assigns a dedicated memory block to every loadable segment, matching PS Vita behavior for memory queries and accounting. Segments past the fourth are rejected, and relocatable modules shift to higher addresses.",
+  "heroAlt": "A PlayStation Vita handheld console resting on a dark surface, showing its OLED screen and analog sticks, representing the platform Vita3K emulates.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "kernel",
+    "memory management",
+    "module loading",
+    "sysmem"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4614",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Previous behavior left module segments invisible to memory queries"
+    },
+    {
+      "type": "paragraph",
+      "text": "Before this change, Vita3K's module loader mapped a module's code and data segments directly from the emulator's main memory pool without creating distinct memory blocks for them. As a result, those regions did not appear in the kernel's memory block tracking structures. Calls such as sceKernelGetMemBlockInfoByAddr or sceKernelGetMemBlockInfoByRange would fail to return block information for addresses inside a module's text or data, and sceKernelFindMemBlockByAddr would not produce the expected error code. The segments also did not count toward the application's main memory usage, so sceKernelGetFreeMemorySize reported a larger free amount than a real PS Vita would. Additionally, modules with more than four loadable segments were silently accepted; the extra segments were mapped but never listed in the module info structure and were never freed on unload, creating a leak."
+    },
+    {
+      "type": "heading",
+      "text": "Each loadable segment now receives a dedicated memory block with correct type"
+    },
+    {
+      "type": "paragraph",
+      "text": "The loader now creates a separate memory block for every loadable segment. A segment that is readable and executable but not writable becomes a SCE_KERNEL_MEMBLOCK_TYPE_USER_RX block; any other permission combination becomes a SCE_KERNEL_MEMBLOCK_TYPE_USER_RW block. All blocks are named \"SceModuleMgrUserTextData\" and span from the page containing the segment's start address to the page containing its last byte. Fixed-address modules are placed at the address requested in the file. Relocatable modules receive that same address when it is free and inside the main memory region; otherwise they are placed anywhere in main memory, whereas previously they were forced above 0x80000000. The KernelModule structure stores a reference to each segment's block so that unload or a failed load can release them with free_block."
+    },
+    {
+      "type": "heading",
+      "text": "Applications see accurate memory block information and reduced free memory"
+    },
+    {
+      "type": "paragraph",
+      "text": "With segments backed by real memory blocks, sceKernelGetMemBlockInfoByAddr and sceKernelGetMemBlockInfoByRange now return the corresponding block for addresses inside module code or data. sceKernelFindMemBlockByAddr returns SCE_KERNEL_ERROR_INVALID_UID (0x80024501) for those addresses, matching the behavior observed on a PS Vita TV running firmware 3.65. Because the blocks are accounted in the application's main memory, sceKernelGetFreeMemorySize reports a smaller value that includes the size of all loaded modules, system modules included. Relocatable modules that previously landed at 0x80000000 now appear at 0x81000000 or higher, which may affect titles that make assumptions about module base addresses."
+    },
+    {
+      "type": "heading",
+      "text": "Segment limit enforced and test expectations updated"
+    },
+    {
+      "type": "paragraph",
+      "text": "The loader now rejects any module that declares more than four loadable segments, returning a load failure instead of silently mapping the extra segments. This aligns with the hardware's documented limit and prevents the earlier leak. The autotest expectations file was updated: the app_start_free test now notes that the memory an application has taken at start, besides its code, data, heap, stack, and TLS, is under 0x313000. Developers can verify the change by running the memory block related autotests and by checking that module unload correctly frees segment blocks without leaving orphaned mappings."
+    }
+  ]
+}

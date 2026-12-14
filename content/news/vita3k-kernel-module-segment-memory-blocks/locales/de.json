@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-module-segment-memory-blocks",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K-Kernel lädt nun jedes Modulsegment in einen eigenen Speicherblock",
+  "summary": "Vita3Ks Modullader weist nun jedem ladbaren Segment einen dedizierten Speicherblock zu, was dem PS-Vita-Verhalten bei Speicherabfragen und -verwaltung entspricht. Segmente ab dem fünften werden abgelehnt, und verlegbare Module werden auf höhere Adressen verschoben.",
+  "heroAlt": "Eine PlayStation-Vita-Handheld-Konsole ruht auf einer dunklen Oberfläche und zeigt ihren OLED-Bildschirm und Analogsticks, was die von Vita3K emulierte Plattform darstellt.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "Emulator",
+    "Kernel",
+    "Speicherverwaltung",
+    "Modulladen",
+    "sysmem"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "Vita3K Pull Request #4614",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Das vorherige Verhalten ließ Modulsegmente für Speicherabfragen unsichtbar"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vor dieser Änderung ordnete Vita3Ks Modullader die Code- und Datensegmente eines Moduls direkt aus dem Hauptspeicherpool des Emulators zu, ohne dafür separate Speicherblöcke zu erstellen. Dadurch erschienen diese Bereiche nicht in den Speicherblock-Verfolgungsstrukturen des Kernels. Aufrufe wie sceKernelGetMemBlockInfoByAddr oder sceKernelGetMemBlockInfoByRange konnten keine Blockinformationen für Adressen innerhalb des Text- oder Datensegments eines Moduls zurückgeben, und sceKernelFindMemBlockByAddr lieferte nicht den erwarteten Fehlercode. Die Segmente wurden auch nicht auf den Hauptspeicherverbrauch der Anwendung angerechnet, sodass sceKernelGetFreeMemorySize einen größeren freien Betrag meldete als eine echte PS Vita. Zudem wurden Module mit mehr als vier ladbaren Segmenten stillschweigend akzeptiert; die zusätzlichen Segmente wurden zwar zugeordnet, aber nie in der Modulinfostruktur aufgeführt und beim Entladen nie freigegeben, was einen Leck verursachte."
+    },
+    {
+      "type": "heading",
+      "text": "Jedes ladbare Segment erhält nun einen dedizierten Speicherblock mit dem korrekten Typ"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Lader erstellt nun für jedes ladbare Segment einen separaten Speicherblock. Ein Segment, das lesbar und ausführbar, aber nicht schreibbar ist, wird zu einem SCE_KERNEL_MEMBLOCK_TYPE_USER_RX-Block; jede andere Berechtigungskombination wird zu einem SCE_KERNEL_MEMBLOCK_TYPE_USER_RW-Block. Alle Blöcke heißen \"SceModuleMgrUserTextData\" und reichen von der Seite, die die Startadresse des Segments enthält, bis zur Seite, die sein letztes Byte enthält. Festadressmodule werden an die im File angeforderte Adresse platziert. Verlegbare Module erhalten dieselbe Adresse, wenn sie frei und im Hauptspeicherbereich liegt; andernfalls werden sie irgendwo im Hauptspeicher platziert, während sie zuvor über 0x80000000 gezwungen wurden. Die KernelModule-Struktur speichert eine Referenz auf den Block jedes Segments, damit Entladen oder ein fehlgeschlagenes Laden sie mit free_block freigeben können."
+    },
+    {
+      "type": "heading",
+      "text": "Anwendungen sehen nun korrekte Speicherblockinformationen und reduzierten freien Speicher"
+    },
+    {
+      "type": "paragraph",
+      "text": "Da Segmente nun durch echte Speicherblöcke unterlegt sind, geben sceKernelGetMemBlockInfoByAddr und sceKernelGetMemBlockInfoByRange nun den entsprechenden Block für Adressen innerhalb von Modulcode oder -daten zurück. sceKernelFindMemBlockByAddr liefert für diese Adressen SCE_KERNEL_ERROR_INVALID_UID (0x80024501), was dem auf einer PS Vita TV mit Firmware 3.65 beobachteten Verhalten entspricht. Da die Blöcke im Hauptspeicher der Anwendung verbucht werden, meldet sceKernelGetFreeMemorySize einen kleineren Wert, der die Größe aller geladenen Module einschließt, einschließlich Systemmodule. Verlegbare Module, die zuvor bei 0x80000000 landeten, erscheinen nun bei 0x81000000 oder höher, was Titel beeinflussen kann, die Annahmen über Modulbasisadressen treffen."
+    },
+    {
+      "type": "heading",
+      "text": "Segmentlimit wird durchgesetzt und Testerwartungen aktualisiert"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Lader weist nun jedes Modul zurück, das mehr als vier ladbare Segmente deklariert, und gibt einen Ladefehler zurück, anstatt die zusätzlichen Segmente stillschweigend zuzuordnen. Dies entspricht dem dokumentierten Hardwarelimit und verhindert das frühere Leck. Die Erwartungsdatei der Autotests wurde aktualisiert: Der app_start_free-Test vermerkt nun, dass der Speicher, den eine Anwendung beim Start belegt, abgesehen von Code, Daten, Heap, Stack und TLS, unter 0x313000 liegt. Entwickler können die Änderung überprüfen, indem sie die speicherblockbezogenen Autotests ausführen und prüfen, dass das Modulentladen die Segmentblöcke korrekt freigibt, ohne verwaiste Zuordnungen zu hinterlassen."
+    }
+  ]
+}

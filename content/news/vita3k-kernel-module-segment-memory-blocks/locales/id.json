@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-module-segment-memory-blocks",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Kernel Vita3K Sekarang Memuat Setiap Segmen Modul ke Blok Memori Sendiri",
+  "summary": "Pemuat modul Vita3K kini menetapkan blok memori khusus untuk setiap segmen yang dapat dimuat, menyesuaikan perilaku PS Vita untuk kueri dan pencatatan memori. Segmen setelah keempat ditolak, dan modul yang dapat dipindahkan bergeser ke alamat yang lebih tinggi.",
+  "heroAlt": "Konsol genggam PlayStation Vita beristirahat di permukaan gelap, menampilkan layar OLED dan stik analognya, mewakili platform yang diemulasi Vita3K.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "kernel",
+    "manajemen memori",
+    "pemuatan modul",
+    "sysmem"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "core": "Inti"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4614",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Perilaku sebelumnya membuat segmen modul tidak terlihat oleh kueri memori"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sebelum perubahan ini, pemuat modul Vita3K memetakan segmen kode dan data modul secara langsung dari kumpulan memori utama emulator tanpa membuat blok memori yang berbeda untuk mereka. Akibatnya, wilayah-wilayah tersebut tidak muncul dalam struktur pelacakan blok memori kernel. Panggilan seperti sceKernelGetMemBlockInfoByAddr atau sceKernelGetMemBlockInfoByRange akan gagal mengembalikan informasi blok untuk alamat di dalam teks atau data modul, dan sceKernelFindMemBlockByAddr tidak akan menghasilkan kode kesalahan yang diharapkan. Segmen-segmen tersebut juga tidak dihitung dalam penggunaan memori utama aplikasi, sehingga sceKernelGetFreeMemorySize melaporkan jumlah bebas yang lebih besar daripada PS Vita asli. Selain itu, modul dengan lebih dari empat segmen yang dapat dimuat diam-diam diterima; segmen tambahan dipetakan tetapi tidak pernah tercantum dalam struktur info modul dan tidak pernah dibebaskan saat unload, menciptakan kebocoran."
+    },
+    {
+      "type": "heading",
+      "text": "Setiap segmen yang dapat dimuat kini menerima blok memori khusus dengan tipe yang benar"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pemuat kini membuat blok memori terpisah untuk setiap segmen yang dapat dimuat. Segmen yang dapat dibaca dan dieksekusi tetapi tidak dapat ditulis menjadi blok SCE_KERNEL_MEMBLOCK_TYPE_USER_RX; kombinasi izin lainnya menjadi blok SCE_KERNEL_MEMBLOCK_TYPE_USER_RW. Semua blok dinamai \"SceModuleMgrUserTextData\" dan mencakup dari halaman yang berisi alamat awal segmen hingga halaman yang berisi byte terakhirnya. Modul alamat tetap ditempatkan di alamat yang diminta dalam file. Modul yang dapat dipindahkan menerima alamat yang sama ketika alamat tersebut bebas dan berada di dalam wilayah memori utama; jika tidak, mereka ditempatkan di mana saja di memori utama, sedangkan sebelumnya mereka dipaksa di atas 0x80000000. Struktur KernelModule menyimpan referensi ke blok setiap segmen sehingga unload atau pemuatan yang gagal dapat melepaskannya dengan free_block."
+    },
+    {
+      "type": "heading",
+      "text": "Aplikasi melihat informasi blok memori yang akurat dan memori bebas yang berkurang"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dengan segmen yang didukung oleh blok memori nyata, sceKernelGetMemBlockInfoByAddr dan sceKernelGetMemBlockInfoByRange kini mengembalikan blok yang sesuai untuk alamat di dalam kode atau data modul. sceKernelFindMemBlockByAddr mengembalikan SCE_KERNEL_ERROR_INVALID_UID (0x80024501) untuk alamat-alamat tersebut, sesuai dengan perilaku yang diamati pada PS Vita TV yang menjalankan firmware 3.65. Karena blok-blok tersebut dihitung dalam memori utama aplikasi, sceKernelGetFreeMemorySize melaporkan nilai yang lebih kecil yang mencakup ukuran semua modul yang dimuat, termasuk modul sistem. Modul yang dapat dipindahkan yang sebelumnya mendarat di 0x80000000 kini muncul di 0x81000000 atau lebih tinggi, yang mungkin memengaruhi judul yang membuat asumsi tentang alamat dasar modul."
+    },
+    {
+      "type": "heading",
+      "text": "Batas segmen diberlakukan dan ekspektasi tes diperbarui"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pemuat kini menolak modul mana pun yang mendeklarasikan lebih dari empat segmen yang dapat dimuat, mengembalikan kegagalan pemuatan alih-alih diam-diam memetakan segmen tambahan. Ini selaras dengan batas yang terdokumentasikan perangkat keras dan mencegah kebocoran sebelumnya. File ekspektasi autotest diperbarui: tes app_start_free kini mencatat bahwa memori yang diambil aplikasi saat mulai, selain kode, data, heap, stack, dan TLS-nya, di bawah 0x313000. Pengembang dapat memverifikasi perubahan dengan menjalankan autotest terkait blok memori dan dengan memeriksa bahwa unload modul dengan benar membebaskan blok segmen tanpa meninggalkan pemetaan yatim."
+    }
+  ]
+}

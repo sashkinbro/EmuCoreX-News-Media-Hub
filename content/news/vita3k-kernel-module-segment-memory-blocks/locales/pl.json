@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-module-segment-memory-blocks",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Jądro Vita3K teraz ładuje każdy segment modułu do własnego bloku pamięci",
+  "summary": "Ładowarka modułów Vita3K teraz przypisuje dedykowany blok pamięci każdemu segmentowi ładowalnym, co odpowiada zachowaniu PS Vita w kwerendach pamięci i jej rozliczaniu. Segmenty po czwartym są odrzucane, a moduły relokowalne przesuwane są na wyższe adresy.",
+  "heroAlt": "Konsola przenośna PlayStation Vita spoczywająca na ciemnej powierzchni, pokazująca swój ekran OLED i suwaki analogowe, reprezentująca platformę emulowaną przez Vita3K.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "kernel",
+    "memory management",
+    "module loading",
+    "sysmem",
+    "emulator",
+    "jądro",
+    "zarządzanie pamięcią"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "core": "Rdzeń"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4614",
+    "implementation": "Patch i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Poprzednie zachowanie sprawiało, że segmenty modułów były niewidoczne dla zapytań pamięci"
+    },
+    {
+      "type": "paragraph",
+      "text": "Przed tą zmianą, ładowarka modułów Vita3K mapowała segmenty kodu i danych modułu bezpośrednio z głównej puli pamięci emulatora, nie tworząc dla nich odrębnych bloków pamięci. W rezultacie te regiony nie pojawiały się w strukturach śledzenia bloków pamięci jądra. Wywołania takie jak sceKernelGetMemBlockInfoByAddr lub sceKernelGetMemBlockInfoByRange nie zwracały informacji o bloku dla adresów wewnątrz tekstu lub danych modułu, a sceKernelFindMemBlockByAddr nie generowało oczekiwanego kodu błędu. Segmenty również nie były wliczane do zużycia pamięci głównej aplikacji, więc sceKernelGetFreeMemorySize zgłaszało większą wolną ilość niż prawdziwa PS Vita. Dodatkowo, moduły z więcej niż czterema segmentami ładowalnymi były cicho akceptowane; dodatkowe segmenty były mapowane, ale nigdy nie były wymieniane w strukturze informacji o module i nigdy nie były zwalniane przy wyładowaniu, tworząc wyciek."
+    },
+    {
+      "type": "heading",
+      "text": "Każdy segment ładowalny teraz otrzymuje dedykowany blok pamięci z poprawnym typem"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ładowarka teraz tworzy oddzielny blok pamięci dla każdego segmentu ładowalnego. Segment, który jest czytelny i wykonywalny, ale nie zapisywalny, staje się blokiem SCE_KERNEL_MEMBLOCK_TYPE_USER_RX; każda inna kombinacja uprawnień staje się blokiem SCE_KERNEL_MEMBLOCK_TYPE_USER_RW. Wszystkie bloki nazywają się \"SceModuleMgrUserTextData\" i rozciągają się od strony zawierającej adres początkowy segmentu do strony zawierającej jego ostatni bajt. Moduły o stałym adresie są umieszczane pod adresem żądanym w pliku. Moduły relokowalne otrzymują ten sam adres, gdy jest on wolny i znajduje się w regionie pamięci głównej; w przeciwnym razie są umieszczane w dowolnym miejscu w pamięci głównej, podczas gdy wcześniej były zmuszane do umieszczania powyżej 0x80000000. Struktura KernelModule przechowuje odniesienie do bloku każdego segmentu, aby wyładowanie lub nieudane ładowanie mogło je zwolnić za pomocą free_block."
+    },
+    {
+      "type": "heading",
+      "text": "Aplikacje widzą dokładne informacje o blokach pamięci i zmniejszoną wolną pamięć"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dzięki segmentom podpartym prawdziwymi blokami pamięci, sceKernelGetMemBlockInfoByAddr i sceKernelGetMemBlockInfoByRange teraz zwracają odpowiadający blok dla adresów wewnątrz kodu lub danych modułu. sceKernelFindMemBlockByAddr zwraca SCE_KERNEL_ERROR_INVALID_UID (0x80024501) dla tych adresów, co odpowiada zachowaniu obserwowanemu na PS Vita TV z oprogramowaniem układowym 3.65. Ponieważ bloki są rozliczane w pamięci głównej aplikacji, sceKernelGetFreeMemorySize zgłasza mniejszą wartość, która zawiera rozmiar wszystkich załadowanych modułów, w tym modułów systemowych. Moduły relokowalne, które wcześniej lądowały pod 0x80000000, teraz pojawiają się pod 0x81000000 lub wyżej, co może wpływać na tytuły zakładające konkretne adresy bazowe modułów."
+    },
+    {
+      "type": "heading",
+      "text": "Wymuszono limit segmentów i zaktualizowano oczekiwania testów"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ładowarka teraz odrzuca każdy moduł, który deklaruje więcej niż cztery segmenty ładowalne, zwracając błąd ładowania zamiast cichego mapowania dodatkowych segmentów. To zgadza się z udokumentowanym limitem sprzętowym i zapobiega wcześniejszemu wyciekowi. Plik oczekiwań autotestów został zaktualizowany: test app_start_free teraz zaznacza, że pamięć zajęta przez aplikację na starcie, poza jej kodem, danymi, stertą, stosem i TLS, wynosi poniżej 0x313000. Programiści mogą zweryfikować zmianę, uruchamiając autotesty związane z blokami pamięci oraz sprawdzając, czy wyładowanie modułu poprawnie zwalnia bloki segmentów bez pozostawiania osieroconych mapowań."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-module-segment-memory-blocks",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Le noyau Vita3K charge désormais chaque segment de module dans son propre bloc mémoire",
+  "summary": "Le chargeur de modules de Vita3K attribue désormais un bloc mémoire dédié à chaque segment chargeable, reproduisant le comportement de la PS Vita pour les requêtes et la comptabilité mémoire. Les segments au-delà du quatrième sont rejetés, et les modules relogeables sont déplacés vers des adresses plus élevées.",
+  "heroAlt": "Une console portable PlayStation Vita posée sur une surface sombre, affichant son écran OLED et ses sticks analogiques, représentant la plateforme que Vita3K émule.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "émulateur",
+    "noyau",
+    "gestion de la mémoire",
+    "chargement de module",
+    "sysmem"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "core": "Cœur"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4614",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Le comportement précédent laissait les segments de module invisibles aux requêtes mémoire"
+    },
+    {
+      "type": "paragraph",
+      "text": "Avant ce changement, le chargeur de modules de Vita3K mappait les segments de code et de données d'un module directement depuis le pool de mémoire principal de l'émulateur sans créer de blocs mémoire distincts pour eux. Par conséquent, ces régions n'apparaissaient pas dans les structures de suivi des blocs mémoire du noyau. Les appels tels que sceKernelGetMemBlockInfoByAddr ou sceKernelGetMemBlockInfoByRange échouaient à retourner les informations de bloc pour les adresses à l'intérieur du texte ou des données d'un module, et sceKernelFindMemBlockByAddr ne produisait pas le code d'erreur attendu. Les segments ne comptaient pas non plus dans l'utilisation de la mémoire principale de l'application, donc sceKernelGetFreeMemorySize rapportait une quantité libre plus grande que sur une vraie PS Vita. De plus, les modules avec plus de quatre segments chargeables étaient acceptés silencieusement ; les segments supplémentaires étaient mappés mais jamais listés dans la structure d'information du module et jamais libérés lors du déchargement, créant une fuite."
+    },
+    {
+      "type": "heading",
+      "text": "Chaque segment chargeable reçoit désormais un bloc mémoire dédié avec le type correct"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le chargeur crée désormais un bloc mémoire distinct pour chaque segment chargeable. Un segment lisible et exécutable mais non inscriptible devient un bloc SCE_KERNEL_MEMBLOCK_TYPE_USER_RX ; toute autre combinaison de permissions devient un bloc SCE_KERNEL_MEMBLOCK_TYPE_USER_RW. Tous les blocs sont nommés \"SceModuleMgrUserTextData\" et s'étendent de la page contenant l'adresse de début du segment à la page contenant son dernier octet. Les modules à adresse fixe sont placés à l'adresse demandée dans le fichier. Les modules relogeables reçoivent cette même adresse lorsqu'elle est libre et à l'intérieur de la région de mémoire principale ; sinon, ils sont placés n'importe où dans la mémoire principale, alors qu'auparavant ils étaient forcés au-dessus de 0x80000000. La structure KernelModule stocke une référence vers le bloc de chaque segment afin que le déchargement ou un chargement échoué puisse les libérer avec free_block."
+    },
+    {
+      "type": "heading",
+      "text": "Les applications voient des informations de bloc mémoire précises et une mémoire libre réduite"
+    },
+    {
+      "type": "paragraph",
+      "text": "Avec les segments soutenus par de vrais blocs mémoire, sceKernelGetMemBlockInfoByAddr et sceKernelGetMemBlockInfoByRange retournent maintenant le bloc correspondant pour les adresses à l'intérieur du code ou des données du module. sceKernelFindMemBlockByAddr retourne SCE_KERNEL_ERROR_INVALID_UID (0x80024501) pour ces adresses, correspondant au comportement observé sur une PS Vita TV sous firmware 3.65. Comme les blocs sont comptabilisés dans la mémoire principale de l'application, sceKernelGetFreeMemorySize rapporte une valeur plus petite qui inclut la taille de tous les modules chargés, modules système compris. Les modules relogeables qui atterrissaient auparavant à 0x80000000 apparaissent maintenant à 0x81000000 ou plus, ce qui peut affecter les titres qui font des hypothèses sur les adresses de base des modules."
+    },
+    {
+      "type": "heading",
+      "text": "Limite de segments appliquée et attentes de test mises à jour"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le chargeur rejette désormais tout module déclarant plus de quatre segments chargeables, retournant un échec de chargement au lieu de mapper silencieusement les segments supplémentaires. Cela s'aligne avec la limite documentée du matériel et empêche la fuite précédente. Le fichier d'attentes des tests automatiques a été mis à jour : le test app_start_free note maintenant que la mémoire qu'une application a prise au démarrage, en dehors de son code, données, tas, pile et TLS, est inférieure à 0x313000. Les développeurs peuvent vérifier le changement en exécutant les tests automatiques liés aux blocs mémoire et en vérifiant que le déchargement du module libère correctement les blocs de segments sans laisser de mappages orphelins."
+    }
+  ]
+}

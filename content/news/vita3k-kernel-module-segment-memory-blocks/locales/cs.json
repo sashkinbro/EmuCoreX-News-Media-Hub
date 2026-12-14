@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-module-segment-memory-blocks",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Jádro Vita3K nyní načítá každý segment modulu do vlastního bloku paměti",
+  "summary": "Načítací modul Vita3K nyní přiřazuje každému načitatelnému segmentu vyhrazený blok paměti, což odpovídá chování PS Vita při dotazech na paměť a účtování. Segmenty za čtvrtým jsou odmítnuty a realokovatelné moduly se posouvají na vyšší adresy.",
+  "heroAlt": "Rukojmí konzole PlayStation Vita odpočívající na tmavém povrchu, ukazující svůj OLED displej a analogové hýbátka, představující platformu, kterou Vita3K emuluje.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulátor",
+    "jádro",
+    "správa paměti",
+    "načítání modulů",
+    "sysmem"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "core": "Jádro"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4614",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Předchozí chování nechalo segmenty modulů neviditelné pro dotazy na paměť"
+    },
+    {
+      "type": "paragraph",
+      "text": "Před touto změnou načítací modul Vita3K mapoval kódové a datové segmenty modulu přímo z hlavního fondu paměti emulátoru bez vytváření odlišných bloků paměti pro ně. Výsledkem bylo, že se tyto oblasti neobjevily v strukturách pro sledování bloků paměti jádra. Volání jako sceKernelGetMemBlockInfoByAddr nebo sceKernelGetMemBlockInfoByRange selhala při vracení informací o blocích pro adresy uvnitř textu nebo dat modulu a sceKernelFindMemBlockByAddr nevytvořil očekávaný chybový kód. Segmenty se také nepočítaly do využití hlavní paměti aplikace, takže sceKernelGetFreeMemorySize hlásilo větší volnou částku než skutečná PS Vita. Dále byly moduly s více než čtyřmi načitatelnými segmenty tiše přijaty; navíc segmenty byly namapovány, ale nikdy nejsou uvedeny v struktuře informací o modulu a nikdy nebyly uvolněny při odinstalaci, což vytvářelo únik."
+    },
+    {
+      "type": "heading",
+      "text": "Každý načitatelný segment nyní obdrží vyhrazený blok paměti se správným typem"
+    },
+    {
+      "type": "paragraph",
+      "text": "Načítací modul nyní vytváří samostatný blok paměti pro každý načitatelný segment. Segment, který je čitelný a spustitelný, ale nezapisovatelný, se stane blokem SCE_KERNEL_MEMBLOCK_TYPE_USER_RX; jakákoli jiná kombinace oprávnění se stane blokem SCE_KERNEL_MEMBLOCK_TYPE_USER_RW. Všechny bloky jsou pojmenovány \"SceModuleMgrUserTextData\" a sahají od stránky obsahující počáteční adresu segmentu po stránku obsahující jeho poslední bajt. Moduly s pevnou adresou jsou umístěny na adresu požadovanou v souboru. Realokovatelné moduly obdrží tu samou adresu, když je volná a uvnitř oblasti hlavní paměti; jinak jsou umístěny kdekoliv v hlavní paměti, zatímco dříve byly nuceny nad 0x80000000. Struktura KernelModule ukládá odkaz na blok každého segmentu, aby odinstalace nebo neúspěšné načtení mohla uvolnit pomocí free_block."
+    },
+    {
+      "type": "heading",
+      "text": "Aplikace vidí přesné informace o blocích paměti a sníženou volnou paměť"
+    },
+    {
+      "type": "paragraph",
+      "text": "S segmenty podpořenými skutečnými bloky paměti sceKernelGetMemBlockInfoByAddr a sceKernelGetMemBlockInfoByRange nyní vracejí odpovídající blok pro adresy uvnitř kódu nebo dat modulu. sceKernelFindMemBlockByAddr vrací SCE_KERNEL_ERROR_INVALID_UID (0x80024501) pro tyto adresy, což odpovídá chování pozorovanému na PS Vita TV s firmwarem 3.65. Protože bloky jsou započítány do hlavní paměti aplikace, sceKernelGetFreeMemorySize hlásí menší hodnotu, která zahrnuje velikost všech načtených modulů, včetně systémových modulů. Realokovatelné moduly, které dříve dopadly na 0x80000000, nyní objevují na 0x81000000 nebo výše, což může ovlivnit tituly, které předpokládají základní adresy modulů."
+    },
+    {
+      "type": "heading",
+      "text": "Limit segmentů vynucen a očekávání testů aktualizována"
+    },
+    {
+      "type": "paragraph",
+      "text": "Načítací modul nyní odmítá jakýkoli modul, který deklaruje více než čtyři načitatelné segmenty, a vrací chybu načtení namísto tišeho mapování navíc segmentů. To je v souladu s dokumentovaným limitem hardwaru a zabraňuje dřívějšímu úniku. Soubor očekávání autotestů byl aktualizován: test app_start_free nyní poznamenává, že paměť, kterou aplikace zabere při startu, kromě svého kódu, dat, haldy, zásobníku a TLS, je pod 0x313000. Vývojáři mohou změnu ověřit spuštěním autotestů souvisejících s bloky paměti a kontrolou, že odinstalace modulu správně uvolňuje bloky segmentů bez nechání osiřelých mapování."
+    }
+  ]
+}
