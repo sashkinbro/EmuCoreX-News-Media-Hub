@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-curve-software-clipping-near-plane-optimization",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP limita el recorte por software al plano cercano en GPUs sin distancias de recorte",
+  "summary": "Los parches de curvas ahora solo recurren al recorte por CPU cuando los puntos de control alcanzan detrás del plano cercano de la PSP en GPUs que carecen de distancias de recorte, manteniendo las colinas en Test Drive Unlimited correctas en hardware Mali mientras se evitan transformaciones por software innecesarias.",
+  "heroAlt": "Una consola portátil PlayStation Portable plateada reposando sobre una superficie oscura, su LCD panorámico mostrando un juego de carreras genérico con colinas distantes bajo un cielo azul.",
+  "searchKeywords": [
+    "PPSSPP",
+    "renderizado de curvas",
+    "recorte por software",
+    "plano cercano",
+    "Mali GPU",
+    "Test Drive Unlimited",
+    "parches Bezier",
+    "precisión de emulación"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23449",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Por qué los parches se estiraban por la pantalla"
+    },
+    {
+      "type": "paragraph",
+      "text": "Desde un cambio anterior, cualquier parche Bezier o spline cuyos puntos de control cayeran fuera del volumen de recorte en Z se enviaba a través de una transformación completa de vértices por software siempre que la GPU careciera de distancias de recorte o eliminación —una limitación común en GPUs Mali— o cuando el plano cercano del viewport difería del objetivo de renderizado. La ruta por software tesela el parche completo en la CPU, lo cual es lento, y se estaba activando mucho más a menudo de lo necesario. En una Mali-G57, que no tiene ni distancias de recorte ni de eliminación, esto provocaba que los parches que alcanzaban detrás del plano cercano de la PSP se estiraran descontroladamente por la pantalla, rompiendo visiblemente las colinas distantes en Test Drive Unlimited."
+    },
+    {
+      "type": "heading",
+      "text": "Recorte solo donde la GPU no puede"
+    },
+    {
+      "type": "paragraph",
+      "text": "La nueva lógica restringe el recorte por software al único caso que realmente lo requiere: una GPU sin distancias de recorte no puede recortar en el plano cercano de la PSP, por lo que un parche cuyos puntos de control se extienden detrás de ese plano se rasterizaría incorrectamente de otro modo. El motor ahora consulta a TestBoundingBoxFast para informar si algún punto de control se encuentra detrás del plano cercano, y solo si esa marca está activada y la GPU carece de distancias de recorte toma la ruta por software. Todos los demás parches —incluidos aquellos simplemente fuera de los planos laterales o lejano— se dejan al hardware de recorte normal de la GPU, y los parches completamente fuera del frustum de visión siguen eliminándose por completo."
+    },
+    {
+      "type": "heading",
+      "text": "Qué ven los jugadores en títulos compatibles"
+    },
+    {
+      "type": "paragraph",
+      "text": "En dispositivos Mali afectados, las colinas que antes se estiraban sobre el cielo en Test Drive Unlimited ahora se renderizan a la profundidad correcta y permanecen confinadas al horizonte. Dado que el respaldo por software ahora es raro, la carga de CPU por teselado de curvas disminuye en el juego típico, lo que puede mejorar el ritmo de fotogramas en teléfonos de gama media. El cambio es transparente en GPUs que sí admiten distancias de recorte —Vulkan de escritorio, Adreno y controladores Mali más nuevos— donde el hardware ya maneja correctamente el recorte del plano cercano y no ocurre ninguna transformación por software."
+    },
+    {
+      "type": "heading",
+      "text": "Preguntas pendientes y verificación"
+    },
+    {
+      "type": "paragraph",
+      "text": "La solicitud de extracción señala que esta corrección no explica un problema separado (#23437) donde el mismo modelo de dispositivo con un controlador más antiguo renderizaba correctamente un volcado de usuario bajo la ruta de código 2.0 anterior. Eso sugiere una diferencia de comportamiento específica del controlador en lugar de un error en la lógica central. El autor validó el cambio capturando volcados de fotogramas de las colinas de Test Drive Unlimited en ejecuciones Vulkan sin interfaz con distancias de recorte, distancias de eliminación y sujeción de profundidad deshabilitadas individualmente y en conjunto, y probando en una Mali-G57 física. Futuros regresos probablemente aparecerían como geometría estirada en GPUs sin distancias de recorte cuando los parches cruzan el plano cercano."
+    }
+  ]
+}

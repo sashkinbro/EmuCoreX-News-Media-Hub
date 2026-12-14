@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-curve-software-clipping-near-plane-optimization",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Membatasi Clipping Perangkat Lunak ke Bidang Dekat pada GPU Tanpa Jarak Clipping",
+  "summary": "Patch kurva kini hanya kembali ke clipping CPU ketika titik kontrol mencapai di belakang bidang dekat PSP pada GPU yang tidak memiliki jarak clipping, menjaga bukit di Test Drive Unlimited tetap benar pada perangkat keras Mali sambil menghindari transformasi perangkat lunak yang tidak perlu.",
+  "heroAlt": "Sebuah konsol PlayStation Portable berwarna perak beristirahat pada permukaan gelap, layar LCD lebarnya menampilkan game balap generik dengan bukit jauh di bawah langit biru.",
+  "searchKeywords": [
+    "PPSSPP",
+    "rendering kurva",
+    "clipping perangkat lunak",
+    "bidang dekat",
+    "Mali GPU",
+    "Test Drive Unlimited",
+    "patch Bezier",
+    "akurasi emulasi"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Pull request PPSSPP #23449",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mengapa patch meregang di seluruh layar"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sejak perubahan sebelumnya, setiap patch Bezier atau spline yang titik kontrolnya berada di luar volume clipping pada sumbu Z dikirim melalui transformasi vertex perangkat lunak penuh setiap kali GPU tidak memiliki jarak clipping atau culling — keterbatasan umum pada GPU Mali — atau ketika bidang dekat viewport berbeda dari target render. Jalur perangkat lunak menesselasi seluruh patch pada CPU, yang lambat, dan dipicu jauh lebih sering dari yang diperlukan. Pada Mali-G57, yang tidak memiliki jarak clipping maupun culling, hal ini menyebabkan patch yang mencapai di belakang bidang dekat PSP meregang liar di seluruh layar, paling terlihat merusak bukit jauh di Test Drive Unlimited."
+    },
+    {
+      "type": "heading",
+      "text": "Clipping hanya di tempat GPU tidak bisa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Logika baru membatasi clipping perangkat lunak pada satu kasus yang benar-benar memerlukannya: GPU tanpa jarak clipping tidak dapat melakukan clipping pada bidang dekat PSP, sehingga patch yang titik kontrolnya melampaui bidang tersebut akan di-rasterisasi dengan salah. Mesin kini meminta TestBoundingBoxFast untuk melaporkan apakah ada titik kontrol yang berada di belakang bidang dekat, dan hanya jika bendera tersebut disetel dan GPU tidak memiliki jarak clipping maka ia mengambil jalur perangkat lunak. Semua patch lain — termasuk yang hanya berada di luar bidang samping atau jauh — diserahkan ke perangkat keras clipping normal GPU, dan patch yang sepenuhnya berada di luar kerucut pandang tetap di-cull sepenuhnya."
+    },
+    {
+      "type": "heading",
+      "text": "Apa yang dilihat pemain di judul yang kompatibel"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pada perangkat Mali yang terpengaruh, bukit yang sebelumnya meregang ke langit di Test Drive Unlimited kini dirender pada kedalaman yang benar dan tetap terbatas di horizon. Karena fallback perangkat lunak kini jarang, beban CPU dari tesselasi kurva turun dalam gameplay biasa, yang dapat meningkatkan frame pacing di ponsel menengah. Perubahan ini transparan pada GPU yang mendukung jarak clipping — Vulkan desktop, Adreno, dan driver Mali yang lebih baru — di mana perangkat keras sudah menangani clipping bidang dekat dengan benar dan tidak ada transformasi perangkat lunak yang terjadi."
+    },
+    {
+      "type": "heading",
+      "text": "Pertanyaan tersisa dan verifikasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request mencatat bahwa perbaikan ini tidak menjelaskan masalah terpisah (#23437) di mana model perangkat yang sama dengan driver lama merender dump pengguna dengan benar di jalur kode 2.0 sebelumnya. Hal ini menunjukkan perbedaan perilaku khusus driver daripada kesalahan logika inti. Penulis memvalidasi perubahan dengan menangkap frame dump bukit Test Drive Unlimited dalam menjalankan Vulkan headless dengan jarak clipping, jarak culling, dan depth clamp dinonaktifkan secara individual dan bersamaan, serta dengan menguji pada Mali-G57 fisik. Regresi di masa depan kemungkinan akan muncul sebagai geometri yang meregang pada GPU tanpa jarak clipping ketika patch melintasi bidang dekat."
+    }
+  ]
+}

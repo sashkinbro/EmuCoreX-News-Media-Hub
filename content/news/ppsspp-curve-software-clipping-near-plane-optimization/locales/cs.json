@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-curve-software-clipping-near-plane-optimization",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP omezí softwarové oříznutí na blízkou rovinu u GPU bez clip distances",
+  "summary": "Křivkové záplaty nyní přepínají na softwarové oříznutí CPU pouze tehdy, když řídící body dosáhnou za blízkou rovinu PSP na GPU bez clip distances, čímž se zachovají kopce ve hře Test Drive Unlimited správné na hardwaru Mali a zároveň se vyhnete zbytečným softwarovým transformacím.",
+  "heroAlt": "Stříbrná ruková konzole PlayStation Portable ležící na tmavém povrchu, její širokoúhlý LCD displej ukazuje generickou závodní hru s vzdálenými kopci pod modrou oblohou.",
+  "searchKeywords": [
+    "PPSSPP",
+    "vykreslování křivek",
+    "softwarové oříznutí",
+    "blízká rovina",
+    "Mali GPU",
+    "Test Drive Unlimited",
+    "Bézierovy záplaty",
+    "přesnost emulace"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23449",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Proč se záplaty roztáhly přes obrazovku"
+    },
+    {
+      "type": "paragraph",
+      "text": "Od dřívější změny byla jakákoli Bézierova nebo spline záplata, jejíž řídící body ležely mimo oříznutý objem v ose Z, odeslána přes plnou softwarovou transformaci vrcholů vždy, když GPU nemělo clip nebo cull distances — což je běžné omezení u GPU Mali — nebo když se blízká rovina viewportu lišila od renderovacího cíle. Softwarová cesta teseluje celou záplatu na CPU, což je pomalé, a byla spouštěna daleko častěji než bylo nutné. Na Mali-G57, které nemá ani clip ani cull distances, to způsobilo, že se záplaty sahající za blízkou rovinu PSP divoce roztáhly přes obrazovku, nejviditelněji rozbily vzdálené kopce ve hře Test Drive Unlimited."
+    },
+    {
+      "type": "heading",
+      "text": "Oříznutí pouze tam, kde GPU nemůže"
+    },
+    {
+      "type": "paragraph",
+      "text": "Nová logika omezí softwarové oříznutí na jediný případ, který ho skutečně vyžaduje: GPU bez clip distances nemůže oříznout u blízké roviny PSP, takže by se záplata, jejíž řídící body sahají za tuto rovinu, jinak rasterizovala nesprávně. Engine nyní požaduje od TestBoundingBoxFast, aby hlásil, zda nějaký řídící bod leží za blízkou rovinou, a pouze pokud je tento příznak nastaven a GPU nemá clip distances, přejde na softwarovou cestu. Všechny ostatní záplaty — včetně těch, které jsou pouze mimo boční nebo vzdálené roviny — jsou nechány na normálním hardwarovém oříznutí GPU, a záplaty zcela mimo pohledový kužel jsou stále zcela odstraněny."
+    },
+    {
+      "type": "heading",
+      "text": "Co hráči uvidí v kompatibilních titulech"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na ovlivněných zařízeních Mali se kopce, které se dříve roztahovaly přes oblohu ve hře Test Drive Unlimited, nyní vykreslují ve správné hloubce a zůsvají omezeny na horizont. Protože je softwarový fallback nyní vzácný, zátěž CPU z teselace křivek klesá v typickém gameplay, což může zlepšit frame pacing na středních telefonech. Změna je transparentní na GPU, která podporují clip distances — desktop Vulkan, Adreno a novější ovladače Mali — kde hardware již správně zpracovává oříznutí blízké roviny a nedochází k žádné softwarové transformaci."
+    },
+    {
+      "type": "heading",
+      "text": "Zbývající otázky a ověření"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request poznamenává, že tato oprava nevysvětluje samostatný problém (#23437), kde stejný model zařízení se starším ovladačem správně vykreslil uživatelský dump pod předchozí cestou kódu 2.0. To naznačuje rozdíl v chování specifickém pro ovladač spíše než chybu v základní logice. Autor ověřil změnu zachycením frame dumpů kopců z Test Drive Unlimited v headless Vulkan bězech s clip distances, cull distances a depth clamp vypnutými jednotlivě i společně, a testováním na fyzickém Mali-G57. Budoucí regrese by se pravděpodobně projevily jako roztahaná geometrie na GPU bez clip distances, když záplaty překročí blízkou rovinu."
+    }
+  ]
+}

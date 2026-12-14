@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-curve-software-clipping-near-plane-optimization",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Limita Recorte de Software ao Plano Próximo em GPUs Sem Distâncias de Recorte",
+  "summary": "Patches de curva agora só recorrem ao recorte na CPU quando pontos de controle alcançam atrás do plano próximo do PSP em GPUs sem distâncias de recorte, mantendo as colinas em Test Drive Unlimited corretas em hardware Mali enquanto evita transformações de software desnecessárias.",
+  "heroAlt": "Um portátil PlayStation Portable prateado repousando sobre uma superfície escura, sua LCD widescreen exibindo um jogo de corrida genérico com colinas distantes sob um céu azul.",
+  "searchKeywords": [
+    "PPSSPP",
+    "renderização de curvas",
+    "recorte de software",
+    "plano próximo",
+    "GPU Mali",
+    "Test Drive Unlimited",
+    "patches Bézier",
+    "precisão de emulação"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23449",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Por que patches se esticavam pela tela"
+    },
+    {
+      "type": "paragraph",
+      "text": "Desde uma alteração anterior, qualquer patch Bézier ou spline cujos pontos de controle caíssem fora do volume de recorte em Z era enviado para uma transformação completa de vértice em software sempre que a GPU não possuía distâncias de recorte ou corte — uma limitação comum em GPUs Mali — ou quando o plano próximo da viewport diferia do alvo de renderização. O caminho de software tessela o patch inteiro na CPU, o que é lento, e estava sendo acionado muito mais vezes do que o necessário. Em um Mali-G57, que não possui nem distâncias de recorte nem de corte, isso fazia com que patches que alcançavam atrás do plano próximo do PSP se esticassem descontroladamente pela tela, quebrando de forma mais visível as colinas distantes em Test Drive Unlimited."
+    },
+    {
+      "type": "heading",
+      "text": "Recorte apenas onde a GPU não consegue"
+    },
+    {
+      "type": "paragraph",
+      "text": "A nova lógica restringe o recorte de software ao único caso que realmente o exige: uma GPU sem distâncias de recorte não consegue recortar no plano próximo do PSP, então um patch cujos pontos de controle se estendem atrás desse plano seria rasterizado incorretamente de outra forma. O motor agora pede ao TestBoundingBoxFast para informar se algum ponto de controle está atrás do plano próximo, e apenas se essa flag estiver definida e a GPU não tiver distâncias de recorte é que ele segue o caminho de software. Todos os outros patches — incluindo aqueles apenas fora dos planos laterais ou distante — são deixados para o hardware de recorte normal da GPU, e patches completamente fora do frustum de visão continuam sendo eliminados totalmente."
+    },
+    {
+      "type": "heading",
+      "text": "O que jogadores veem em títulos compatíveis"
+    },
+    {
+      "type": "paragraph",
+      "text": "Em dispositivos Mali afetados, as colinas que anteriormente se esticavam sobre o céu em Test Drive Unlimited agora são renderizadas na profundidade correta e permanecem confinadas ao horizonte. Como o fallback de software agora é raro, a carga na CPU proveniente da tesselação de curvas diminui na jogabilidade típica, o que pode melhorar o pacing de frames em telefones intermediários. A mudança é transparente em GPUs que suportam distâncias de recorte — Vulkan desktop, Adreno e drivers Mali mais novos — onde o hardware já lida corretamente com o recorte do plano próximo e nenhuma transformação de software ocorre."
+    },
+    {
+      "type": "heading",
+      "text": "Perguntas restantes e verificação"
+    },
+    {
+      "type": "paragraph",
+      "text": "O pull request observa que esta correção não explica um problema separado (#23437) onde o mesmo modelo de dispositivo com um driver mais antigo renderizou um dump do usuário corretamente sob o caminho de código 2.0 anterior. Isso sugere uma diferença de comportamento específica do driver em vez de um erro na lógica central. O autor validou a mudança capturando frame dumps das colinas de Test Drive Unlimited em execuções Vulkan headless com distâncias de recorte, distâncias de corte e depth clamp desabilitados individualmente e em conjunto, e testando em um Mali-G57 físico. Regressões futuras provavelmente apareceriam como geometria esticada em GPUs sem distâncias de recorte quando patches cruzam o plano próximo."
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-curve-software-clipping-near-plane-optimization",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Limits Software Clipping to Near Plane on GPUs Without Clip Distances",
+  "summary": "Curve patches now only fall back to CPU clipping when control points reach behind the PSP's near plane on GPUs lacking clip distances, keeping hills in Test Drive Unlimited correct on Mali hardware while avoiding unnecessary software transforms.",
+  "heroAlt": "A silver PlayStation Portable handheld resting on a dark surface, its widescreen LCD showing a generic racing game with distant hills under a blue sky.",
+  "searchKeywords": [
+    "PPSSPP",
+    "curve rendering",
+    "software clipping",
+    "near plane",
+    "Mali GPU",
+    "Test Drive Unlimited",
+    "Bezier patches",
+    "emulation accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23449",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Why patches stretched across the screen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Since an earlier change, any Bezier or spline patch whose control points fell outside the clip volume in Z was sent through a full software vertex transform whenever the GPU lacked clip or cull distances — a common limitation on Mali GPUs — or when the viewport's near plane differed from the render target. The software path tessellates the entire patch on the CPU, which is slow, and it was being triggered far more often than necessary. On a Mali-G57, which has neither clip nor cull distances, this caused patches that reached behind the PSP's near plane to stretch wildly across the screen, most visibly breaking the distant hills in Test Drive Unlimited."
+    },
+    {
+      "type": "heading",
+      "text": "Clipping only where the GPU cannot"
+    },
+    {
+      "type": "paragraph",
+      "text": "The new logic restricts software clipping to the single case that actually requires it: a GPU without clip distances cannot clip at the PSP's near plane, so a patch whose control points extend behind that plane would otherwise be rasterized incorrectly. The engine now asks TestBoundingBoxFast to report whether any control point lies behind the near plane, and only if that flag is set and the GPU lacks clip distances does it take the software path. All other patches — including those merely outside the side or far planes — are left to the GPU's normal clipping hardware, and patches completely outside the view frustum are still culled entirely."
+    },
+    {
+      "type": "heading",
+      "text": "What players see in compatible titles"
+    },
+    {
+      "type": "paragraph",
+      "text": "On affected Mali devices, the hills that previously stretched over the sky in Test Drive Unlimited now render at the correct depth and stay confined to the horizon. Because the software fallback is now rare, CPU load from curve tessellation drops in typical gameplay, which can improve frame pacing on mid-range phones. The change is transparent on GPUs that do support clip distances — desktop Vulkan, Adreno, and newer Mali drivers — where the hardware already handles near-plane clipping correctly and no software transform occurs."
+    },
+    {
+      "type": "heading",
+      "text": "Remaining questions and verification"
+    },
+    {
+      "type": "paragraph",
+      "text": "The pull request notes that this fix does not explain a separate issue (#23437) where the same device model with an older driver rendered a user's dump correctly under the previous 2.0 code path. That suggests a driver-specific behavior difference rather than a core logic error. The author validated the change by capturing frame dumps of Test Drive Unlimited's hills in headless Vulkan runs with clip distances, cull distances, and depth clamp disabled individually and together, and by testing on a physical Mali-G57. Future regressions would likely appear as stretched geometry on clip-distance-less GPUs when patches cross the near plane."
+    }
+  ]
+}

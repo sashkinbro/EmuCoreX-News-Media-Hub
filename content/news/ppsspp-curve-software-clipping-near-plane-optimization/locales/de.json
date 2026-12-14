@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-curve-software-clipping-near-plane-optimization",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP begrenzt Software-Clipping auf Near Plane bei GPUs ohne Clip Distances",
+  "summary": "Kurven-Patches greifen jetzt nur noch auf CPU-Clipping zurück, wenn Kontrollpunkte hinter die Near Plane der PSP reichen auf GPUs ohne Clip Distances, wodurch Hügel in Test Drive Unlimited auf Mali-Hardware korrekt bleiben und unnötige Software-Transformationen vermieden werden.",
+  "heroAlt": "Ein silberner PlayStation Portable Handheld ruht auf einer dunklen Oberfläche, sein Breitbild-LCD zeigt ein generisches Rennspiel mit fernen Hügeln unter blauem Himmel.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Kurven-Rendering",
+    "Software-Clipping",
+    "Near Plane",
+    "Mali GPU",
+    "Test Drive Unlimited",
+    "Bezier-Patches",
+    "Emulationsgenauigkeit"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23449",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Warum Patches sich über den Bildschirm streckten"
+    },
+    {
+      "type": "paragraph",
+      "text": "Seit einer früheren Änderung wurde jeder Bezier- oder Spline-Patch, dessen Kontrollpunkte in Z außerhalb des Clip-Volumens lagen, durch eine vollständige Software-Vertex-Transformation geschickt, wann immer die GPU keine Clip- oder Cull-Distances besaß — eine häufige Einschränkung bei Mali-GPUs — oder wenn die Near Plane des Viewports vom Render-Target abwich. Der Software-Pfad tesselliert den gesamten Patch auf der CPU, was langsam ist, und wurde weitaus häufiger ausgelöst als nötig. Auf einer Mali-G57, die weder Clip- noch Cull-Distances besitzt, führte dies dazu, dass Patches, die hinter die Near Plane der PSP reichten, wild über den Bildschirm streckten, was die fernen Hügel in Test Drive Unlimited am sichtbarsten zerstörte."
+    },
+    {
+      "type": "heading",
+      "text": "Clipping nur dort, wo die GPU es nicht kann"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die neue Logik beschränkt das Software-Clipping auf den einzigen Fall, der es tatsächlich erfordert: Eine GPU ohne Clip Distances kann nicht an der Near Plane der PSP clippen, sodass ein Patch, dessen Kontrollpunkte hinter diese Ebene reichen, andernfalls inkorrekt rasterisiert würde. Die Engine fragt nun TestBoundingBoxFast ab, ob ein Kontrollpunkt hinter der Near Plane liegt, und nur wenn dieses Flag gesetzt ist und die GPU keine Clip Distances besitzt, wird der Software-Pfad gewählt. Alle anderen Patches — einschließlich jener, die lediglich außerhalb der Seiten- oder Far Planes liegen — werden der normalen Clipping-Hardware der GPU überlassen, und Patches, die vollständig außerhalb des View Frustums liegen, werden weiterhin vollständig gecullt."
+    },
+    {
+      "type": "heading",
+      "text": "Was Spieler in kompatiblen Titeln sehen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Auf betroffenen Mali-Geräten rendern die Hügel, die sich zuvor in Test Drive Unlimited über den Himmel streckten, nun in der korrekten Tiefe und bleiben auf den Horizont begrenzt. Da der Software-Fallback nun selten ist, sinkt die CPU-Last durch Kurven-Tessellierung im typischen Gameplay, was die Frame-Pacing auf Mittelklasse-Handys verbessern kann. Die Änderung ist auf GPUs, die Clip Distances unterstützen — Desktop Vulkan, Adreno und neuere Mali-Treiber — transparent, da die Hardware dort das Near-Plane-Clipping bereits korrekt handhabt und keine Software-Transformation stattfindet."
+    },
+    {
+      "type": "heading",
+      "text": "Offene Fragen und Verifikation"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Pull Request merkt an, dass dieser Fix ein separates Problem (#23437) nicht erklärt, bei dem dasselbe Gerätemodell mit einem älteren Treiber einen User-Dump unter dem vorherigen 2.0-Codepfad korrekt rendert. Das deutet auf ein treiberspezifisches Verhaltensunterschied hin, nicht auf einen Kernlogikfehler. Der Autor validierte die Änderung, indem er Frame Dumps der Hügel von Test Drive Unlimited in headless Vulkan-Läufen mit deaktivierten Clip Distances, Cull Distances und Depth Clamp einzeln und gemeinsam erfasste, sowie durch Tests auf einer physischen Mali-G57. Zukünftige Regressionen würden sich wahrscheinlich als gestreckte Geometrie auf GPUs ohne Clip Distances zeigen, wenn Patches die Near Plane kreuzen."
+    }
+  ]
+}

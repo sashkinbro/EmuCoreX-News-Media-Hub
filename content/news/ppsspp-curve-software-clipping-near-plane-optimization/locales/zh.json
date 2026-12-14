@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-curve-software-clipping-near-plane-optimization",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP 将无 Clip Distances GPU 的软件裁剪限制在近平面",
+  "summary": "曲线补丁现在仅在控制点达到 PSP 近平面后方且 GPU 缺乏 clip distances 时才回退到 CPU 裁剪，在 Mali 硬件上保持 Test Drive Unlimited 中山丘的正确渲染，同时避免不必要的软件变换。",
+  "heroAlt": "一台银色的 PlayStation Portable 掌机放置在深色表面上，其宽屏 LCD 显示着一款通用的赛车游戏，画面中有蓝天下的远处山丘。",
+  "searchKeywords": [
+    "PPSSPP",
+    "curve rendering",
+    "曲线渲染",
+    "software clipping",
+    "软件裁剪",
+    "near plane",
+    "近平面",
+    "Mali GPU",
+    "Test Drive Unlimited",
+    "Bezier patches"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP 拉取请求 #23449",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "为什么补丁会拉伸至整个屏幕"
+    },
+    {
+      "type": "paragraph",
+      "text": "自早期的一次更改以来，任何控制点在 Z 方向落在裁剪体积外的贝塞尔或样条补丁，每当 GPU 缺乏 clip 或 cull distances（这是 Mali GPU 的常见限制），或视口的近平面与渲染目标不同时，都会被送入完整的软件顶点变换。软件路径在 CPU 上对整个补丁进行细分，速度较慢，且触发频率远超必要程度。在既没有 clip distances 也没有 cull distances 的 Mali-G57 上，这导致延伸至 PSP 近平面后方的补丁在屏幕上疯狂拉伸，最明显地破坏了 Test Drive Unlimited 中的远处山丘。"
+    },
+    {
+      "type": "heading",
+      "text": "仅在 GPU 无法裁剪的地方进行裁剪"
+    },
+    {
+      "type": "paragraph",
+      "text": "新逻辑将软件裁剪限制在唯一真正需要的情况：没有 clip distances 的 GPU 无法在 PSP 的近平面进行裁剪，因此控制点延伸至该平面后方的补丁否则会被错误光栅化。引擎现在请求 TestBoundingBoxFast 报告是否有任何控制点位于近平面后方，仅当该标志被设置且 GPU 缺乏 clip distances 时才采用软件路径。所有其他补丁——包括仅位于侧平面或远平面外的补丁——都交给 GPU 的正常裁剪硬件处理，完全位于视锥体外的补丁仍会被完全剔除。"
+    },
+    {
+      "type": "heading",
+      "text": "玩家在兼容标题中看到的效果"
+    },
+    {
+      "type": "paragraph",
+      "text": "在受影响的 Mali 设备上，Test Drive Unlimited 中原本拉伸至天空的山丘现在以正确的深度渲染，并保持在水平线范围内。由于软件回退现在很少见，典型游戏过程中曲线细分带来的 CPU 负载下降，这可以改善中端手机的帧节奏。在支持 clip distances 的 GPU 上——桌面 Vulkan、Adreno 和较新的 Mali 驱动——该更改是透明的，因为硬件已经正确处理近平面裁剪，不会发生软件变换。"
+    },
+    {
+      "type": "heading",
+      "text": "剩余问题与验证"
+    },
+    {
+      "type": "paragraph",
+      "text": "拉取请求指出，此修复无法解释另一个单独问题（#23437），即同一设备型号搭载旧驱动时，在之前的 2.0 代码路径下正确渲染了用户的转储。这表明是驱动特定的行为差异，而非核心逻辑错误。作者通过在无头 Vulkan 运行中分别和组合禁用 clip distances、cull distances 和 depth clamp 捕获 Test Drive Unlimited 山丘的帧转储，并在实体 Mali-G57 上测试，验证了该更改。未来的回归问题很可能表现为：当补丁穿越近平面时，在没有 clip distances 的 GPU 上出现拉伸几何体。"
+    }
+  ]
+}
