@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-opengl-depth-blit-pass-optimization",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP OpenGL evita divisioni inutili del framebuffer sulle GPU a tile",
+  "summary": "Un nuovo controllo consente ai blit di profondità di essere eseguiti prima del render pass corrente quando la profondità non è stata ancora utilizzata, evitando costosi cicli di memorizzazione e ricarica dei tile sull'hardware Mali e Adreno.",
+  "heroAlt": "Una console PlayStation Portable argento appoggiata su una superficie scura, con lo schermo che riflette la luce ambientale.",
+  "searchKeywords": [
+    "PPSSPP",
+    "OpenGL",
+    "buffer di profondità",
+    "GPU a tile",
+    "Mali",
+    "Adreno",
+    "render pass"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23465",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Perché le divisioni del framebuffer danneggiano le GPU a tile"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sulle architetture a tile come Arm Mali e Qualcomm Adreno, la GPU mantiene i dati di colore e profondità di un frame nella memoria on-chip veloce fino alla fine del render pass. Quando PPSSPP doveva copiare la profondità da un framebuffer a un altro, inseriva un comando blit all'interno del pass attivo. Quel blit costringeva il driver a chiudere il pass, scrivere ogni tile nella memoria principale, quindi avviare un nuovo pass e ricaricare i tile. Colin McRae Rally 2005 attiva questo pattern due volte per frame, quindi l'emulatore subiva ripetutamente la penalità di memorizzazione e ricarica senza alcun vantaggio visivo."
+    },
+    {
+      "type": "heading",
+      "text": "Spostare il blit prima dell'inizio del pass"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correzione aggiunge un helper, `PassHasUsedDepth`, che esamina i comandi già registrati nel pass corrente. Se il test di profondità non è mai stato abilitato, nessun disegno ha svuotato la profondità e nessuna invalidazione l'ha toccata, il buffer di profondità conserva ancora i suoi contenuti originali. In tal caso `BlitFramebuffer` emette ora il passo di blit prima che il pass inizi, invece di dividere il pass. Il render pass rimane intatto, i tile non abbandonano mai la memoria on-chip e la GPU evita il costoso viaggio di andata e ritorno verso la DRAM."
+    },
+    {
+      "type": "heading",
+      "text": "Cosa noteranno i giocatori"
+    },
+    {
+      "type": "paragraph",
+      "text": "I giochi che copiano frequentemente la profondità tra framebuffer mentre il test di profondità è disabilitato — Colin McRae Rally 2005 è l'esempio noto — dovrebbero vedere tempi di frame GPU inferiori sui dispositivi Mali e Adreno. Il miglioramento è puramente un guadagno di banda e latenza; l'output visivo è invariato perché i dati di profondità sono identici sia che il blit avvenga prima che dopo il pass. Altri titoli che utilizzano pattern simili di render-to-texture potrebbero beneficiare anch'essi, sebbene il guadagno sia proporzionale a quanto spesso si verificava la divisione."
+    },
+    {
+      "type": "heading",
+      "text": "Allineamento e verifica degli enum"
+    },
+    {
+      "type": "paragraph",
+      "text": "La patch corregge anche l'ordinamento di `GLRRenderPassAction` in modo che i suoi valori `KEEP`, `CLEAR` e `DONT_CARE` corrispondano all'enum `Draw::RPAction` da cui vengono effettuati i cast. La discrepanza era innocua finché la nuova logica non ha iniziato a fare affidamento sulla distinzione. Per verificare la modifica, esegui un gioco che esegue blit di profondità con il test di profondità disattivato e acquisisci una traccia GPU (ad esempio con RenderDoc o Mali Graphics Debugger). La traccia dovrebbe mostrare un unico render pass che copre i disegni che in precedenza venivano divisi, con il blit che appare come un passo separato prima di quel pass."
+    }
+  ]
+}

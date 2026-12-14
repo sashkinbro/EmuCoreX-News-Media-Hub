@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-opengl-depth-blit-pass-optimization",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP OpenGL unika niepotrzebnych podziałów bufora ramki na GPU z architekturą kafelkową",
+  "summary": "Nowa kontrola pozwala na wykonywanie blitów bufora głębokości przed bieżącym render passem, gdy głębokość nie została jeszcze użyta, zapobiegając kosztownym cyklom zapisu i ponownego ładowania kafelków na sprzęcie Mali i Adreno.",
+  "heroAlt": "Srebrna konsola PlayStation Portable spoczywająca na ciemnej powierzchni, jej ekran odbijający światło otoczenia.",
+  "searchKeywords": [
+    "PPSSPP",
+    "OpenGL",
+    "depth buffer",
+    "bufor głębokości",
+    "tiled GPU",
+    "GPU kafelkowe",
+    "Mali",
+    "Adreno",
+    "render pass",
+    "render pass"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Pull request PPSSPP #23465",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Dlaczego podziały bufora ramki szkodzą GPU z architekturą kafelkową"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na architekturach opartych na kafelkach, takich jak Arm Mali i Qualcomm Adreno, GPU przechowuje dane koloru i głębokości klatki w szybkiej pamięci na układzie do momentu zakończenia render passa. Gdy PPSSPP musiał skopiować głębokość z jednego bufora ramki do drugiego, wstawiał polecenie blit wewnątrz aktywnego passa. Ten blit zmuszał sterownik do zamknięcia passa, zapisania każdego kafelka z powrotem do pamięci głównej, a następnie rozpoczęcia nowego passa i ponownego załadowania kafelków. Colin McRae Rally 2005 wywołuje ten wzorzec dwa razy na klatkę, więc emulator wielokrotnie płacił karę za zapis i ponowne ładowanie bez żadnej korzyści wizualnej."
+    },
+    {
+      "type": "heading",
+      "text": "Przeniesienie blitu przed start render passa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Naprawa dodaje funkcję pomocniczą `PassHasUsedDepth`, która skanuje polecenia już zapisane w bieżącym paśmie. Jeśli test głębokości nigdy nie był włączony, żadne rysowanie nie wyczyściło głębokości, a żadna inwalidacja nie dotknęła jej, bufor głębokości nadal zawiera swoją oryginalną zawartość. W takim przypadku `BlitFramebuffer` emituje krok blitu przed rozpoczęciem passa zamiast dzielić pass. Render pass pozostaje nienaruszony, kafelki nigdy nie opuszczają pamięci na układzie, a GPU unika kosztownej podróży w obie strony do DRAM."
+    },
+    {
+      "type": "heading",
+      "text": "Co zauważą gracze"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gry, które często kopiują głębokość między buforami ramki, gdy test głębokości jest wyłączony — Colin McRae Rally 2005 jest znany przykład — powinny zobaczyć niższe czasy klatek GPU na urządzeniach Mali i Adreno. Poprawa jest czystym zyskiem w pasmie i opóźnieniach; wyjście wizualne pozostaje niezmienione, ponieważ dane głębokości są identyczne, czy blit dzieje się przed, czy po paśmie. Inne tytuły używające podobnych wzorców render-to-texture mogą również skorzystać, choć zysk skaluje się z częstotliwością występowania podziału."
+    },
+    {
+      "type": "heading",
+      "text": "Wyrównanie enumów i weryfikacja"
+    },
+    {
+      "type": "paragraph",
+      "text": "Poprawka naprawia też kolejność `GLRRenderPassAction`, aby jej wartości `KEEP`, `CLEAR` i `DONT_CARE` odpowiadały enumowi `Draw::RPAction`, z którego są rzutowane. Niezgodność była bezpieczna, dopóki nowa logika nie zaczęła polegać na tym rozróżnieniu. Aby zweryfikować zmianę, uruchom grę wykonującą blity głębokości z wyłączonym testem głębokości i przechwyć ślad GPU (na przykład za pomocą RenderDoc lub Mali Graphics Debugger). Ślad powinien pokazać pojedynczy render pass obejmujący rysowania, które wcześniej były dzielone, z blitem widocznym jako osobny krok przed tym passem."
+    }
+  ]
+}

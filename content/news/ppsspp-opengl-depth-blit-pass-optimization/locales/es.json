@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-opengl-depth-blit-pass-optimization",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP OpenGL evita divisiones innecesarias del búfer de frames en GPUs en mosaico",
+  "summary": "Una nueva comprobación permite que los blits de profundidad se ejecuten antes del paso de renderizado actual cuando la profundidad aún no se ha utilizado, evitando costosos ciclos de almacenamiento y recarga de teselas en el hardware Mali y Adreno.",
+  "heroAlt": "Una consola PlayStation Portable plateada reposando sobre una superficie oscura, con su pantalla reflejando la luz ambiental.",
+  "searchKeywords": [
+    "PPSSPP",
+    "OpenGL",
+    "búfer de profundidad",
+    "GPU en mosaico",
+    "Mali",
+    "Adreno",
+    "paso de renderizado"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP solicitud de extracción #23465",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Por qué las divisiones del búfer de frames dañan a las GPUs en mosaico"
+    },
+    {
+      "type": "paragraph",
+      "text": "En arquitecturas basadas en teselas como Arm Mali y Qualcomm Adreno, la GPU mantiene los datos de color y profundidad de un fotograma en rápida memoria en chip hasta que finaliza el paso de renderizado. Cuando PPSSPP necesitaba copiar la profundidad de un búfer de frames a otro, insertaba un comando blit dentro del paso activo. Ese blit obligaba al controlador a cerrar el paso, escribir cada tesela de vuelta a la memoria principal, luego iniciar un nuevo paso y recargar las teselas. Colin McRae Rally 2005 activa este patrón dos veces por fotograma, por lo que el emulador pagaba repetidamente la penalización de almacenamiento y recarga sin ningún beneficio visual."
+    },
+    {
+      "type": "heading",
+      "text": "Mover el blit antes de que comience el paso"
+    },
+    {
+      "type": "paragraph",
+      "text": "La corrección añade una función auxiliar, `PassHasUsedDepth`, que examina los comandos ya registrados en el paso actual. Si la prueba de profundidad nunca se ha habilitado, ningún dibujo ha limpiado la profundidad y ninguna invalidación la ha tocado, el búfer de profundidad sigue conservando su contenido original. En ese caso, `BlitFramebuffer` ahora emite el paso de blit antes de que comience el paso en lugar de dividirlo. El paso de renderizado permanece intacto, las teselas nunca abandonan la memoria en chip y la GPU evita el costoso viaje de ida y vuelta a la DRAM."
+    },
+    {
+      "type": "heading",
+      "text": "Qué notarán los jugadores"
+    },
+    {
+      "type": "paragraph",
+      "text": "Los juegos que copian frecuentemente la profundidad entre búferes de frames mientras la prueba de profundidad está deshabilitada — Colin McRae Rally 2005 es el ejemplo conocido — deberían ver tiempos de fotograma de GPU más bajos en dispositivos Mali y Adreno. La mejora es puramente una ganancia de ancho de banda y latencia; la salida visual no cambia porque los datos de profundidad son idénticos independientemente de si el blit ocurre antes o después del paso. Otros títulos que usan patrones similares de renderizado a textura también pueden beneficiarse, aunque la ganancia escala con la frecuencia con que se producía la división."
+    },
+    {
+      "type": "heading",
+      "text": "Alineación y verificación de enumeraciones"
+    },
+    {
+      "type": "paragraph",
+      "text": "El parche también corrige el orden de `GLRRenderPassAction` para que sus valores `KEEP`, `CLEAR` y `DONT_CARE` coincidan con la enumeración `Draw::RPAction` de la que se derivan. La discrepancia era inofensiva hasta que la nueva lógica comenzó a depender de la distinción. Para verificar el cambio, ejecute un juego que realice blits de profundidad con la prueba de profundidad desactivada y capture un rastro de GPU (por ejemplo, con RenderDoc o Mali Graphics Debugger). El rastro debería mostrar un único paso de renderizado que cubra los dibujos que antes se dividían, con el blit apareciendo como un paso separado antes de ese paso."
+    }
+  ]
+}

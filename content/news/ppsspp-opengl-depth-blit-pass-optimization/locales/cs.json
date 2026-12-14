@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-opengl-depth-blit-pass-optimization",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP OpenGL se vyhne zbytečným rozdělením framebufferu na dlaždicových GPU",
+  "summary": "Nová kontrola umožňuje spustit depth blity před aktuálním renderovacím průchodem, když hloubka ještě nebyla použita, čímž se zabrání nákladným cyklům ukládání a opětovnému načítání dlaždic na hardwaru Mali a Adreno.",
+  "heroAlt": "Stříbrná konzole PlayStation Portable spočívající na tmavém povrchu, jejíž obrazovku odráží okolní světlo.",
+  "searchKeywords": [
+    "PPSSPP",
+    "OpenGL",
+    "depth buffer",
+    "hloubkový buffer",
+    "tiled GPU",
+    "dlaždicové GPU",
+    "Mali",
+    "Adreno",
+    "render pass",
+    "renderovací průchod"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23465",
+    "implementation": "Patch a review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Proč rozdělení framebufferu škodí dlaždicovým GPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na architekturách založených na dlaždicích, jako jsou Arm Mali a Qualcomm Adreno, GPU uchovává barevná a hloubková data snímku v rychlé paměti na čipu až do konce renderovacího průchodu. Když PPSSPP potřebovalo zkopírovat hloubku z jednoho framebufferu do druhého, vložilo příkaz blitu uvnitř aktivního průchodu. Ten blit nutil ovladač ukončit průchod, zapsat každou dlaždici zpět do hlavní paměti, pak spustit nový průchod a znovu načíst dlaždice. Colin McRae Rally 2005 tuto situaci vyvolává dvakrát za snímek, takže emulátor opakovaně platil penalizaci za ukládání a opětovné načítání bez jakéhokoli vizuálního přínosu."
+    },
+    {
+      "type": "heading",
+      "text": "Přesun blitu před start průchodu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oprava přidává pomocnou funkci `PassHasUsedDepth`, která prohledává příkazy již zaznamenané v aktuálním průchodu. Pokud test hloubky nikdy nebyl povolen, žádné vykreslení nevymazalo hloubku a žádná invalidace ji nedotkla, hloubkový buffer stále obsahuje své původní obsahy. V takovém případě `BlitFramebuffer` nyní vygeneruje krok blitu před začátkem průchodu namísto jeho rozdělení. Renderovací průchod zůstane neporušený, dlaždice nikdy neopustí paměť na čipu a GPU se vyhne nákladné cestě do DRAM."
+    },
+    {
+      "type": "heading",
+      "text": "Co hráči povšimnou"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hry, které často kopírují hloubku mezi framebuffery zatímco je test hloubky zakázán — známým příkladem je Colin McRae Rally 2005 — by měly zaznamenat nižší časy GPU snímků na zařízeních Mali a Adreno. Zlepšení je čistě výhodou v pásmu a latenci; vizuální výstup se nemění, protože data hloubky jsou identická bez ohledu na to, zda blit proběhne před nebo po průchodu. Další tituly používající podobné vzory render-to-texture mohou také profitovat, i když zisk se měří frekvencí výskytu rozdělení."
+    },
+    {
+      "type": "heading",
+      "text": "Zarovnání enumů a ověření"
+    },
+    {
+      "type": "paragraph",
+      "text": "Patch také opravuje pořadí `GLRRenderPassAction`, aby jeho hodnoty `KEEP`, `CLEAR` a `DONT_CARE` odpovídaly enumu `Draw::RPAction`, ze kterého jsou přetypovány. Nesrovnalost byla bezvládná, dokud nová logika nezačala spoléhat na toto rozlišení. Pro ověření změny spusťte hru, která provádí depth blity s vypnutým testem hloubky, a zachyťte GPU trasu (například pomocí RenderDoc nebo Mali Graphics Debugger). Trasa by měla ukazovat jeden renderovací průchod pokrývající vykreslování, která byla dříve rozdělena, s blitem zobrazovaným jako samostatný krok před tímto průchodem."
+    }
+  ]
+}

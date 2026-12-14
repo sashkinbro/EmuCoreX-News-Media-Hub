@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-opengl-depth-blit-pass-optimization",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP OpenGL evita divisões desnecessárias de framebuffer em GPUs em ladrilhos",
+  "summary": "Uma nova verificação permite que blits de profundidade sejam executados antes do render pass atual quando a profundidade ainda não foi usada, evitando ciclos custosos de armazenamento e recarregamento de ladrilhos em hardware Mali e Adreno.",
+  "heroAlt": "Um console PlayStation Portable prateado repousando sobre uma superfície escura, sua tela refletindo a luz ambiente.",
+  "searchKeywords": [
+    "PPSSPP",
+    "OpenGL",
+    "depth buffer",
+    "buffer de profundidade",
+    "tiled GPU",
+    "GPU em ladrilhos",
+    "Mali",
+    "Adreno",
+    "render pass",
+    "passo de renderização"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Pull request #23465 do PPSSPP",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Por que divisões de framebuffer prejudicam GPUs em ladrilhos"
+    },
+    {
+      "type": "paragraph",
+      "text": "Em arquiteturas baseadas em ladrilhos, como Arm Mali e Qualcomm Adreno, a GPU mantém os dados de cor e profundidade de um quadro na memória rápida on-chip até o término do render pass. Quando o PPSSPP precisava copiar profundidade de um framebuffer para outro, ele inseria um comando de blit dentro do pass ativo. Esse blit forçava o driver a fechar o pass, gravar cada ladrilho de volta na memória principal, então iniciar um novo pass e recarregar os ladrilhos. Colin McRae Rally 2005 aciona esse padrão duas vezes por quadro, então o emulador pagava a penalidade de armazenar e recarregar repetidamente sem benefício visual."
+    },
+    {
+      "type": "heading",
+      "text": "Movendo o blit para antes do início do pass"
+    },
+    {
+      "type": "paragraph",
+      "text": "A correção adiciona um auxiliar, `PassHasUsedDepth`, que examina os comandos já registrados no pass atual. Se o teste de profundidade nunca foi habilitado, nenhum draw limpou a profundidade e nenhuma invalidação a tocou, o buffer de profundidade ainda mantém seu conteúdo original. Nesse caso, `BlitFramebuffer` agora emite a etapa de blit antes do início do pass em vez de dividi-lo. O render pass permanece intacto, os ladrilhos nunca saem da memória on-chip, e a GPU evita a ida e volta cara para a DRAM."
+    },
+    {
+      "type": "heading",
+      "text": "O que os jogadores notarão"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jogos que copiam frequentemente profundidade entre framebuffers enquanto o teste de profundidade está desabilitado — Colin McRae Rally 2005 é o exemplo conhecido — devem ver tempos de quadro de GPU menores em dispositivos Mali e Adreno. A melhoria é puramente um ganho de largura de banda e latência; a saída visual permanece inalterada porque os dados de profundidade são idênticos independentemente de o blit ocorrer antes ou depois do pass. Outros títulos que usam padrões semelhantes de render-to-texture também podem se beneficiar, embora o ganho dependa da frequência com que a divisão ocorria."
+    },
+    {
+      "type": "heading",
+      "text": "Alinhamento e verificação de enum"
+    },
+    {
+      "type": "paragraph",
+      "text": "O patch também corrige a ordenação de `GLRRenderPassAction` para que seus valores `KEEP`, `CLEAR` e `DONT_CARE` correspondam ao enum `Draw::RPAction` do qual são convertidos. A incompatibilidade era inofensiva até a nova lógica começar a depender da distinção. Para verificar a alteração, execute um jogo que realize blits de profundidade com teste de profundidade desligado e capture um rastreamento de GPU (por exemplo, com RenderDoc ou Mali Graphics Debugger). O rastreamento deve mostrar um único render pass cobrindo os draws que antes eram divididos, com o blit aparecendo como uma etapa separada antes desse pass."
+    }
+  ]
+}

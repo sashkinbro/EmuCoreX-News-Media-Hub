@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-opengl-depth-blit-pass-optimization",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP OpenGL, döşeli GPU'larda gereksiz çerçeve tamponu bölmelerini önler",
+  "summary": "Yeni bir kontrol, derinlik henüz kullanılmamışsa derinlik blit'lerinin geçerli render pass'tan önce çalışmasına izin vererek, Mali ve Adreno donanımlarında maliyetli döşe depolama ve yeniden yükleme döngülerini önler.",
+  "heroAlt": "Koyu bir yüzeyde duran gümüş renkli bir PlayStation Portable konsolu, ekranı ortam ışığını yansıtıyor.",
+  "searchKeywords": [
+    "PPSSPP",
+    "OpenGL",
+    "depth buffer",
+    "tiled GPU",
+    "Mali",
+    "Adreno",
+    "render pass",
+    "derinlik tamponu",
+    "döşeli GPU",
+    "render geçişi"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "graphics": "Grafikler"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23465",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Neden çerçeve tamponu bölmeleri döşeli GPU'ları zarar verir"
+    },
+    {
+      "type": "paragraph",
+      "text": "Arm Mali ve Qualcomm Adreno gibi döşe tabanlı mimarilerde, GPU bir karenin renk ve derinlik verilerini render pass bitene kadar hızlı çip içi belleğinde tutar. PPSSPP bir çerçeve tamponundan diğerine derinlik kopyalamak zorunda kaldığında, aktif pass içine bir blit komutu eklerdi. Bu blit, sürücüyü pass'ı kapatmaya, her döşeyi ana belleğe yazmaya, ardından yeni bir pass başlatıp döşeleri yeniden yüklemeye zorlardı. Colin McRae Rally 2005 bu deseni kare başına iki kez tetikler, bu yüzden emülatör görsel bir fayda olmadan depolama ve yeniden yükleme cezasını tekrar tekrar ödüyordu."
+    },
+    {
+      "type": "heading",
+      "text": "Blit'i pass başlamadan önce taşıma"
+    },
+    {
+      "type": "paragraph",
+      "text": "Düzeltme, geçerli pass'ta zaten kaydedilmiş komutları tarayan `PassHasUsedDepth` adında bir yardımcı ekler. Derinlik testi hiç etkinleştirilmemişse, hiçbir çizim derinliği temizlememişse ve hiçbir invalidate işlemi ona dokunmamışsa, derinlik tamponu hala orijinal içeriğini tutar. Bu durumda `BlitFramebuffer` artık pass'ı bölmek yerine blit adımını pass başlamadan önce yayar. Render pass bozulmaz, döşeler asla çip içi belleği terk etmez ve GPU maliyetli DRAM gidiş-dönüşünden kaçınır."
+    },
+    {
+      "type": "heading",
+      "text": "Oyuncular ne fark edecek"
+    },
+    {
+      "type": "paragraph",
+      "text": "Derinlik testi devre dışıyken çerçeve tamponları arasında sık sık derinlik kopyalayan oyunlar — bilinen örnek Colin McRae Rally 2005 — Mali ve Adreno cihazlarda daha düşük GPU kare süreleri görmeli. İyileştirme saf bir bant genişliği ve gecikme kazancıdır; görsel çıktı değişmez çünkü derinlik verileri blit pass'tan önce olsun sonra olsun aynıdır. Benzer render-to-texture desenlerini kullanan diğer başlıklar da fayda sağlayabilir, ancak kazanç bölmenin ne sıklıkla oluştuğuyla ölçeklenir."
+    },
+    {
+      "type": "heading",
+      "text": "Enum hizalama ve doğrulama"
+    },
+    {
+      "type": "paragraph",
+      "text": "Yama ayrıca `GLRRenderPassAction` sıralamasını düzeltir böylece `KEEP`, `CLEAR` ve `DONT_CARE` değerleri, dönüştürüldükleri `Draw::RPAction` enum ile eşleşir. Yeni mantık bu ayrıma güvenmeye başlamadıkça bu uyuşmazlık zararsızdı. Değişikliği doğrulamak için, derinlik testi kapalıyken derinlik blit yapan bir oyunu çalıştırın ve bir GPU izi yakalayın (örneğin RenderDoc veya Mali Graphics Debugger ile). İz, daha önce bölünen çizimleri kapsayan tek bir render pass göstermeli, blit o pass'tan önce ayrı bir adım olarak görünmeli."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-opengl-depth-blit-pass-optimization",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP OpenGL, 타일 기반 GPU에서 불필요한 프레임버퍼 분할 방지",
+  "summary": "새로운 검사로 깊이가 아직 사용되지 않았을 때 현재 렌더 패스 전에 깊이 블릿을 실행할 수 있게 하여, Mali 및 Adreno 하드웨어에서 비용이 많이 드는 타일 저장 및 재로드 주기를 방지합니다.",
+  "heroAlt": "어두운 표면 위에 놓인 은색 PlayStation Portable 콘솔, 화면이 주변 빛을 반사하고 있습니다.",
+  "searchKeywords": [
+    "PPSSPP",
+    "OpenGL",
+    "깊이 버퍼",
+    "타일 기반 GPU",
+    "Mali",
+    "Adreno",
+    "렌더 패스"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "graphics": "그래픽스"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP 풀 리퀘스트 #23465",
+    "implementation": "패치 및 리뷰"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "프레임버퍼 분할이 타일 기반 GPU에 해로운 이유"
+    },
+    {
+      "type": "paragraph",
+      "text": "Arm Mali 및 Qualcomm Adreno와 같은 타일 기반 아키텍처에서 GPU는 한 프레임의 색상 및 깊이 데이터를 렌더 패스가 끝날 때까지 빠른 온칩 메모리에 유지합니다. PPSSPP가 한 프레임버퍼에서 다른 프레임버퍼로 깊이를 복사해야 할 때, 활성 패스 내부에 블릿 명령을 삽입했습니다. 이 블릿은 드라이버가 패스를 닫고, 모든 타일을 메인 메모리에 기록한 다음, 새로운 패스를 시작하고 타일을 다시 로드하도록 강제했습니다. Colin McRae Rally 2005는 프레임당 두 번 이 패턴을 유발하므로, 에뮬레이터는 시각적 이득 없이 저장 및 재로드 페널티를 반복적으로 감수하고 있었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "패스 시작 전으로 블릿 이동"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 수정은 현재 패스에 이미 기록된 명령을 스캔하는 `PassHasUsedDepth` 헬퍼를 추가합니다. 깊이 테스트가 한 번도 활성화되지 않았고, 어떤 드로우도 깊이를 클리어하지 않았으며, 어떤 무효화도 깊이를 건드리지 않았다면, 깊이 버퍼는 여전히 원래 내용을 보유하고 있습니다. 이 경우 `BlitFramebuffer`는 패스 내부에서 분할하는 대신 패스가 시작되기 전에 블릿 단계를 내보냅니다. 렌더 패스는 온전하게 유지되고, 타일은 온칩 메모리를 떠나지 않으며, GPU는 DRAM으로의 비용이 많이 드는 왕복을 피합니다."
+    },
+    {
+      "type": "heading",
+      "text": "플레이어가 체감할 변화"
+    },
+    {
+      "type": "paragraph",
+      "text": "깊이 테스트가 비활성화된 상태에서 프레임버퍼 간에 깊이를 자주 복사하는 게임(알려진 예: Colin McRae Rally 2005)은 Mali 및 Adreno 기기에서 더 낮은 GPU 프레임 시간을 경험해야 합니다. 이 개선은 순수하게 대역폭 및 지연 시간 측면의 이득이며, 블릿이 패스 전후 언제 발생하든 깊이 데이터는 동일하므로 시각적 출력은 변경되지 않습니다. 유사한 렌더-투-텍스처 패턴을 사용하는 다른 타이틀도 이득을 볼 수 있지만, 그 이득은 분할이 얼마나 자주 발생했는지에 비례합니다."
+    },
+    {
+      "type": "heading",
+      "text": "열거형 정렬 및 검증"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 패치는 또한 `GLRRenderPassAction`의 순서를 수정하여 `KEEP`, `CLEAR`, `DONT_CARE` 값이 캐스팅되는 `Draw::RPAction` 열거형과 일치하도록 합니다. 새로운 로직이 이 구분에 의존하기 전까지는 불일치가 무해했습니다. 변경 사항을 검증하려면, 깊이 테스트가 꺼진 상태에서 깊이 블릿을 수행하는 게임을 실행하고 GPU 트레이스를 캡처하세요(예: RenderDoc 또는 Mali Graphics Debugger 사용). 트레이스에는 이전에 분할되었던 드로우를 다루는 단일 렌더 패스가 표시되어야 하며, 블릿은 해당 패스 이전의 별도 단계로 나타나야 합니다."
+    }
+  ]
+}

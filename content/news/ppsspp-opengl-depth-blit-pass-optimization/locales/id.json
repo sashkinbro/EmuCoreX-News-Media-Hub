@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-opengl-depth-blit-pass-optimization",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP OpenGL menghindari pemisahan framebuffer yang tidak perlu pada GPU tiled",
+  "summary": "Pemeriksaan baru memungkinkan blit kedalaman berjalan sebelum render pass saat ini ketika kedalaman belum digunakan, mencegah siklus penyimpanan dan pemuatan ulang tile yang mahal pada perangkat keras Mali dan Adreno.",
+  "heroAlt": "Konsol PlayStation Portable berwarna perak beristirahat pada permukaan gelap, layarnya memantulkan cahaya sekitar.",
+  "searchKeywords": [
+    "PPSSPP",
+    "OpenGL",
+    "buffer kedalaman",
+    "GPU tiled",
+    "Mali",
+    "Adreno",
+    "render pass"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23465",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mengapa pemisahan framebuffer merugikan GPU tiled"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pada arsitektur berbasis tile seperti Arm Mali dan Qualcomm Adreno, GPU menyimpan data warna dan kedalaman frame dalam memori on-chip yang cepat hingga render pass berakhir. Ketika PPSSPP perlu menyalin kedalaman dari satu framebuffer ke framebuffer lain, ia menyisipkan perintah blit di dalam pass aktif. Blit itu memaksa driver untuk menutup pass, menulis setiap tile kembali ke memori utama, lalu memulai pass baru dan memuat ulang tile-tile tersebut. Colin McRae Rally 2005 memicu pola ini dua kali per frame, sehingga emulator membayar penalti simpan-dan-muat-ulang berulang kali tanpa manfaat visual."
+    },
+    {
+      "type": "heading",
+      "text": "Memindahkan blit sebelum pass dimulai"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perbaikan menambahkan helper, `PassHasUsedDepth`, yang memindai perintah yang sudah dicatat dalam pass saat ini. Jika uji kedalaman tidak pernah diaktifkan, tidak ada draw yang menghapus kedalaman, dan tidak ada invalidate yang menyentuhnya, buffer kedalaman masih menyimpan isi aslinya. Dalam kasus itu `BlitFramebuffer` sekarang mengeluarkan langkah blit sebelum pass dimulai alih-alih memisahkan pass. Render pass tetap utuh, tile-tile tidak pernah meninggalkan memori on-chip, dan GPU menghindari perjalanan bolak-balik mahal ke DRAM."
+    },
+    {
+      "type": "heading",
+      "text": "Apa yang akan dirasakan pemain"
+    },
+    {
+      "type": "paragraph",
+      "text": "Game yang sering menyalin kedalaman antar framebuffer saat uji kedalaman dinonaktifkan — Colin McRae Rally 2005 adalah contoh yang diketahui — seharusnya melihat waktu frame GPU yang lebih rendah pada perangkat Mali dan Adreno. Perbaikan ini murni kemenangan bandwidth dan latensi; output visual tidak berubah karena data kedalaman identik apakah blit terjadi sebelum atau sesudah pass. Judul lain yang menggunakan pola render-to-texture serupa juga mungkin mendapat manfaat, meskipun peningkatannya berskala dengan seberapa sering pemisahan terjadi."
+    },
+    {
+      "type": "heading",
+      "text": "Penyelarasan enum dan verifikasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Patch ini juga memperbaiki pengurutan `GLRRenderPassAction` agar nilai `KEEP`, `CLEAR`, dan `DONT_CARE`-nya cocok dengan enum `Draw::RPAction` yang mereka cast. Ketidakcocokan itu tidak berbahaya hingga logika baru mulai bergantung pada perbedaan tersebut. Untuk memverifikasi perubahan, jalankan game yang melakukan depth blits dengan depth test mati dan tangkap jejak GPU (misalnya dengan RenderDoc atau Mali Graphics Debugger). Jejak seharusnya menunjukkan satu render pass yang mencakup draw-draw yang sebelumnya terpisah, dengan blit muncul sebagai langkah terpisah sebelum pass tersebut."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-opengl-depth-blit-pass-optimization",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP OpenGL avoids unnecessary framebuffer splits on tiled GPUs",
+  "summary": "A new check lets depth blits run before the current render pass when depth hasn't been used yet, preventing costly tile store and reload cycles on Mali and Adreno hardware.",
+  "heroAlt": "A silver PlayStation Portable console resting on a dark surface, its screen reflecting ambient light.",
+  "searchKeywords": [
+    "PPSSPP",
+    "OpenGL",
+    "depth buffer",
+    "tiled GPU",
+    "Mali",
+    "Adreno",
+    "render pass"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23465",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Why framebuffer splits hurt tiled GPUs"
+    },
+    {
+      "type": "paragraph",
+      "text": "On tile-based architectures such as Arm Mali and Qualcomm Adreno, the GPU keeps a frame's color and depth data in fast on-chip memory until the render pass ends. When PPSSPP needed to copy depth from one framebuffer to another, it inserted a blit command inside the active pass. That blit forced the driver to close the pass, write every tile back to main memory, then start a fresh pass and reload the tiles. Colin McRae Rally 2005 triggers this pattern twice per frame, so the emulator was paying the store-and-reload penalty repeatedly for no visual benefit."
+    },
+    {
+      "type": "heading",
+      "text": "Moving the blit before the pass starts"
+    },
+    {
+      "type": "paragraph",
+      "text": "The fix adds a helper, `PassHasUsedDepth`, that scans the commands already recorded in the current pass. If the depth test has never been enabled, no draw has cleared depth, and no invalidate has touched it, the depth buffer still holds its original contents. In that case `BlitFramebuffer` now emits the blit step before the pass begins instead of splitting the pass. The render pass stays intact, the tiles never leave on-chip memory, and the GPU avoids the expensive round-trip to DRAM."
+    },
+    {
+      "type": "heading",
+      "text": "What players will notice"
+    },
+    {
+      "type": "paragraph",
+      "text": "Games that frequently copy depth between framebuffers while depth testing is disabled — Colin McRae Rally 2005 is the known example — should see lower GPU frame times on Mali and Adreno devices. The improvement is purely a bandwidth and latency win; visual output is unchanged because the depth data is identical whether the blit happens before or after the pass. Other titles using similar render-to-texture patterns may also benefit, though the gain scales with how often the split was occurring."
+    },
+    {
+      "type": "heading",
+      "text": "Enum alignment and verification"
+    },
+    {
+      "type": "paragraph",
+      "text": "The patch also corrects the ordering of `GLRRenderPassAction` so its `KEEP`, `CLEAR`, and `DONT_CARE` values match the `Draw::RPAction` enum they are cast from. The mismatch was harmless until the new logic started relying on the distinction. To verify the change, run a game that performs depth blits with depth test off and capture a GPU trace (for example with RenderDoc or Mali Graphics Debugger). The trace should show a single render pass covering the draws that previously got split, with the blit appearing as a separate step before that pass."
+    }
+  ]
+}

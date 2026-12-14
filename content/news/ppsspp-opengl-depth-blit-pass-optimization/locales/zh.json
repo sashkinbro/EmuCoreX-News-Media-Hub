@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-opengl-depth-blit-pass-optimization",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP OpenGL 避免在平铺 GPU 上产生不必要的帧缓冲区分割",
+  "summary": "新增检查允许在深度缓冲区尚未被使用时，在当前渲染通道开始前执行深度 blit 操作，从而在 Mali 和 Adreno 硬件上避免昂贵的平铺存储和重载周期。",
+  "heroAlt": "一台银色的 PlayStation Portable 掌机静置在深色表面上，屏幕反射着环境光。",
+  "searchKeywords": [
+    "PPSSPP",
+    "OpenGL",
+    "深度缓冲区",
+    "平铺 GPU",
+    "Mali",
+    "Adreno",
+    "渲染通道"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23465",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "为什么帧缓冲区分割会损害平铺 GPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "在基于平铺的架构（如 Arm Mali 和 Qualcomm Adreno）上，GPU 会将一帧的颜色和深度数据保存在快速的片上内存中，直到渲染通道结束。当 PPSSPP 需要将深度从一个帧缓冲区复制到另一个时，它会在活动通道内插入一条 blit 命令。该 blit 强制驱动程序关闭通道，将每个平铺写回主内存，然后启动一个新的通道并重新加载平铺。《Colin McRae Rally 2005》每帧会触发此模式两次，因此模拟器反复承担存储和重载的惩罚，却没有任何视觉收益。"
+    },
+    {
+      "type": "heading",
+      "text": "将 blit 移至通道开始之前"
+    },
+    {
+      "type": "paragraph",
+      "text": "该修复添加了一个辅助函数 `PassHasUsedDepth`，用于扫描当前通道中已记录的命令。如果深度测试从未启用、没有绘制调用清除过深度、也没有失效操作触及过它，则深度缓冲区仍保持其原始内容。在这种情况下，`BlitFramebuffer` 现在会在通道开始前发出 blit 步骤，而不是分割通道。渲染通道保持完整，平铺永远不会离开片上内存，GPU 也就避免了昂贵的 DRAM 往返。"
+    },
+    {
+      "type": "heading",
+      "text": "玩家将注意到的变化"
+    },
+    {
+      "type": "paragraph",
+      "text": "在深度测试禁用时频繁在帧缓冲区之间复制深度的游戏（《Colin McRae Rally 2005》是已知示例）应在 Mali 和 Adreno 设备上看到更低的 GPU 帧时间。该改进纯粹是带宽和延迟方面的收益；视觉输出保持不变，因为无论 blit 发生在通道之前还是之后，深度数据都是相同的。其他使用类似渲染到纹理模式的标题也可能受益，尽管收益大小取决于分割发生的频率。"
+    },
+    {
+      "type": "heading",
+      "text": "枚举对齐与验证"
+    },
+    {
+      "type": "paragraph",
+      "text": "该补丁还修正了 `GLRRenderPassAction` 的排序，使其 `KEEP`、`CLEAR` 和 `DONT_CARE` 值与它们所转换自的 `Draw::RPAction` 枚举相匹配。这种不匹配原本无害，直到新逻辑开始依赖这种区别。要验证该更改，请运行一款在深度测试关闭时执行深度 blit 的游戏，并捕获 GPU 轨迹（例如使用 RenderDoc 或 Mali Graphics Debugger）。轨迹应显示一个完整的渲染通道，涵盖之前被分割的绘制调用，且 blit 作为一个单独步骤出现在该通道之前。"
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-opengl-depth-blit-pass-optimization",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP OpenGL évite les divisions de framebuffer inutiles sur les GPU tuilés",
+  "summary": "Une nouvelle vérification permet aux blits de profondeur de s'exécuter avant le render pass actuel lorsque la profondeur n'a pas encore été utilisée, évitant ainsi les cycles coûteux de stockage et de rechargement des tuiles sur le matériel Mali et Adreno.",
+  "heroAlt": "Une console PlayStation Portable argentée reposant sur une surface sombre, son écran reflétant la lumière ambiante.",
+  "searchKeywords": [
+    "PPSSPP",
+    "OpenGL",
+    "depth buffer",
+    "tampon de profondeur",
+    "tiled GPU",
+    "GPU tuilé",
+    "Mali",
+    "Adreno",
+    "render pass",
+    "passe de rendu"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23465",
+    "implementation": "Patch et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Pourquoi les divisions de framebuffer nuisent aux GPU tuilés"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sur les architectures basées sur les tuiles telles que Arm Mali et Qualcomm Adreno, le GPU conserve les données de couleur et de profondeur d'une image dans la mémoire rapide sur puce jusqu'à la fin du render pass. Lorsque PPSSPP devait copier la profondeur d'un framebuffer à un autre, il insérait une commande de blit à l'intérieur du pass actif. Ce blit forçait le pilote à fermer le pass, à réécrire chaque tuile dans la mémoire principale, puis à démarrer un nouveau pass et à recharger les tuiles. Colin McRae Rally 2005 déclenche ce motif deux fois par image, si bien que l'émulateur subissait la pénalité de stockage et de rechargement à répétition sans aucun avantage visuel."
+    },
+    {
+      "type": "heading",
+      "text": "Déplacer le blit avant le début du pass"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correction ajoute une fonction auxiliaire, `PassHasUsedDepth`, qui examine les commandes déjà enregistrées dans le pass actuel. Si le test de profondeur n'a jamais été activé, aucun dessin n'a effacé la profondeur et aucune invalidation ne l'a touchée, le tampon de profondeur conserve alors son contenu d'origine. Dans ce cas, `BlitFramebuffer` émet désormais l'étape de blit avant le début du pass au lieu de diviser le pass. Le render pass reste intact, les tuiles ne quittent jamais la mémoire sur puce, et le GPU évite l'aller-retour coûteux vers la DRAM."
+    },
+    {
+      "type": "heading",
+      "text": "Ce que les joueurs remarqueront"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les jeux qui copient fréquemment la profondeur entre framebuffers alors que le test de profondeur est désactivé — Colin McRae Rally 2005 est l'exemple connu — devraient voir des temps de frame GPU plus faibles sur les appareils Mali et Adreno. L'amélioration est purement un gain de bande passante et de latence ; la sortie visuelle est inchangée car les données de profondeur sont identiques que le blit se produise avant ou après le pass. D'autres titres utilisant des motifs similaires de rendu vers texture peuvent également en bénéficier, bien que le gain dépende de la fréquence à laquelle la division se produisait."
+    },
+    {
+      "type": "heading",
+      "text": "Alignement et vérification des énumérations"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le patch corrige également l'ordre de `GLRRenderPassAction` pour que ses valeurs `KEEP`, `CLEAR` et `DONT_CARE` correspondent à l'énumération `Draw::RPAction` dont elles sont issues par conversion. Cette incompatibilité était sans conséquence jusqu'à ce que la nouvelle logique commence à s'appuyer sur cette distinction. Pour vérifier le changement, lancez un jeu qui effectue des blits de profondeur avec le test de profondeur désactivé et capturez une trace GPU (par exemple avec RenderDoc ou Mali Graphics Debugger). La trace doit afficher un unique render pass couvrant les dessins qui étaient auparavant divisés, le blit apparaissant comme une étape distincte avant ce pass."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-opengl-depth-blit-pass-optimization",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP OpenGL vermeidet unnötige Framebuffer-Splits auf kachelbasierten GPUs",
+  "summary": "Eine neue Prüfung ermöglicht es, Depth-Blits vor dem aktuellen Renderpass auszuführen, wenn der Depth-Buffer noch nicht verwendet wurde, und verhindert so kostspielige Kachel-Speicher- und -Ladezyklen auf Mali- und Adreno-Hardware.",
+  "heroAlt": "Eine silberne PlayStation Portable-Konsole ruht auf einer dunklen Oberfläche, ihr Bildschirm reflektiert das Umgebungslicht.",
+  "searchKeywords": [
+    "PPSSPP",
+    "OpenGL",
+    "Depth-Buffer",
+    "kachelbasierte GPU",
+    "Mali",
+    "Adreno",
+    "Renderpass"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23465",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Warum Framebuffer-Splits kachelbasierte GPUs beeinträchtigen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Auf kachelbasierten Architekturen wie Arm Mali und Qualcomm Adreno behält die GPU die Farb- und Tiefendaten eines Frames im schnellen On-Chip-Speicher, bis der Renderpass endet. Wenn PPSSPP Tiefendaten von einem Framebuffer in einen anderen kopieren musste, fügte es einen Blit-Befehl innerhalb des aktiven Passes ein. Dieser Blit zwang den Treiber, den Pass zu schließen, jede Kachel zurück in den Hauptspeicher zu schreiben, dann einen neuen Pass zu starten und die Kacheln neu zu laden. Colin McRae Rally 2005 löst dieses Muster zweimal pro Frame aus, sodass der Emulator wiederholt die Speicher- und Lade-Strafe zahlte, ohne visuellen Nutzen."
+    },
+    {
+      "type": "heading",
+      "text": "Verschieben des Blits vor den Pass-Start"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Fix fügt einen Helper namens `PassHasUsedDepth` hinzu, der die bereits im aktuellen Pass aufgezeichneten Befehle scannt. Wenn der Tiefentest nie aktiviert wurde, kein Draw-Call den Depth-Buffer gelöscht hat und keine Invalidation ihn berührt hat, enthält der Depth-Buffer noch seinen ursprünglichen Inhalt. In diesem Fall führt `BlitFramebuffer` den Blit-Schritt nun vor Beginn des Passes aus, anstatt den Pass zu splitten. Der Renderpass bleibt intakt, die Kacheln verlassen nie den On-Chip-Speicher, und die GPU vermeidet den teuren Roundtrip zum DRAM."
+    },
+    {
+      "type": "heading",
+      "text": "Was Spieler bemerken werden"
+    },
+    {
+      "type": "paragraph",
+      "text": "Spiele, die häufig Tiefendaten zwischen Framebuffern kopieren, während der Tiefentest deaktiviert ist – Colin McRae Rally 2005 ist das bekannte Beispiel – sollten auf Mali- und Adreno-Geräten niedrigere GPU-Frame-Zeiten sehen. Die Verbesserung ist rein ein Bandbreiten- und Latenzgewinn; die visuelle Ausgabe bleibt unverändert, da die Tiefendaten identisch sind, egal ob der Blit vor oder nach dem Pass stattfindet. Andere Titel, die ähnliche Render-to-Texture-Muster verwenden, können ebenfalls profitieren, wobei der Gewinn davon abhängt, wie oft der Split auftrat."
+    },
+    {
+      "type": "heading",
+      "text": "Enum-Ausrichtung und Verifikation"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Patch korrigiert auch die Reihenfolge von `GLRRenderPassAction`, sodass dessen Werte `KEEP`, `CLEAR` und `DONT_CARE` mit dem `Draw::RPAction`-Enum übereinstimmen, von dem sie gecastet werden. Die Diskrepanz war harmlos, bis die neue Logik begann, auf die Unterscheidung zu vertrauen. Zur Verifikation der Änderung führen Sie ein Spiel aus, das Depth-Blits mit deaktiviertem Tiefentest durchführt, und erfassen Sie einen GPU-Trace (beispielsweise mit RenderDoc oder Mali Graphics Debugger). Der Trace sollte einen einzelnen Renderpass zeigen, der die Draws abdeckt, die zuvor gesplittet wurden, wobei der Blit als separater Schritt vor diesem Pass erscheint."
+    }
+  ]
+}
