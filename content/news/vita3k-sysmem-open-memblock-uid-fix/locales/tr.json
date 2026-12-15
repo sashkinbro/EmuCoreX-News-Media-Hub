@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-sysmem-open-memblock-uid-fix",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K, Uygun UID İşleme ile Bellek Bloğu Açmayı Düzeltiyor",
+  "summary": "sysmem modülü artık her açılan bellek bloğuna kendi UID'sini veriyor, orijinal bloğun yanlışlıkla serbest bırakılmasını engelliyor ve yeni hata kodlarıyla uygun argüman doğrulaması ekliyor.",
+  "heroAlt": "Düz bir yüzeyde duran bir PlayStation Vita el konsolu, çift analog kol ve dokunmatik ekranla ön yüzünü gösteriyor.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emülatör",
+    "sysmem",
+    "bellek yönetimi",
+    "sceKernelOpenMemBlock",
+    "çekirdek"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "core": "Çekirdek"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4633",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Bellek Bloğu Açma İşleminde Ne Yanlıştı"
+    },
+    {
+      "type": "paragraph",
+      "text": "Önceden, `sceKernelOpenMemBlock` istenen adı eşleşen herhangi bir mevcut bloğun UID'sini döndürüyordu, arayan tarafından geçirilen bayrakları görmezden geliyordu. Bu, açılan bir bloğun orijinalden ayırt edilemez olduğu anlamına geliyordu, bu yüzden açılan bloğu kapatmak veya serbest bırakmak orijinalin belleğini serbest bırakırdı. Daha da kötüsü, `sceKernelCloseMemBlock` tamamen uygulanmamıştı, açılan bir bloğu serbest bırakmanın hiçbir yolu kalmamıştı. Aynı isim altında `ENABLE_OPEN` özniteliğiyle oluşturulan iki blok da birlikte var olabiliyordu, bu da Vita'nın çekirdek semantiklerini ihlal ediyordu. Bu hatalar, sistem yazı tipi bloklarını açmaya veya modüller arası bellek paylaşımına dayanan oyunları bozuyordu, çünkü referans sayımı ve yaşam süresi kuralları gerçek donanımla eşleşmiyordu."
+    },
+    {
+      "type": "heading",
+      "text": "Yeni Uygulama Nasıl Çalışır"
+    },
+    {
+      "type": "paragraph",
+      "text": "Düzeltme, her başarılı açılış için ayrı bir istemci bloğu tanıtıyor. Bir uygulama `ENABLE_OPEN` ile oluşturulmuş bir blokta `sceKernelOpenMemBlock` çağırdığında, çekirdek `SceClient:` plus orijinal isimle adlandırılmış yeni bir `MemBlock` ayırır, ona taze bir UID atar ve kendi sayfası olmadığı olarak işaretler — bu yüzden ekstra bellek tüketmez. Orijinal blok canlı kalır ve tüm istemci blokları kapanana kadar sayfalarını tutar. Argüman doğrulaması artık sıkı bir sırayla izleniyor: geçersiz bayraklar `INVALID_ARGUMENT` döndürüyor, bilinmeyen isimler `UID_CANNOT_FIND_BY_NAME` döndürüyor, yanlış nesne sınıfları `INVALID_UID_CLASS` döndürüyor, salt okunur bir blokta okuma-yazma (0x30) isteyen yeni `ILLEGAL_MEMBLOCK_PERMISSION` hatasını (0x80024B0C) alıyor, desteklenmeyen türler `ILLEGAL_MEMBLOCK_TYPE` döndürüyor ve CDRAM blokları `PARTITION_NO_VIRTUAL_ADDRESS` döndürüyor. `sceKernelCloseMemBlock` artık `sceKernelFreeMemBlock` etrafında ince bir sarmalayıcı, bu yüzden hem ayrılan hem de açılan bloklar için çalışıyor."
+    },
+    {
+      "type": "heading",
+      "text": "Oyun Uyumluluğu ve Doğruluğu Üzerindeki Etki"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sistem yazı tipi blokları gerçek donanımda açılabilir olarak işaretlenir, bu yüzden salt okunur bayrakla (0x10) onları açan oyunlar artık başarılı oluyor, onları okuma-yazma (0x30) olarak açma girişimleri ise doğru bir şekilde `ILLEGAL_MEMBLOCK_PERMISSION` ile başarısız oluyor. Bu, paylaşılan sistem kaynakları yüklenirken başlıkların beklediği davranışla eşleşiyor. Yinelenen isim kontrolü ayrıca ikinci bir `ENABLE_OPEN` ayırmanın sessizce başarılı olmasını engelliyor; artık `DUPLICATE_NAME` döndürüyor ve başarısız ayırma tarafından ayrılan belleği serbest bırakıyor. Oyuncular için bu, modüller arası bellek blokları paylaşan veya sistem yazı tipini kullanan oyunlarda daha az çökme veya grafik hatası demektir ve çekirdeğin bellek muhasebesi Vita'nın kendi kurallarıyla tutarlı kalıyor."
+    },
+    {
+      "type": "heading",
+      "text": "Bilinen Sınırlamalar ve Sonraki Adımlar"
+    },
+    {
+      "type": "paragraph",
+      "text": "Açılan blok hala orijinal bloğun sanal adresini kullanıyor. `sceKernelGetMemBlockInfo` gibi adresle yapılan çağrılar orijinal bloğu döndürüyor ve salt okunur (0x10) olarak açılan bir blok kaynağı kadar yazılabilir kalıyor. GPU eşlemeleri paylaşılıyor, yani her iki UID de aynı fiziksel sayfaları işaret ediyor. PR, her açılan bloğa kendi konuk adres aralığını vermenin bellek katmanında daha derin bir değişiklik gerektireceğini, bu da gelecek bir pull request için planlandığını belirtiyor. `expectations.txt` dosyasındaki test beklentileri mevcut davranışı yansıtacak şekilde güncellendi — birkaç GXM eşleme testi henüz uygulanmamış ayrı adres alanlarına bağımlı olduğu için başarısız olarak işaretli kaldı. Geliştiriciler sysmem ve GXM test paketlerini çalıştırarak ve açık/kapalı dizilerinin artık orijinal bloğun yaşam süresini bozmadığını kontrol ederek düzeltmeyi doğrulayabilirler."
+    }
+  ]
+}

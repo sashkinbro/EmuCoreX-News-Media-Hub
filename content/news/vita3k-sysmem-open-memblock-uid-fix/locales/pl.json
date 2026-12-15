@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-sysmem-open-memblock-uid-fix",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K naprawia otwieranie bloków pamięci z poprawną obsługą UID",
+  "summary": "Moduł sysmem teraz przypisuje każdemu otwartemu blokowi pamięci własny UID, zapobiegając przypadkowemu zwolnieniu oryginalnego bloku i dodając poprawną walidację argumentów z nowymi kodami błędów.",
+  "heroAlt": "Konsola przenośna PlayStation Vita spoczywająca na płaskiej powierzchni, pokazująca swoją przednią stronę z dwoma analogowymi suwakami i ekranem dotykowym.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "sysmem",
+    "zarządzanie pamięcią",
+    "sceKernelOpenMemBlock",
+    "jądro"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "core": "Rdzeń"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4633",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co było nie tak z otwieraniem bloków pamięci"
+    },
+    {
+      "type": "paragraph",
+      "text": "Poprzednio `sceKernelOpenMemBlock` zwracał UID dowolnego istniejącego bloku, który pasował do żądanej nazwy, ignorując flagi przekazane przez wywołującego. Oznaczało to, że otwarty blok był nieodróżnialny od oryginalnego, więc zamykanie lub zwalnianie otwartego bloku powodowało zwolnienie pamięci oryginału. Co gorsza, `sceKernelCloseMemBlock` w ogóle nie był zaimplementowany, nie dając żadnego sposobu na zwolnienie otwartego bloku. Dwa bloki utworzone z atrybutem `ENABLE_OPEN` pod tą samą nazwą mogły też współistnieć, co naruszało semantykę jądra Vita. Te błędy psuły gry, które polegają na otwieraniu bloków systemowej czcionki lub udostępnianiu pamięci między modułami, ponieważ zasady liczenia referencji i czasu życia nie odpowiadały prawdziwemu sprzętowi."
+    },
+    {
+      "type": "heading",
+      "text": "Jak działa nowa implementacja"
+    },
+    {
+      "type": "paragraph",
+      "text": "Naprawa wprowadza odrębny blok klienta dla każdego udanego otwarcia. Gdy aplikacja wywołuje `sceKernelOpenMemBlock` na bloku utworzonym z `ENABLE_OPEN`, jądro alokuje nowy `MemBlock` o nazwie `SceClient:` plus oryginalna nazwa, przypisuje mu nowy UID i oznacza go jako nieposiadający własnych stron — więc nie zużywa dodatkowej pamięci. Oryginalny blok pozostaje żywy i zachowuje swoje strony, dopóki wszystkie bloki klienta nie zostaną zamknięte. Walidacja argumentów teraz następuje w ścisłej kolejności: nieprawidłowe flagi zwracają `INVALID_ARGUMENT`, nieznane nazwy zwracają `UID_CANNOT_FIND_BY_NAME`, złe klasy obiektów zwracają `INVALID_UID_CLASS`, prośba o odczyt-zapis (0x30) na bloku tylko do odczytu zwraca nowy błąd `ILLEGAL_MEMBLOCK_PERMISSION` (0x80024B0C), nieobsługiwane typy zwracają `ILLEGAL_MEMBLOCK_TYPE`, a bloki CDRAM zwracają `PARTITION_NO_VIRTUAL_ADDRESS`. `sceKernelCloseMemBlock` jest teraz cienkim wrapperem wokół `sceKernelFreeMemBlock`, więc działa zarówno dla alokowanych, jak i otwartych bloków."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na kompatybilność gier i dokładność"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bloki systemowej czcionki na prawdziwym sprzęcie są oznaczone jako otwieralne, więc gry, które otwierają je z flagą tylko do odczytu (0x10), teraz się powodują, podczas gdy próby otwarcia ich do odczytu-zapisu (0x30) poprawnie kończą się błędem `ILLEGAL_MEMBLOCK_PERMISSION`. To odpowiada zachowaniu, jakiego oczekują tytuły podczas ładowania wspólnych zasobów systemowych. Sprawdzanie duplikatów nazw również zapobiega drugiemu alokacji `ENABLE_OPEN` do cichego sukcesu; teraz zwraca `DUPLICATE_NAME` i zwalnia pamięć zarezerwowaną przez nieudaną alokację. Dla graczy oznacza to mniej awarii lub błędów graficznych w grach, które dzielą bloki pamięci między modułami lub używają systemowej czcionki, a księgowość pamięci jądra pozostaje spójna z zasadami Vita."
+    },
+    {
+      "type": "heading",
+      "text": "Znane ograniczenia i kolejne kroki"
+    },
+    {
+      "type": "paragraph",
+      "text": "Otwarty blok wciąż używa wirtualnego adresu oryginalnego bloku. Wywołania takie jak `sceKernelGetMemBlockInfo` po adresie zwracają oryginalny blok, a blok otwarty tylko do odczytu (0x10) pozostaje tak samo zapisywalny jak jego źródło. Mapowania GPU są współdzielone, co oznacza, że oba UID wskazują na te same strony fizyczne. PR zaznacza, że nadanie każdemu otwartemu bloku własnego zakresu adresowego gościa wymagałoby głębszej zmiany warstwy pamięci, zaplanowanej na przyszłe pull requesty. Oczekiwania testowe w `expectations.txt` zostały zaktualizowane, by odzwierciedlać obecne zachowanie — kilka testów mapowania GXM nadal jest oznaczanych jako nieudane, ponieważ zależą od niezaimplementowanych jeszcze oddzielnych przestrzeni adresowych. Deweloperzy mogą zweryfikować naprawę, uruchamiając pakiety testowe sysmem i GXM i sprawdzając, czy sekwencje open/close nie korumpują już czasu życia oryginalnego bloku."
+    }
+  ]
+}

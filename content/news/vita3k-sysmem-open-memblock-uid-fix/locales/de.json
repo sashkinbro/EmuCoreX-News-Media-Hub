@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-sysmem-open-memblock-uid-fix",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K behebt Öffnen von Speicherblöcken durch korrekte UID-Verwaltung",
+  "summary": "Das sysmem-Modul vergibt nun jedem geöffneten Speicherblock eine eigene UID, wodurch versehentliches Freigeben des Originalblocks verhindert und eine ordnungsgemäße Argumentvalidierung mit neuen Fehlercodes hinzugefügt wird.",
+  "heroAlt": "Eine PlayStation Vita Handheld-Konsole liegt auf einer flachen Oberfläche und zeigt ihre Vorderseite mit zwei Analogsticks und einem Touchscreen.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "Emulator",
+    "sysmem",
+    "Speicherverwaltung",
+    "sceKernelOpenMemBlock",
+    "Kernel"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Kern"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4633",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Was beim Öffnen von Speicherblöcken falsch lief"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bisher gab `sceKernelOpenMemBlock` die UID eines beliebigen vorhandenen Blocks zurück, der dem angeforderten Namen entsprach, und ignorierte dabei die vom Aufrufer übergebenen Flags. Dadurch war ein geöffneter Block nicht vom Original zu unterscheiden, sodass das Schließen oder Freigeben des geöffneten Blocks den Speicher des Originals freigab. Schlimmer noch, `sceKernelCloseMemBlock` war vollständig nicht implementiert, sodass es keine Möglichkeit gab, einen geöffneten Block freizugeben. Zwei Blöcke, die mit dem Attribut `ENABLE_OPEN` unter demselben Namen erstellt wurden, konnten zudem koexistieren, was der Kernel-Semantik der Vita widersprach. Diese Fehler brachen Spiele, die darauf angewiesen sind, System-Font-Blöcke zu öffnen oder Speicher zwischen Modulen zu teilen, da die Referenzzähl- und Lebenszeitregeln nicht der echten Hardware entsprachen."
+    },
+    {
+      "type": "heading",
+      "text": "Wie die neue Implementierung funktioniert"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Fix führt für jeden erfolgreichen Öffnungsversuch einen eigenen Client-Block ein. Ruft eine App `sceKernelOpenMemBlock` für einen mit `ENABLE_OPEN` erstellten Block auf, allokiert der Kernel einen neuen `MemBlock` mit dem Namen `SceClient:` plus dem ursprünglichen Namen, weist ihm eine frische UID zu und markiert ihn als seitenlos – er verbraucht also keinen zusätzlichen Speicher. Der Originalblock bleibt am Leben und behält seine Seiten, bis alle Client-Blöcke geschlossen sind. Die Argumentvalidierung folgt nun einer strikten Reihenfolge: ungültige Flags geben `INVALID_ARGUMENT` zurück, unbekannte Namen `UID_CANNOT_FIND_BY_NAME`, falsche Objektklassen `INVALID_UID_CLASS`, der Versuch, einen schreibgeschützten Block mit Lesen-Schreiben (0x30) zu öffnen, liefert den neuen Fehler `ILLEGAL_MEMBLOCK_PERMISSION` (0x80024B0C), nicht unterstützte Typen `ILLEGAL_MEMBLOCK_TYPE`, und CDRAM-Blöcke `PARTITION_NO_VIRTUAL_ADDRESS`. `sceKernelCloseMemBlock` ist nun ein dünner Wrapper um `sceKernelFreeMemBlock` und funktioniert daher sowohl für allokierte als auch für geöffnete Blöcke."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Spielkompatibilität und Genauigkeit"
+    },
+    {
+      "type": "paragraph",
+      "text": "System-Font-Blöcke sind auf echter Hardware als öffnbar markiert, sodass Spiele, die sie mit dem schreibgeschützten Flag (0x10) öffnen, nun erfolgreich sind, während Versuche, sie lesend-schreibend (0x30) zu öffnen, korrekt mit `ILLEGAL_MEMBLOCK_PERMISSION` fehlschlagen. Dies entspricht dem Verhalten, das Titel erwarten, wenn sie gemeinsame Systemressourcen laden. Die Prüfung auf doppelte Namen verhindert zudem, dass eine zweite `ENABLE_OPEN`-Allokation stillschweigend gelingt; sie gibt nun `DUPLICATE_NAME` zurück und gibt den für die fehlgeschlagene Allokation reservierten Speicher frei. Für Spieler bedeutet dies weniger Abstürze oder Grafikfehler in Spielen, die Speicherblöcke über Module hinweg teilen oder den System-Font nutzen, und die Speicherbuchhaltung des Kernels bleibt konsistent mit den Regeln der Vita."
+    },
+    {
+      "type": "heading",
+      "text": "Bekannte Einschränkungen und nächste Schritte"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der geöffnete Block verwendet weiterhin die virtuelle Adresse des Originalblocks. Aufrufe wie `sceKernelGetMemBlockInfo` per Adresse geben den Originalblock zurück, und ein als schreibgeschützt (0x10) geöffneter Block bleibt so beschreibbar wie seine Quelle. GPU-Mappings werden geteilt, sodass beide UIDs auf dieselben physischen Seiten verweisen. Der PR merkt an, dass die Vergabe eines eigenen Gäst-Adressbereichs für jeden geöffneten Block eine tiefere Änderung der Speicherebene erfordern würde, die für einen zukünftigen Pull Request geplant ist. Die Testerwartungen in `expectations.txt` wurden aktualisiert, um das aktuelle Verhalten widerzuspiegeln – mehrere GXM-Mapping-Tests bleiben als fehlgeschlagen markiert, da sie von den noch nicht implementierten separaten Adressräumen abhängen. Entwickler können den Fix überprüfen, indem sie die sysmem- und GXM-Test-Suiten ausführen und prüfen, dass Open/Close-Sequenzen die Lebensdauer des Originalblocks nicht mehr beschädigen."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-sysmem-open-memblock-uid-fix",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Memperbaiki Pembukaan Blok Memori Dengan Penanganan UID yang Benar",
+  "summary": "Modul sysmem kini memberikan UID sendiri untuk setiap blok memori yang dibuka, mencegah pembebasan tidak sengaja pada blok asli dan menambahkan validasi argumen yang tepat dengan kode kesalahan baru.",
+  "heroAlt": "Konsol genggam PlayStation Vita beristirahat di permukaan datar, menampilkan bagian depannya dengan dual analog stick dan layar sentuh.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "sysmem",
+    "manajemen memori",
+    "sceKernelOpenMemBlock",
+    "kernel"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "core": "Inti"
+  },
+  "sourceLabels": {
+    "change": "Permintaan tarik Vita3K #4633",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Apa yang Salah dengan Pembukaan Blok Memori"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sebelumnya, `sceKernelOpenMemBlock` mengembalikan UID dari blok yang sudah ada yang cocok dengan nama yang diminta, mengabaikan flag yang diteruskan oleh pemanggil. Hal ini berarti blok yang dibuka tidak bisa dibedakan dari blok asli, sehingga menutup atau membebaskan blok yang dibuka justru akan membebaskan memori blok asli. Lebih buruk lagi, `sceKernelCloseMemBlock` sama sekali tidak diimplementasikan, sehingga tidak ada cara untuk melepaskan blok yang dibuka. Dua blok yang dibuat dengan atribut `ENABLE_OPEN` di bawah nama yang sama juga bisa coexist, melanggar semantik kernel Vita. Bug-bug ini merusak game yang bergantung pada pembukaan blok font sistem atau berbagi memori antar modul, karena aturan penghitungan referensi dan masa hidup tidak cocok dengan perangkat keras asli."
+    },
+    {
+      "type": "heading",
+      "text": "Cara Kerja Implementasi Baru"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perbaikan ini memperkenalkan blok klien yang berbeda untuk setiap pembukaan yang berhasil. Saat aplikasi memanggil `sceKernelOpenMemBlock` pada blok yang dibuat dengan `ENABLE_OPEN`, kernel mengalokasikan `MemBlock` baru bernama `SceClient:` ditambah nama asli, memberinya UID baru, dan menandainya sebagai tidak memiliki halaman sendiri — sehingga tidak mengonsumsi memori tambahan. Blok asli tetap hidup dan mempertahankan halamannya hingga semua blok klien ditutup. Validasi argumen kini mengikuti urutan yang ketat: flag tidak valid mengembalikan `INVALID_ARGUMENT`, nama tidak dikenal mengembalikan `UID_CANNOT_FIND_BY_NAME`, kelas objek yang salah mengembalikan `INVALID_UID_CLASS`, meminta baca-tulis (0x30) pada blok hanya-baca mengembalikan kesalahan baru `ILLEGAL_MEMBLOCK_PERMISSION` (0x80024B0C), tipe yang tidak didukung mengembalikan `ILLEGAL_MEMBLOCK_TYPE`, dan blok CDRAM mengembalikan `PARTITION_NO_VIRTUAL_ADDRESS`. `sceKernelCloseMemBlock` kini menjadi wrapper tipis di sekitar `sceKernelFreeMemBlock`, sehingga berfungsi untuk blok yang dialokasikan maupun yang dibuka."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada Kompatibilitas Game dan Akurasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Blok font sistem ditandai sebagai dapat dibuka pada perangkat keras asli, sehingga game yang membukanya dengan flag hanya-baca (0x10) kini berhasil, sedangkan upaya membukanya dengan baca-tulis (0x30) dengan benar gagal dengan `ILLEGAL_MEMBLOCK_PERMISSION`. Hal ini sesuai dengan perilaku yang diharapkan judul saat memuat sumber daya sistem bersama. Pemeriksaan nama duplikat juga mencegah alokasi `ENABLE_OPEN` kedua dari berhasil diam-diam; kini ia mengembalikan `DUPLICATE_NAME` dan membebaskan memori yang dicadangkan oleh alokasi yang gagal. Bagi pemain, ini berarti lebih sedikit crash atau glitch grafis pada game yang berbagi blok memori antar modul atau menggunakan font sistem, dan perhitungan memori kernel tetap konsisten dengan aturan Vita sendiri."
+    },
+    {
+      "type": "heading",
+      "text": "Keterbatasan yang Diketahui dan Langkah Selanjutnya"
+    },
+    {
+      "type": "paragraph",
+      "text": "Blok yang dibuka masih menggunakan alamat virtual blok asli. Panggilan seperti `sceKernelGetMemBlockInfo` berdasarkan alamat mengembalikan blok asli, dan blok yang dibuka hanya-baca (0x10) tetap dapat ditulis sebagaimana sumbernya. Pemetaan GPU dibagikan, artinya kedua UID menunjuk ke halaman fisik yang sama. PR mencatat bahwa memberikan setiap blok yang dibuka rentang alamat tamu sendiri akan memerlukan perubahan yang lebih mendalam pada lapisan memori, direncanakan untuk pull request mendatang. Ekspektasi tes di `expectations.txt` telah diperbarui untuk mencerminkan perilaku saat ini — beberapa tes pemetaan GXM tetap ditandai gagal karena bergantung pada ruang alamat terpisah yang belum diimplementasikan. Pengembang dapat memverifikasi perbaikan dengan menjalankan rangkaian tes sysmem dan GXM dan memeriksa bahwa urutan buka/tutup tidak lagi merusak masa hidup blok asli."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-sysmem-open-memblock-uid-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K 通过正确的 UID 处理修复内存块打开问题",
+  "summary": "sysmem 模块现在为每个打开的内存块分配独立的 UID，防止意外释放原始块，并添加了带有新错误代码的正确参数验证。",
+  "heroAlt": "一台 PlayStation Vita 手持游戏机放置在平面上，显示其带有双摇杆和触摸屏的正面。",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "模拟器",
+    "sysmem",
+    "内存管理",
+    "sceKernelOpenMemBlock",
+    "内核"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "core": "核心"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 拉取请求 #4633",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "内存块打开存在的问题"
+    },
+    {
+      "type": "paragraph",
+      "text": "以前，`sceKernelOpenMemBlock` 会返回与请求名称匹配的任何现有块的 UID，而忽略调用者传递的标志。这意味着打开的块与原始块无法区分，因此关闭或释放打开的块反而会释放原始块的内存。更糟的是，`sceKernelCloseMemBlock` 完全未实现，导致没有任何方式释放已打开的块。两个具有 `ENABLE_OPEN` 属性且同名的块也能共存，这违反了 Vita 内核的语义。这些 Bug 破坏了依赖打开系统字体块或在模块间共享内存的游戏，因为引用计数和生命周期规则与真实硬件不符。"
+    },
+    {
+      "type": "heading",
+      "text": "新实现的工作原理"
+    },
+    {
+      "type": "paragraph",
+      "text": "该修复为每次成功的打开引入了一个独立的客户端块。当应用对一个使用 `ENABLE_OPEN` 创建的块调用 `sceKernelOpenMemBlock` 时，内核会分配一个名为 `SceClient:` 加上原始名称的新 `MemBlock`，为其分配一个全新的 UID，并将其标记为不拥有自己的页面——因此它不消耗额外内存。原始块保持存活并保留其页面，直到所有客户端块都被关闭。参数验证现在遵循严格的顺序：无效标志返回 `INVALID_ARGUMENT`，未知名称返回 `UID_CANNOT_FIND_BY_NAME`，错误的对象类返回 `INVALID_UID_CLASS`，在只读块上请求读写 (0x30) 返回新的 `ILLEGAL_MEMBLOCK_PERMISSION` 错误 (0x80024B0C)，不支持的类型返回 `ILLEGAL_MEMBLOCK_TYPE`，CDRAM 块返回 `PARTITION_NO_VIRTUAL_ADDRESS`。`sceKernelCloseMemBlock` 现在是 `sceKernelFreeMemBlock` 的一个薄封装，因此它对已分配和已打开的块都有效。"
+    },
+    {
+      "type": "heading",
+      "text": "对游戏兼容性和准确性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "在真实硬件上，系统字体块被标记为可打开，因此使用只读标志 (0x10) 打开它们的游戏现在能成功，而尝试以读写方式 (0x30) 打开则会正确地失败并返回 `ILLEGAL_MEMBLOCK_PERMISSION`。这符合标题在加载共享系统资源时所期望的行为。重复名称检查还防止了第二个 `ENABLE_OPEN` 分配静默成功；现在它会返回 `DUPLICATE_NAME` 并释放失败分配所预留的内存。对玩家而言，这意味着在跨模块共享内存块或使用系统字体的游戏中，崩溃或图形故障将减少，且内核的内存核算将与 Vita 自身的规则保持一致。"
+    },
+    {
+      "type": "heading",
+      "text": "已知限制与后续步骤"
+    },
+    {
+      "type": "paragraph",
+      "text": "打开的块仍然使用原始块的虚拟地址。像 `sceKernelGetMemBlockInfo` 这样按地址查询的调用会返回原始块，且以只读 (0x10) 打开的块仍然像其源一样可写。GPU 映射是共享的，意味着两个 UID 指向相同的物理页面。PR 指出，为每个打开的块分配独立的客户地址范围需要对内存层进行更深层的更改，计划在未来的拉取请求中实现。`expectations.txt` 中的测试预期已更新以反映当前行为——有几个 GXM 映射测试仍标记为失败，因为它们依赖于尚未实现的独立地址空间。开发者可以通过运行 sysmem 和 GXM 测试套件来验证修复，检查打开/关闭序列不再破坏原始块的生命周期。"
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-sysmem-open-memblock-uid-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Fixes Memory Block Opening With Proper UID Handling",
+  "summary": "The sysmem module now gives each opened memory block its own UID, preventing accidental frees of the original block and adding proper argument validation with new error codes.",
+  "heroAlt": "A PlayStation Vita handheld console resting on a flat surface, showing its front face with dual analog sticks and a touchscreen.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "sysmem",
+    "memory management",
+    "sceKernelOpenMemBlock",
+    "kernel"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4633",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "What was wrong with memory block opening"
+    },
+    {
+      "type": "paragraph",
+      "text": "Previously, `sceKernelOpenMemBlock` returned the UID of any existing block that matched the requested name, ignoring the flags passed by the caller. This meant an opened block was indistinguishable from the original, so closing or freeing the opened block would free the original's memory instead. Worse, `sceKernelCloseMemBlock` was entirely unimplemented, leaving no way to release an opened block. Two blocks created with the `ENABLE_OPEN` attribute under the same name could also coexist, violating the Vita's kernel semantics. These bugs broke games that rely on opening system font blocks or sharing memory between modules, because the reference counting and lifetime rules did not match the real hardware."
+    },
+    {
+      "type": "heading",
+      "text": "How the new implementation works"
+    },
+    {
+      "type": "paragraph",
+      "text": "The fix introduces a distinct client block for every successful open. When an app calls `sceKernelOpenMemBlock` on a block created with `ENABLE_OPEN`, the kernel allocates a new `MemBlock` named `SceClient:` plus the original name, assigns it a fresh UID, and marks it as having no pages of its own — so it consumes no additional memory. The original block stays alive and keeps its pages until all client blocks are closed. Argument validation now follows a strict order: invalid flags return `INVALID_ARGUMENT`, unknown names return `UID_CANNOT_FIND_BY_NAME`, wrong object classes return `INVALID_UID_CLASS`, requesting read-write (0x30) on a read-only block returns the new `ILLEGAL_MEMBLOCK_PERMISSION` error (0x80024B0C), unsupported types return `ILLEGAL_MEMBLOCK_TYPE`, and CDRAM blocks return `PARTITION_NO_VIRTUAL_ADDRESS`. `sceKernelCloseMemBlock` is now a thin wrapper around `sceKernelFreeMemBlock`, so it works for both allocated and opened blocks."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on game compatibility and accuracy"
+    },
+    {
+      "type": "paragraph",
+      "text": "System font blocks are marked openable on real hardware, so games that open them with the read-only flag (0x10) now succeed, while attempts to open them read-write (0x30) correctly fail with `ILLEGAL_MEMBLOCK_PERMISSION`. This matches the behavior titles expect when loading shared system resources. The duplicate-name check also prevents a second `ENABLE_OPEN` allocation from silently succeeding; it now returns `DUPLICATE_NAME` and frees the memory the failed allocation had reserved. For players, this means fewer crashes or graphical glitches in games that share memory blocks across modules or use the system font, and the kernel's memory accounting stays consistent with the Vita's own rules."
+    },
+    {
+      "type": "heading",
+      "text": "Known limitations and next steps"
+    },
+    {
+      "type": "paragraph",
+      "text": "The opened block still uses the original block's virtual address. Calls like `sceKernelGetMemBlockInfo` by address return the original block, and a block opened read-only (0x10) remains as writable as its source. GPU mappings are shared, meaning both UIDs point to the same physical pages. The PR notes that giving each opened block its own guest address range would require a deeper change to the memory layer, planned for a future pull request. The test expectations in `expectations.txt` have been updated to reflect the current behavior — several GXM mapping tests remain marked as failing because they depend on the not-yet-implemented separate address spaces. Developers can verify the fix by running the sysmem and GXM test suites and checking that open/close sequences no longer corrupt the original block's lifetime."
+    }
+  ]
+}

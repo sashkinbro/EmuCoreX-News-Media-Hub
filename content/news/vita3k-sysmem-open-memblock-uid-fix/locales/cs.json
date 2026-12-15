@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-sysmem-open-memblock-uid-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K opravuje otevíření paměťových bloků se správným zpracováním UID",
+  "summary": "Modul sysmem nyní přiřazuje každému otevřenému paměťovému bloku vlastní UID, čímž zabraňuje náhodnému uvolnění původního bloku a přidává správnou validaci argumentů s novými chybovými kódy.",
+  "heroAlt": "Rukojmí konzol PlayStation Vita ležící na plochém povrchu, zobrazující její přední stranu s dvojitými analogovými hýbátky a dotykovou obrazovkou.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulátor",
+    "sysmem",
+    "správa paměti",
+    "sceKernelOpenMemBlock",
+    "jádro"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "core": "Jádro"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4633",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co bylo špatně na otevíření paměťových bloků"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dříve `sceKernelOpenMemBlock` vrátil UID libovolného existujícího bloku, který odpovídal požadovanému názvu, a ignoroval příznaky předané volajícím. To znamenalo, že otevřený blok byl nerozlišitelný od původního, takže zavření nebo uvolnění otevřeného bloku uvolnilo paměť původního bloku. Hůře, `sceKernelCloseMemBlock` nebyl vůbec implementován, takže neexistoval způsob, jak uvolnit otevřený blok. Dva bloky vytvořené s atributem `ENABLE_OPEN` pod stejným názvem mohly souexistovat, což porušovalo sémantiku jádra Vity. Tyto chyby rozbily hry, které spoléhají na otevíření systémových fontových bloků nebo sdílení paměti mezi moduly, protože pravidla počítání referencí a životního cyklu neodpovídala skutečnému hardwaru."
+    },
+    {
+      "type": "heading",
+      "text": "Jak nová implementace funguje"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oprava zavádí pro každé úspěšné otevření samostatný klientský blok. Když aplikace zavolá `sceKernelOpenMemBlock` na blok vytvořený s `ENABLE_OPEN`, jádro alokuje nový `MemBlock` pojmenovaný `SceClient:` plus původní název, přiřadí mu nový UID a označí ho jako nemající vlastní stránky — takže nekonzumuje žádnou dodatečnou paměť. Původní blok zůstává živý a udržuje své stránky, dokud nejsou zavřeny všechny klientské bloky. Validace argumentů nyní následuje přísný pořadí: neplatné příznaky vracejí `INVALID_ARGUMENT`, neznámá jména vracejí `UID_CANNOT_FIND_BY_NAME`, špatné třídy objektů vracejí `INVALID_UID_CLASS`, požadavek na čtení-zápis (0x30) u bloku jen pro čtení vrací novou chybu `ILLEGAL_MEMBLOCK_PERMISSION` (0x80024B0C), nepodporované typy vracejí `ILLEGAL_MEMBLOCK_TYPE`, a CDRAM bloky vracejí `PARTITION_NO_VIRTUAL_ADDRESS`. `sceKernelCloseMemBlock` je nyní tenkou obálkou kolem `sceKernelFreeMemBlock`, takže funguje pro alokované i otevřené bloky."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na kompatibilitu her a přesnost"
+    },
+    {
+      "type": "paragraph",
+      "text": "Systémové fontové bloky jsou na skutečném hardwaru označeny jako otevřitelné, takže hry, které je otevírají s příznakem jen pro čtení (0x10), nyní uspějí, zatímco pokusy je otevřít pro čtení-zápis (0x30) správně selžou s `ILLEGAL_MEMBLOCK_PERMISSION`. To odpovídá chování, které tituly očekávají při načítání sdílených systémových zdrojů. Kontrola duplicitních názvů také zabraňuje, aby druhá alokace `ENABLE_OPEN` proběhla bez upozornění; nyní vrací `DUPLICATE_NAME` a uvolňuje paměť, kterou neúspěšná alokace zarezervovala. Pro hráče to znamená méně výpadků nebo grafických chyb ve hrách, které sdílejí paměťové bloky napříč moduly nebo používají systémový font, a účetnictví paměti jádra zůstává konzistentní s pravidly Vity."
+    },
+    {
+      "type": "heading",
+      "text": "Známé omezení a další kroky"
+    },
+    {
+      "type": "paragraph",
+      "text": "Otevřený blok stále používá virtuální adresu původního bloku. Volání jako `sceKernelGetMemBlockInfo` podle adresy vracejí původní blok, a blok otevřený jen pro čtení (0x10) zůstává tak zapisovatelný jako jeho zdroj. Mapování GPU jsou sdílená, což znamená, že obě UID ukazují na stejné fyzické stránky. PR uvádí, že poskytnutí každému otevřenému bloku vlastního rozsahu hostitelské adresy by vyžadovalo hlubší změnu vrstvy paměti, naplánovanou pro budoucí pull request. Testovací očekávání v `expectations.txt` byla aktualizována tak, aby odrážela aktuální chování — několik testů mapování GXM zůstává označených jako selžující, protože závisí na dosud neimplementovaných oddělených adresových prostorech. Vývojáři mohou ověřit opravu spuštěním testovacích sad sysmem a GXM a kontrolou, že sekvence open/close již nekazí životní cyklus původního bloku."
+    }
+  ]
+}
