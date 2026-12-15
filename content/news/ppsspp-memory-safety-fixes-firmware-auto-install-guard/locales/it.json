@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-memory-safety-fixes-firmware-auto-install-guard",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP indurisce i parser di file e blocca l'installazione automatica del firmware",
+  "summary": "Un audit approfondito dei parser dei formati di file chiude molteplici percorsi di corruzione della memoria, mentre l'installatore automatico del firmware ora richiede aggiornamenti crittografati e controlli di versione prima di toccare il firmware di sistema.",
+  "heroAlt": "Una console PlayStation Portable argento appoggiata su una superficie scura, con lo schermo spento e i comandi visibili, che rappresenta l'hardware emulato da PPSSPP.",
+  "searchKeywords": [
+    "PPSSPP",
+    "sicurezza della memoria",
+    "parser di file",
+    "firmware",
+    "sicurezza",
+    "emulazione",
+    "PSP"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23475",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Cosa non andava nella superficie dei parser"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il codice conteneva un insieme di lacune nei controlli dei limiti che file malintenzionati o semplicemente malformati potevano sfruttare. Nel loader dei salvataggi, un SAVEDATA_FILE_LIST più corto del previsto causava una memset che scriveva fino a tre kilobyte oltre un buffer heap perché l'offset era calcolato in unità della dimensione di un elemento invece che in byte. Il lettore di PARAM.SFO si fidava del param_max_len dichiarato dal file senza limitarlo alla dimensione reale del file, così nelle build a 32 bit un file appositamente creato poteva innescare una memset di circa due gigabyte in un buffer minuscolo. Il lettore video PMF usato per le icone della lista dei giochi non verificava che le dimensioni dei frame di un flusso rimanessero costanti dopo l'inizializzazione, permettendo a sws_scale di oltrepassare il buffer di destinazione del frame. La sostituzione delle texture continuava a caricare i livelli mip anche quando la decodifica ZIM di livello superiore falliva, leggendo da un vettore vuoto. Il parsing dei font PGF moltiplicava i puntatori ai glifi controllati dall'attaccante per 32 prima di controllare i limiti, permettendo a un puntatore grande di fare wrap su 32 bit e leggere ben oltre i dati del font. Infine, nove controlli di somma dei limiti separati nel loader ELF usavano size_t, così un offset vicino a quattro gigabyte avrebbe fatto wrap oltre i controlli sulle piattaforme a 32 bit."
+    },
+    {
+      "type": "heading",
+      "text": "Come le correzioni chiudono ogni vettore"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ora ogni parser convalida rispetto ai reali limiti delle risorse prima di qualsiasi scrittura o lettura. La memset del salvataggio esegue prima il cast della destinazione in byte, così la lunghezza rimanente viene calcolata in byte. PARAM.SFO limita param_max_len alla dimensione rimanente del file prima che raggiunga una memset o una copia. Il lettore PMF registra la larghezza, l'altezza e il formato dei pixel iniziali all'inizializzazione e salta qualsiasi frame che non corrisponda, impedendo a sws_scale di usare un contesto obsoleto. La sostituzione delle texture interrompe il caricamento con un errore se il livello mip di base fallisce, così i mip successivi non vedono mai un vettore levels vuoto. PGF limita la tabella dei puntatori ai glifi a fontDataSize diviso quattro prima della moltiplicazione, scartando i puntatori che farebbero wrap. Il loader ELF promuove tutti i nove controlli offset-più-size all'aritmetica a 64 bit, eliminando la finestra di wrap nelle build a 32 bit. Insieme queste modifiche trasformano potenziali corruzioni dell'heap in fallimenti di parsing puliti."
+    },
+    {
+      "type": "heading",
+      "text": "L'installazione automatica del firmware ottiene gate di crittografia e versione"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'installatore automatico del firmware che si avvia quando un disco di gioco contiene un aggiornamento era vulnerabile a un attacco di downgrade o sostituzione. Un disco poteva fornire un archivio PSAR decrittografato con una stringa di versione qualsiasi nel suo PARAM.SFO, aggirando i controlli hash che normalmente proteggono i PSAR crittografati, e l'installatore sostituiva il firmware di sistema senza verificare la versione dichiarata dall'archivio stesso. La correzione aggiunge due gate obbligatori solo per il percorso automatico: l'archivio deve essere crittografato e la versione incorporata nell'header PSAR deve essere più recente del firmware attualmente installato. Le installazioni avviate dal menu mantengono il loro comportamento esistente. Un effetto collaterale è che il percorso di lettura del solo header, che prima falliva perché Init rifiutava un archivio troncato, ora funziona, così i dischi con un PARAM.SFO dell'aggiornatore vuoto possono auto-installarsi per la prima volta—ancora soggetti ai requisiti di crittografia e versione."
+    },
+    {
+      "type": "heading",
+      "text": "Correzioni accessorie e elementi da tenere d'occhio"
+    },
+    {
+      "type": "paragraph",
+      "text": "Diversi parser minori hanno ricevuto un indurimento comparabile. Il caricamento dei dischi PS1 non crasha più quando la prima traccia inizia dopo la traccia dati; lo shift dell'offset ora usa i settori per le immagini CHD e subchannel invece dei byte. Le letture a blocchi CSO azzerano il numero di frame memorizzato in cache in caso di fallimento di inflate, così una lettura successiva non può restituire un buffer parzialmente sovrascritto come dati validi. L'installazione dei pacchetti DRM BB rifiuta qualsiasi nome di file contenente sequenze di traversal delle directory. AtracTrack limita le letture del buffer host dalla dimensione del buffer fornito. La PR segnala una manciata di problemi a basso impatto lasciati per dopo: un offset di risincronizzazione del demux MPEG che rimane nei limiti, grandi allocazioni da un dump GE privo di una dimensione del contenuto zstd, un vettore che vive attraverso setjmp nel loader PNG, un ciclo cheat PSPAR e un possibile overflow intero negli hashranges dei texture-pack. I test unitari e i pspautotests passano; le modifiche non sono state testate contro file di exploit appositamente creati."
+    }
+  ]
+}

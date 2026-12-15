@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-memory-safety-fixes-firmware-auto-install-guard",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Hardens File Parsers and Locks Down Firmware Auto-Install",
+  "summary": "A sweeping audit of file format parsers closes multiple memory corruption paths, while the automatic firmware installer now demands encrypted updaters and version checks before touching the system firmware.",
+  "heroAlt": "A silver PlayStation Portable console resting on a dark surface, its screen off and controls visible, representing the hardware PPSSPP emulates.",
+  "searchKeywords": [
+    "PPSSPP",
+    "memory safety",
+    "file parser",
+    "firmware",
+    "security",
+    "emulation",
+    "PSP"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23475",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "What was wrong across the parser surface"
+    },
+    {
+      "type": "paragraph",
+      "text": "The codebase contained a cluster of bounds-checking gaps that malicious or simply malformed files could exploit. In the savedata loader, a shorter-than-expected SAVEDATA_FILE_LIST caused a memset to write up to three kilobytes past a heap buffer because the offset was calculated in entry-sized units instead of bytes. The PARAM.SFO reader trusted the file's declared param_max_len without clamping it to the actual file size, so on 32-bit builds a crafted file could trigger a memset of roughly two gigabytes into a tiny buffer. The PMF video player used for game list icons did not verify that a stream's frame dimensions stayed constant after initialization, allowing sws_scale to overrun the destination frame buffer. Texture replacement continued loading mip levels even when the top-level ZIM decode failed, reading from an empty vector. PGF font parsing multiplied attacker-controlled glyph pointers by 32 before checking bounds, letting a large pointer wrap on 32-bit and read far past the font data. Finally, nine separate bounds sums in the ELF loader used size_t, so an offset near four gigabytes would wrap past the checks on 32-bit platforms."
+    },
+    {
+      "type": "heading",
+      "text": "How the fixes close each vector"
+    },
+    {
+      "type": "paragraph",
+      "text": "Each parser now validates against the real resource limits before any write or read. The savedata memset casts the destination to bytes first, so the remaining length is computed in bytes. PARAM.SFO clamps param_max_len to the file's remaining size before it ever reaches a memset or copy. The PMF player records the initial width, height, and pixel format at init and skips any frame that disagrees, preventing sws_scale from using a stale context. Texture replacement aborts the load with an error if the base mip level fails, so subsequent mips never see an empty levels vector. PGF caps the glyph pointer table at fontDataSize divided by four before the multiply, discarding pointers that would wrap. The ELF loader promotes all nine offset-plus-size checks to 64-bit arithmetic, eliminating the wrap window on 32-bit builds. Together these changes turn potential heap corruption into clean parse failures."
+    },
+    {
+      "type": "heading",
+      "text": "Firmware auto-install gains encryption and version gates"
+    },
+    {
+      "type": "paragraph",
+      "text": "The automatic firmware installer that runs when a game disc contains an updater was vulnerable to a downgrade or replacement attack. A disc could ship a decrypted PSAR archive with any version string in its PARAM.SFO, bypassing the hash checks that normally protect encrypted PSARs, and the installer would swap the system firmware without verifying the archive's own declared version. The fix adds two mandatory gates for the automatic path only: the archive must be encrypted, and the version embedded in the PSAR header must be newer than the currently installed firmware. Menu-initiated installs keep their existing behavior. A side effect is that the header-only read path, which previously failed because Init rejected a truncated archive, now works, so discs with an empty updater PARAM.SFO can auto-install for the first time—still subject to the encryption and version requirements."
+    },
+    {
+      "type": "heading",
+      "text": "Ancillary fixes and remaining watch items"
+    },
+    {
+      "type": "paragraph",
+      "text": "Several smaller parsers received comparable hardening. PS1 disc loading no longer crashes when the first track starts after the data track; the offset shift now uses sectors for CHD and subchannel images instead of bytes. CSO block reads clear the cached frame number on inflate failure so a subsequent read cannot return a partially overwritten buffer as valid data. DRM BB package installation rejects any file name containing directory traversal sequences. AtracTrack bounds host-buffer reads by the supplied buffer size. The PR notes a handful of lower-impact issues left for later: an MPEG demux resync offset that stays in bounds, large allocations from a GE dump lacking a zstd content size, a vector living across setjmp in the PNG loader, a PSPAR cheat loop, and a possible integer overflow in texture-pack hashranges. Unit tests and pspautotests pass; the changes have not been exercised against crafted exploit files."
+    }
+  ]
+}

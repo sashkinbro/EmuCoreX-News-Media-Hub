@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-memory-safety-fixes-firmware-auto-install-guard",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP wzmocnia parsery plików i blokuje automatyczną instalację firmware'u",
+  "summary": "Szeroko zakrojony audyt parserów formatów plików zamyka wiele ścieżek uszkodzenia pamięci, podczas gdy automatyczny instalator firmware'u wymaga teraz zaszyfrowanych aktualizacji i sprawdzania wersji przed dotknięciem systemowego firmware'u.",
+  "heroAlt": "Srebrna konsola PlayStation Portable spoczywająca na ciemnej powierzchni, z wyłączonym ekranem i widocznymi sterami, reprezentująca sprzęt, który emuluje PPSSPP.",
+  "searchKeywords": [
+    "PPSSPP",
+    "memory safety",
+    "bezpieczeństwo pamięci",
+    "file parser",
+    "parser plików",
+    "firmware",
+    "security",
+    "bezpieczeństwo",
+    "emulation",
+    "emulacja"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "core": "Rdzeń"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23475",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co było nie tak na powierzchni parserów"
+    },
+    {
+      "type": "paragraph",
+      "text": "Kod źródłowy zawierał skupisko luk w sprawdzaniu granic, które mogły zostać wykorzystane przez złośliwe lub po prostu źle sformułowane pliki. W loaderze savedata, krótsza niż oczekiwano lista SAVEDATA_FILE_LIST spowodowała, że memset zapisał do trzech kilobajtów poza buforem sterty, ponieważ offset obliczany był w jednostkach wielkości wpisu zamiast w bajtach. Czytnik PARAM.SFO ufał zadeklarowanemu w pliku param_max_len bez ograniczania go do rzeczywistego rozmiaru pliku, więc w budowach 32-bitowych spreparowany plik mógł wywołać memset o około dwóch gigabajtach do miniaturowego bufora. Odtwarzacz wideo PMF używany do ikon listy gier nie sprawdzał, czy wymiary klatek strumienia pozostały stałe po inicjalizacji, co pozwalało sws_scale na przepełnienie bufora klatki docelowej. Zastępowanie tekstur kontynuowało ładowanie poziomów mip nawet wtedy, gdy dekodowanie ZIM najwyższego poziomu się nie powiodło, czytając z pustego wektora. Parsowanie czcionek PGF mnożyło kontrolowane przez atakującego wskaźniki glifów przez 32 przed sprawdzeniem granic, pozwalając dużemu wskaźnikowi na zawinięcie na 32-bitach i odczytanie daleko za dane czcionki. Na koniec, dziewięć oddzielnych sum granic w loaderze ELF używało size_t, więc offset bliski czterem gigabajtom zawijał się poza sprawdzeniami na platformach 32-bitowych."
+    },
+    {
+      "type": "heading",
+      "text": "Jak naprawy zamykają każdy wektor ataku"
+    },
+    {
+      "type": "paragraph",
+      "text": "Każdy parser teraz weryfikuje względem rzeczywistych limitów zasobów przed jakimkolwiek zapisem lub odczytem. Memset savedata najpierw rzutuje cel na bajty, więc pozostała długość obliczana jest w bajtach. PARAM.SFO ogranicza param_max_len do pozostałego rozmiaru pliku zanim dotrze do memset lub kopiowania. Odtwarzacz PMF rejestruje początkową szerokość, wysokość i format pikseli przy inicjalizacji i pomija każdą klatkę, która się nie zgadza, zapobiegając sws_scale w używaniu przestarzałego kontekstu. Zastępowanie tekstur przerywa ładowanie z błędem, jeśli bazowy poziom mip się nie powiedzie, więc kolejne mipy nigdy nie widzą pustego wektora poziomów. PGF ogranicza tablicę wskaźników glifów do fontDataSize podzielonego przez cztery przed mnożeniem, odrzucając wskaźniki, które by się zawinęły. Loader ELF podnosi wszystkie dziewięć sprawdzeń offset-plus-size do arytmetyki 64-bitowej, eliminując okno zawijania na budowach 32-bitowych. Razem te zmiany zamieniają potencjalne uszkodzenie sterty w czyste błędy parsowania."
+    },
+    {
+      "type": "heading",
+      "text": "Automatyczna instalacja firmware'u zyskuje szyfrowanie i bramki wersji"
+    },
+    {
+      "type": "paragraph",
+      "text": "Automatyczny instalator firmware'u uruchamiany, gdy dysk gry zawiera aktualizator, był podatny na atak downgrade'u lub zastąpienia. Dysk mógł dostarczyć odszyfrowane archiwum PSAR z dowolnym ciągiem wersji w swoim PARAM.SFO, omijając sprawdzenia haszowe, które normalnie chronią zaszyfrowane archiwa PSAR, a instalator wymieniałby systemowy firmware bez weryfikacji samej zadeklarowanej wersji archiwum. Naprawa dodaje dwa obowiązkowe bramki tylko dla ścieżki automatycznej: archiwum musi być zaszyfrowane, a wersja osadzona w nagłówku PSAR musi być nowsza niż obecnie zainstalowany firmware. Instalacje inicjowane z menu zachowują swoje istniejące zachowanie. Efektem ubocznym jest to, że ścieżka odczytu tylko nagłówka, która wcześniej nie działała, bo Init odrzucał ucięte archiwum, teraz działa, więc dyski z pustym PARAM.SFO aktualizatora mogą auto-instalować się po raz pierwszy — wciąż podlegając wymogom szyfrowania i wersji."
+    },
+    {
+      "type": "heading",
+      "text": "Dodatkowe naprawy i pozostałe elementy do obserwacji"
+    },
+    {
+      "type": "paragraph",
+      "text": "Kilka mniejszych parserów otrzymało porównywalne wzmocnienie. Ładowanie dysków PS1 nie crashuje już, gdy pierwsza ścieżka zaczyna się po ścieżce danych; przesunięcie offsetu teraz używa sektorów dla obrazów CHD i subchannel zamiast bajtów. Odczyty bloków CSO czyści buforowany numer klatki przy błędzie inflate, aby kolejny odczyt nie mógł zwrócić częściowo nadpisanego bufora jako poprawnych danych. Instalacja pakietów DRM BB odrzuca każdą nazwę pliku zawierającą sekwencje traversal katalogów. AtracTrack ogranicza odczyty bufora hosta do podanego rozmiaru bufora. PR uwaga garstkę problemów o niższym wpływie pozostawionych na później: offset resync demuksera MPEG, który pozostaje w granicach, duże alokacje z zrzutu GE brakujące rozmiaru treści zstd, wektor żyjący przez setjmp w loaderze PNG, pętla cheatów PSPAR, oraz możliwe przepełnienie całkowite w hashranges texture-pack. Testy jednostkowe i pspautotests przechodzą; zmiany nie zostały przetestowane przeciwko spreparowanym plikom exploit."
+    }
+  ]
+}

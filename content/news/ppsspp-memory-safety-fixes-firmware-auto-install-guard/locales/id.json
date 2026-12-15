@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-memory-safety-fixes-firmware-auto-install-guard",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Memperkuat Parser File dan Mengunci Auto-Install Firmware",
+  "summary": "Audit menyeluruh terhadap parser format file menutup beberapa jalur korupsi memori, sementara installer firmware otomatis kini menuntut updater terenkripsi dan pemeriksaan versi sebelum menyentuh firmware sistem.",
+  "heroAlt": "Konsol PlayStation Portable berwarna perak beristirahat di permukaan gelap, layarnya mati dan kontrolnya terlihat, mewakili perangkat keras yang diemulasi PPSSPP.",
+  "searchKeywords": [
+    "PPSSPP",
+    "keamanan memori",
+    "memory safety",
+    "parser file",
+    "file parser",
+    "firmware",
+    "keamanan",
+    "security",
+    "emulasi",
+    "emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "core": "Inti"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23475",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Apa yang salah di seluruh permukaan parser"
+    },
+    {
+      "type": "paragraph",
+      "text": "Kode basis mengandung sekelompok celah pemeriksaan batas yang bisa dieksploitasi oleh file berbahaya atau sekadar rusak. Di loader savedata, SAVEDATA_FILE_LIST yang lebih pendek dari yang diharapkan menyebabkan memset menulis hingga tiga kilobyte melewati buffer heap karena offset dihitung dalam satuan ukuran entry, bukan byte. Pembaca PARAM.SFO mempercayai param_max_len yang dideklarasikan file tanpa meng-clamp-nya ke ukuran file aktual, sehingga pada build 32-bit file yang dirancang bisa memicu memset sekitar dua gigabyte ke buffer kecil. Pemain video PMF yang digunakan untuk ikon daftar game tidak memverifikasi bahwa dimensi frame aliran tetap konstan setelah inisialisasi, mengizinkan sws_scale melampaui buffer frame tujuan. Penggantian tekstur terus memuat level mip bahkan saat decode ZIM level atas gagal, membaca dari vektor kosong. Parsing font PGF mengalikan pointer glyph yang dikontrol penyerang dengan 32 sebelum memeriksa batas, membiarkan pointer besar wrap pada 32-bit dan membaca jauh melewati data font. Terakhir, sembilan penjumlahan batas terpisah di loader ELF menggunakan size_t, sehingga offset mendekati empat gigabyte akan wrap melewati pemeriksaan pada platform 32-bit."
+    },
+    {
+      "type": "heading",
+      "text": "Bagaimana perbaikan menutup setiap vektor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Setiap parser sekarang memvalidasi terhadap batas sumber daya nyata sebelum setiap tulis atau baca. memset savedata meng-cast tujuan ke byte terlebih dahulu, sehingga panjang tersisa dihitung dalam byte. PARAM.SFO meng-clamp param_max_len ke ukuran sisa file sebelum pernah mencapai memset atau copy. Pemain PMF mencatat lebar, tinggi, dan format piksel awal saat init dan melewati frame mana pun yang tidak sesuai, mencegah sws_scale menggunakan konteks usang. Penggantian tekstur membatalkan muat dengan error jika level mip dasar gagal, sehingga level mip berikutnya tidak pernah melihat vektor levels kosong. PGF membatasi tabel pointer glyph pada fontDataSize dibagi empat sebelum perkalian, membuang pointer yang akan wrap. Loader ELF mempromosikan kesembilan pemeriksaan offset-plus-size ke aritmatika 64-bit, menghilangkan jendela wrap pada build 32-bit. Bersama-sama perubahan ini mengubah potensi korupsi heap menjadi kegagalan parse yang bersih."
+    },
+    {
+      "type": "heading",
+      "text": "Auto-install firmware mendapatkan gerbang enkripsi dan versi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Installer firmware otomatis yang berjalan saat disc game berisi updater rentan terhadap serangan downgrade atau penggantian. Sebuah disc bisa mengirim arsip PSAR terdekripsi dengan string versi apa pun di PARAM.SFO-nya, melewati pemeriksaan hash yang biasanya melindungi PSAR terenkripsi, dan installer akan menukar firmware sistem tanpa memverifikasi versi yang dideklarasikan arsip itu sendiri. Perbaikan menambahkan dua gerbang wajib untuk jalur otomatis saja: arsip harus terenkripsi, dan versi yang tertanam di header PSAR harus lebih baru dari firmware yang terpasang saat ini. Instalasi yang dimulai dari menu mempertahankan perilaku yang sudah ada. Efek sampingnya adalah jalur baca header-saja, yang sebelumnya gagal karena Init menolak arsip terpotong, kini berfungsi, sehingga disc dengan PARAM.SFO updater kosong bisa auto-install untuk pertama kalinya—masih tunduk pada persyaratan enkripsi dan versi."
+    },
+    {
+      "type": "heading",
+      "text": "Perbaikan pendukung dan item pantauan yang tersisa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Beberapa parser kecil menerima pengerasan sebanding. Pemuatan disc PS1 tidak lagi crash saat trek pertama dimulai setelah trek data; pergeseran offset sekarang menggunakan sektor untuk CHD dan gambar subchannel, bukan byte. Pembacaan blok CSO membersihkan nomor frame yang di-cache saat inflate gagal sehingga pembacaan berikutnya tidak bisa mengembalikan buffer yang tertimpa sebagian sebagai data valid. Instalasi paket DRM BB menolak nama file apa pun yang berisi urutan traversal direktori. AtracTrack membatasi pembacaan host-buffer dengan ukuran buffer yang disediakan. PR mencatat segenggam isu dampak rendah yang disisakan untuk nanti: offset resync demux MPEG yang tetap dalam batas, alokasi besar dari dump GE yang tidak memiliki ukuran konten zstd, vektor yang hidup di seluruh setjmp di loader PNG, loop cheat PSPAR, dan kemungkinan overflow integer di hashranges texture-pack. Unit test dan pspautotests lolos; perubahan belum diuji terhadap file eksploit yang dirancang."
+    }
+  ]
+}

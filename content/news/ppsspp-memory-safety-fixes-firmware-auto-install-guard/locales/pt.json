@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-memory-safety-fixes-firmware-auto-install-guard",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Endurece Analisadores de Arquivo e Bloqueia Autoinstalação de Firmware",
+  "summary": "Uma auditoria abrangente dos analisadores de formato de arquivo fecha múltiplos caminhos de corrupção de memória, enquanto o instalador automático de firmware agora exige atualizadores criptografados e verificações de versão antes de tocar no firmware do sistema.",
+  "heroAlt": "Um console PlayStation Portable prateado repousando sobre uma superfície escura, sua tela desligada e controles visíveis, representando o hardware que o PPSSPP emula.",
+  "searchKeywords": [
+    "PPSSPP",
+    "segurança de memória",
+    "analisador de arquivo",
+    "firmware",
+    "segurança",
+    "emulação",
+    "PSP",
+    "memory safety",
+    "file parser",
+    "emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "core": "Núcleo"
+  },
+  "sourceLabels": {
+    "change": "Pull request #23475 do PPSSPP",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "O que estava errado na superfície dos analisadores"
+    },
+    {
+      "type": "paragraph",
+      "text": "A base de código continha um conjunto de lacunas na verificação de limites que arquivos maliciosos ou simplesmente malformados podiam explorar. No carregador de dados salvos, um SAVEDATA_FILE_LIST mais curto que o esperado causava um memset a escrever até três quilobytes além de um buffer de heap porque o deslocamento era calculado em unidades do tamanho de uma entrada em vez de bytes. O leitor de PARAM.SFO confiava no param_max_len declarado pelo arquivo sem limitá-lo ao tamanho real do arquivo, então em builds de 32 bits um arquivo manipulado podia disparar um memset de aproximadamente dois gigabytes em um buffer minúsculo. O reprodutor de vídeo PMF usado para ícones da lista de jogos não verificava se as dimensões do quadro de um fluxo permaneciam constantes após a inicialização, permitindo que sws_scale ultrapassasse o buffer de quadro de destino. A substituição de texturas continuava carregando níveis de mip mesmo quando a decodificação ZIM do nível superior falhava, lendo de um vetor vazio. A análise de fontes PGF multiplicava ponteiros de glifos controlados pelo atacante por 32 antes de verificar limites, permitindo que um ponteiro grande fizesse wrap-around em 32 bits e lesse muito além dos dados da fonte. Por fim, nove somas de limites separadas no carregador ELF usavam size_t, então um deslocamento próximo a quatro gigabytes faria wrap-around passando pelas verificações em plataformas de 32 bits."
+    },
+    {
+      "type": "heading",
+      "text": "Como as correções fecham cada vetor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Cada analisador agora valida contra os limites reais dos recursos antes de qualquer escrita ou leitura. O memset do savedata faz cast do destino para bytes primeiro, de modo que o comprimento restante é calculado em bytes. O PARAM.SFO limita param_max_len ao tamanho restante do arquivo antes que ele chegue a um memset ou cópia. O reprodutor PMF registra a largura, altura e formato de pixel iniciais na inicialização e ignora qualquer quadro que discorde, impedindo que sws_scale use um contexto desatualizado. A substituição de texturas aborta o carregamento com erro se o nível de mip base falhar, então os mips subsequentes nunca veem um vetor de níveis vazio. O PGF limita a tabela de ponteiros de glifo em fontDataSize dividido por quatro antes da multiplicação, descartando ponteiros que fariam wrap-around. O carregador ELF promove todas as nove verificações de deslocamento-mais-tamanho para aritmética de 64 bits, eliminando a janela de wrap-around em builds de 32 bits. Juntas, estas mudanças transformam potenciais corrupções de heap em falhas de análise limpas."
+    },
+    {
+      "type": "heading",
+      "text": "Autoinstalação de firmware ganha portões de criptografia e versão"
+    },
+    {
+      "type": "paragraph",
+      "text": "O instalador automático de firmware que roda quando um disco de jogo contém um atualizador era vulnerável a um ataque de downgrade ou substituição. Um disco podia enviar um arquivo PSAR descriptografado com qualquer string de versão em seu PARAM.SFO, contornando as verificações de hash que normalmente protegem PSARs criptografados, e o instalador trocaria o firmware do sistema sem verificar a versão declarada pelo próprio arquivo. A correção adiciona dois portões obrigatórios apenas para o caminho automático: o arquivo deve ser criptografado, e a versão embutida no cabeçalho PSAR deve ser mais nova que o firmware atualmente instalado. Instalações iniciadas pelo menu mantêm seu comportamento existente. Um efeito colateral é que o caminho de leitura apenas do cabeçalho, que antes falhava porque Init rejeitava um arquivo truncado, agora funciona, então discos com um PARAM.SFO de atualizador vazio podem autoinstalar pela primeira vez — ainda sujeitos aos requisitos de criptografia e versão."
+    },
+    {
+      "type": "heading",
+      "text": "Correções acessórias e itens de vigilância restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vários analisadores menores receberam endurecimento comparável. O carregamento de discos PS1 não trava mais quando a primeira faixa começa após a faixa de dados; o deslocamento de offset agora usa setores para imagens CHD e subcanal em vez de bytes. Leituras de blocos CSO limpam o número de quadro em cache em falha de inflate para que uma leitura subsequente não possa retornar um buffer parcialmente sobrescrito como dados válidos. A instalação de pacotes DRM BB rejeita qualquer nome de arquivo contendo sequências de travessia de diretório. AtracTrack limita leituras de buffer do host pelo tamanho do buffer fornecido. O PR nota um punhado de questões de menor impacto deixadas para depois: um offset de ressincronização de demux MPEG que permanece dentro dos limites, alocações grandes de um dump GE sem tamanho de conteúdo zstd, um vetor vivendo através de setjmp no carregador PNG, um loop de cheat PSPAR, e um possível estouro de inteiro em hashranges de texture-pack. Testes de unidade e pspautotests passam; as mudanças não foram exercitadas contra arquivos de exploit criados."
+    }
+  ]
+}

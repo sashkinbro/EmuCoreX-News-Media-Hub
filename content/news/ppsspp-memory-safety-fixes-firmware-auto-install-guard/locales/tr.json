@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-memory-safety-fixes-firmware-auto-install-guard",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Dosya Ayrıştırıcılarını Güçlendiriyor ve Firmware Otomatik Kurulumunu Kilitliyor",
+  "summary": "Dosya formatı ayrıştırıcılarının kapsamlı bir denetimi birden fazla bellek bozulma yolunu kapatırken, otomatik firmware yükleyicisi artık sistem firmware'ine dokunmadan önce şifrelenmiş güncelleyicileri ve sürüm kontrollerini zorunlu kılıyor.",
+  "heroAlt": "Koyu bir yüzeyde dinlenen gümüş renkli bir PlayStation Portable konsolu, ekranı kapalı ve kontrolleri görünür durumda, PPSSPP'nin taklit ettiği donanımı temsil ediyor.",
+  "searchKeywords": [
+    "PPSSPP",
+    "bellek güvenliği",
+    "dosya ayrıştırıcı",
+    "firmware",
+    "güvenlik",
+    "emülasyon",
+    "PSP"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "core": "Çekirdek"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23475",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Ayrıştırıcı yüzeyinde ne yanlıştı"
+    },
+    {
+      "type": "paragraph",
+      "text": "Kod tabanı, kötü amaçlı veya sadece bozuk dosyaların istismar edebileceği bir dizi sınır kontrolü boşluğunu içeriyordu. Kaydedilmiş veri yükleyicisinde, beklenenin daha kısa bir SAVEDATA_FILE_LIST, offset'in bayt cinsinden yerine giriş boyutunda birimler cinsinden hesaplanması nedeniyle bir memset'in yığın arabelleğinin ötesine üç kilobayta kadar yazmasına neden oldu. PARAM.SFO okuyucu, dosyanın beyan ettiği param_max_len değerini gerçek dosya boyutuna kısmetmeden güveniyordu, bu yüzden 32-bit derlemelerde özel hazırlanmış bir dosya yaklaşık iki gigabaytlık bir memset'i küçük bir arabelleğe tetikleyebiliyordu. Oyun listesi simgeleri için kullanılan PMF video oynatıcı, bir akışın kare boyutlarının başlatma sonrası sabit kaldığını doğrulamıyordu, bu da sws_scale'in hedef kare arabelleğinin ötesine yazmasına izin veriyordu. Doku değiştirme, üst düzey ZIM çözme başarısız olsa bile mip seviyelerini yüklemeye devam ediyordu, boş bir vektörden okuma yapıyordu. PGF yazı tipi ayrıştırma, saldırgan kontrolündeki glif işaretçilerini sınırları kontrol etmeden önce 32 ile çarpıyordu, bu da 32-bit'te büyük bir işaretçinin sarmalanmasına ve yazı tipi verilerinin ötesine okunmasına izin veriyordu. Son olarak, ELF yükleyicisindeki dokuz ayrı sınır toplamı size_t kullandığı için, dört gigabayta yakın bir offset 32-bit platformlarda kontrollerin ötesine sarmalanıyordu."
+    },
+    {
+      "type": "heading",
+      "text": "Düzeltmeler her vektörü nasıl kapatıyor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Her ayrıştırıcı artık herhangi bir yazma veya okuma işleminden önce gerçek kaynak sınırlarına göre doğrulama yapıyor. Kaydedilmiş veri memset'i hedefi önce baytlara dönüştürüyor, böylece kalan uzunluk bayt cinsinden hesaplanıyor. PARAM.SFO, param_max_len'i bir memset veya kopyalama işlemine ulaşmadan önce dosyanın kalan boyutuna kısıtluyor. PMF oynatıcı, başlangıçtaki genişliği, yüksekliği ve piksel formatını init sırasında kaydediyor ve uyuşmayan herhangi bir kareyi atlıyor, böylece sws_scale'in eski bir bağlam kullanmasını engelliyor. Doku değiştirme, temel mip seviyesi başarısız olursa hatayla yüklemeyi iptal ediyor, böylece sonraki mip'ler asla boş bir levels vektörünü görmüyor. PGF, çarpma işleminden önce glif işaretçisi tablosunu fontDataSize'ın dördüne kadar sınırlıyor, sarmalanacak işaretçileri atıyor. ELF yükleyici, dokuz offset-artı-boyut kontrolünün tamamını 64-bit aritmetiğine yükseltiyor, 32-bit derlemelerdeki sarmalama penceresini ortadan kaldırıyor. Birlikte bu değişiklikler, potansiyel yığın bozulmasını temiz ayrıştırma hatalarına dönüştürüyor."
+    },
+    {
+      "type": "heading",
+      "text": "Firmware otomatik kurulumu şifreleme ve sürüm kapıları kazanıyor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bir oyun diski güncelleyici içerdiğinde çalışan otomatik firmware yükleyicisi, düşürme veya değiştirme saldırısına karşı savunmasızdı. Bir disk, PARAM.SFO'sunda herhangi bir sürüm dizesi olan şifresiz bir PSAR arşivi gönderebilir, normalde şifreli PSAR'ları koruyan hash kontrollerini atlayabilir ve yükleyici, arşivin kendi beyan ettiği sürümü doğrulamadan sistem firmware'ini değiştirebilirdi. Düzeltme, yalnızca otomatik yol için iki zorunlu kapı ekliyor: arşiv şifreli olmalı ve PSAR başlığında gömülü sürüm, şu anda yüklü firmware'den daha yeni olmalı. Menüden başlatılan kurulumlar mevcut davranışlarını koruyor. Yan bir etki olarak, daha önce Init'in kesik bir arşivi reddetmesi nedeniyle başarısız olan sadece başlık okuma yolu artık çalışıyor, bu yüzden boş bir updater PARAM.SFO'su olan diskler ilk kez otomatik kurulum yapabiliyor—yine de şifreleme ve sürüm gereksinimlerine tabi olarak."
+    },
+    {
+      "type": "heading",
+      "text": "Yardımcı düzeltmeler ve kalan izleme öğeleri"
+    },
+    {
+      "type": "paragraph",
+      "text": "Birkaç daha küçük ayrıştırıcı benzer şekilde güçlendirildi. PS1 diski yükleme, ilk parça veri parçasının ardından başladığında artık çökmez; offset kaydırma artık CHD ve alt kanal görüntüleri için bayt yerine sektörleri kullanıyor. CSO blok okumaları, inflate hatasında önbelleğe alınan kare numarasını temizliyor, böylece sonraki bir okuma kısmen üzerine yazılmış bir arabelleği geçerli veri olarak döndüremez. DRM BB paket kurulumu, dizin geçiş dizileri içeren herhangi bir dosya adını reddediyor. AtracTrack, sağlanan arabellek boyutu ile host arabellek okumalarını sınırlıyor. PR, daha sonra için bırakılmış birkaç düşük etkili sorunu belirtiyor: sınırlar içinde kalan bir MPEG demux yeniden eşitleme offset'i, zstd içerik boyutu olmayan bir GE dökümünden yapılan büyük ayırmalar, PNG yükleyicisinde setjmp genelinde yaşayan bir vektör, bir PSPAR hile döngüsü ve texture-pack hashranges'de olası bir tamsayı taşması. Birim testleri ve pspautotests geçiyor; değişiklikler özel hazırlanmış exploit dosyalarıyla test edilmedi."
+    }
+  ]
+}

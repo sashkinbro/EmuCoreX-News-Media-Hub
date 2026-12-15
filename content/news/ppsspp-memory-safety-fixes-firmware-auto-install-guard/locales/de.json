@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-memory-safety-fixes-firmware-auto-install-guard",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP härtet Datei-Parser und sperrt automatische Firmware-Installation",
+  "summary": "Eine umfassende Prüfung der Dateiformat-Parser schließt mehrere Pfade für Speicherkorruption, während der automatische Firmware-Installer nun verschlüsselte Updater und Versionsprüfungen verlangt, bevor er die System-Firmware anfasst.",
+  "heroAlt": "Eine silberne PlayStation Portable Konsole ruht auf einer dunklen Oberfläche, der Bildschirm ist aus und die Bedienelemente sind sichtbar, was die Hardware repräsentiert, die PPSSPP emuliert.",
+  "searchKeywords": [
+    "PPSSPP",
+    "memory safety",
+    "Speichersicherheit",
+    "file parser",
+    "Datei-Parser",
+    "firmware",
+    "security",
+    "Sicherheit",
+    "emulation",
+    "Emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23475",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Was an der Parser-Oberfläche falsch lief"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Code enthielt eine Ansammlung von Lücken bei der Grenzprüfung, die bösartige oder einfach fehlerhafte Dateien ausnutzen konnten. Im Savedata-Loader verursachte eine kürzer als erwartete SAVEDATA_FILE_LIST, dass ein memset bis zu drei Kilobyte hinter einen Heap-Puffer schrieb, weil der Offset in eintragsgroßen Einheiten statt in Bytes berechnet wurde. Der PARAM.SFO-Reader vertraute dem im Datei-Header deklarierten param_max_len, ohne es an die tatsächliche Dateigröße zu klemmen, sodass auf 32-Bit-Builds eine präparierte Datei einen memset von ungefähr zwei Gigabyte in einen winzigen Puffer auslösen konnte. Der PMF-Videoplayer, der für Spiel-Listen-Icons verwendet wird, prüfte nicht, ob die Bilddimensionen eines Streams nach der Initialisierung konstant blieben, was sws_scale erlaubte, den Ziel-Frame-Puffer zu überlaufen. Das Texture-Replacement lud weiterhin Mip-Level, selbst wenn das Dekodieren des obersten ZIP-Levels fehlschlug, und las aus einem leeren Vektor. Das PGF-Font-Parsing multiplizierte angreifer-kontrollierte Glyph-Zeiger mit 32, bevor es die Grenzen prüfte, sodass ein großer Zeiger auf 32-Bit umlief und weit über die Font-Daten hinaus las. Schließlich nutzten neun separate Grenzsummen im ELF-Loader size_t, sodass ein Offset nahe vier Gigabyte auf 32-Bit-Plattformen an den Prüfungen vorbeilief."
+    },
+    {
+      "type": "heading",
+      "text": "Wie die Fixes jeden Vektor schließen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jeder Parser validiert nun gegen die echten Ressourcenlimits, bevor ein Schreib- oder Lesezugriff erfolgt. Der savedata memset castet das Ziel zuerst auf Bytes, sodass die verbleibende Länge in Bytes berechnet wird. PARAM.SFO klemmt param_max_len an die verbleibende Dateigröße, bevor es jemals einen memset oder Copy erreicht. Der PMF-Player zeichnet die initiale Breite, Höhe und das Pixelformat bei der Initialisierung auf und überspringt jeden Frame, der davon abweicht, wodurch verhindert wird, dass sws_scale einen veralteten Kontext verwendet. Das Texture-Replacement bricht den Ladevorgang mit einem Fehler ab, wenn das Basis-Mip-Level fehlschlägt, sodass nachfolgende Mips nie einen leeren Levels-Vektor sehen. PGF begrenzt die Glyph-Zeiger-Tabelle auf fontDataSize geteilt durch vier vor der Multiplikation und verwirft Zeiger, die umlaufen würden. Der ELF-Loader hebt alle neun Offset-plus-Size-Prüfungen auf 64-Bit-Arithmetik an, wodurch das Umlauf-Fenster auf 32-Bit-Builds eliminiert wird. Zusammen verwandeln diese Änderungen potenzielle Heap-Korruption in saubere Parse-Fehler."
+    },
+    {
+      "type": "heading",
+      "text": "Firmware-Auto-Install erhält Verschlüsselungs- und Versions-Gates"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der automatische Firmware-Installer, der läuft, wenn eine Spiel-Disc einen Updater enthält, war anfällig für Downgrade- oder Ersetzungsangriffe. Eine Disc konnte ein entschlüsseltes PSAR-Archiv mit beliebiger Versionskennung in seinem PARAM.SFO mitliefern, wodurch die Hash-Prüfungen umgangen wurden, die normalerweise verschlüsselte PSARs schützen, und der Installer würde die System-Firmware austauschen, ohne die im Archiv deklarierte Version zu prüfen. Der Fix fügt zwei zwingende Gates für den automatischen Pfad hinzu: Das Archiv muss verschlüsselt sein, und die im PSAR-Header eingebettete Version muss neuer sein als die aktuell installierte Firmware. Menü-gestartete Installationen behalten ihr bestehendes Verhalten. Ein Nebeneffekt ist, dass der Header-only-Lesepfad, der zuvor scheiterte, weil Init ein abgeschnittenes Archiv ablehnte, nun funktioniert, sodass Discs mit einem leeren Updater-PARAM.SFO erstmals auto-installieren können – weiterhin unterliegt dies den Verschlüsselungs- und Versionsanforderungen."
+    },
+    {
+      "type": "heading",
+      "text": "Zusätzliche Fixes und verbleibende Beobachtungspunkte"
+    },
+    {
+      "type": "paragraph",
+      "text": "Mehrere kleinere Parser erhielten vergleichbare Härtung. Das PS1-Disc-Laden stürzt nicht mehr ab, wenn der erste Track nach dem Data-Track beginnt; der Offset-Shift nutzt nun Sektoren für CHD- und Subchannel-Images statt Bytes. CSO-Block-Reads löschen die gecachte Frame-Nummer bei inflate-Fehlschlag, sodass ein nachfolgender Read keinen teilweise überschriebenen Puffer als gültige Daten zurückgeben kann. Die DRM BB-Paket-Installation weist jeden Dateinamen zurück, der Directory-Traversal-Sequenzen enthält. AtracTrack begrenzt Host-Puffer-Reads auf die übergebene Puffergröße. Die PR vermerkt eine Handvoll niedriger-impact Issues für später: Ein MPEG-Demux-Resync-Offset, der in Grenzen bleibt, große Allokationen aus einem GE-Dump ohne zstd-Content-Size, ein Vektor, der über setjmp im PNG-Loader hinweglebt, ein PSPAR-Cheat-Loop und ein möglicher Integer-Overflow in Texture-Pack-Hashranges. Unit-Tests und pspautotests bestehen; die Änderungen wurden nicht gegen präparierte Exploit-Dateien getestet."
+    }
+  ]
+}

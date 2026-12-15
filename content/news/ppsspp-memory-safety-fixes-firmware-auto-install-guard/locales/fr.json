@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-memory-safety-fixes-firmware-auto-install-guard",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP renforce les analyseurs de fichiers et verrouille l'installation automatique du firmware",
+  "summary": "Un audit complet des analyseurs de formats de fichiers ferme plusieurs chemins de corruption mémoire, tandis que l'installateur automatique de firmware exige désormais des mises à jour chiffrées et des vérifications de version avant de toucher au firmware système.",
+  "heroAlt": "Une console PlayStation Portable argentée reposant sur une surface sombre, son écran éteint et ses contrôles visibles, représentant le matériel que PPSSPP émule.",
+  "searchKeywords": [
+    "PPSSPP",
+    "sécurité mémoire",
+    "analyseur de fichiers",
+    "firmware",
+    "sécurité",
+    "émulation",
+    "PSP"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "core": "Cœur"
+  },
+  "sourceLabels": {
+    "change": "Pull request PPSSPP #23475",
+    "implementation": "Correctif et revue"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Ce qui n'allait pas sur la surface d'analyse"
+    },
+    {
+      "type": "paragraph",
+      "text": "La base de code contenait un ensemble de lacunes dans les vérifications de bornes que des fichiers malveillants ou simplement malformés pouvaient exploiter. Dans le chargeur de données de sauvegarde, un SAVEDATA_FILE_LIST plus court que prévu provoquait un memset écrivant jusqu'à trois kilooctets au-delà d'un tampon de tas car le décalage était calculé en unités de taille d'entrée au lieu d'octets. Le lecteur PARAM.SFO faisait confiance au param_max_len déclaré par le fichier sans le borner à la taille réelle du fichier, si bien que sur les compilations 32 bits un fichier forgé pouvait déclencher un memset d'environ deux gigaoctets dans un minuscule tampon. Le lecteur vidéo PMF utilisé pour les icônes de la liste des jeux ne vérifiait pas que les dimensions d'image d'un flux restaient constantes après l'initialisation, permettant à sws_scale de déborder le tampon d'image de destination. Le remplacement de textures continuait à charger les niveaux de mip même lorsque le décodage ZIM du niveau supérieur échouait, lisant depuis un vecteur vide. L'analyse de polices PGF multipliait des pointeurs de glyphes contrôlés par l'attaquant par 32 avant de vérifier les bornes, laissant un gros pointeur faire un wraparound sur 32 bits et lire bien au-delà des données de police. Enfin, neuf sommes de bornes distinctes dans le chargeur ELF utilisaient size_t, donc un décalage proche de quatre gigaoctets ferait un wraparound au-delà des vérifications sur les plateformes 32 bits."
+    },
+    {
+      "type": "heading",
+      "text": "Comment les correctifs ferment chaque vecteur"
+    },
+    {
+      "type": "paragraph",
+      "text": "Chaque analyseur valide désormais par rapport aux vraies limites de ressources avant toute écriture ou lecture. Le memset des données de sauvegarde convertit d'abord la destination en octets, de sorte que la longueur restante est calculée en octets. PARAM.SFO borne param_max_len à la taille restante du fichier avant qu'il n'atteigne un memset ou une copie. Le lecteur PMF enregistre la largeur, la hauteur et le format de pixel initiaux à l'initialisation et ignore toute image qui diffère, empêchant sws_scale d'utiliser un contexte obsolète. Le remplacement de textures abandonne le chargement avec une erreur si le niveau de mip de base échoue, de sorte que les mips suivants ne voient jamais un vecteur levels vide. PGF plafonne la table de pointeurs de glyphes à fontDataSize divisé par quatre avant la multiplication, écartant les pointeurs qui feraient un wraparound. Le chargeur ELF promeut les neuf vérifications décalage-plus-taille en arithmétique 64 bits, éliminant la fenêtre de wraparound sur les compilations 32 bits. Ensemble, ces changements transforment des corruptions de tas potentielles en échecs d'analyse propres."
+    },
+    {
+      "type": "heading",
+      "text": "L'installation automatique du firmware gagne des barrières de chiffrement et de version"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'installateur automatique de firmware qui s'exécute quand un disque de jeu contient une mise à jour était vulnérable à une attaque de rétrogradation ou de remplacement. Un disque pouvait fournir une archive PSAR déchiffrée avec n'importe quelle chaîne de version dans son PARAM.SFO, contournant les vérifications de hachage qui protègent normalement les PSAR chiffrés, et l'installateur échangeait le firmware système sans vérifier la version déclarée par l'archive elle-même. Le correctif ajoute deux barrières obligatoires pour le chemin automatique uniquement : l'archive doit être chiffrée, et la version embarquée dans l'en-tête PSAR doit être plus récente que le firmware actuellement installé. Les installations lancées depuis le menu conservent leur comportement existant. Un effet de bord est que le chemin de lecture d'en-tête seul, qui échouait auparavant car Init rejetait une archive tronquée, fonctionne maintenant, si bien que les disques avec un PARAM.SFO de mise à jour vide peuvent s'installer automatiquement pour la première fois — toujours soumis aux exigences de chiffrement et de version."
+    },
+    {
+      "type": "heading",
+      "text": "Correctifs annexes et points de vigilance restants"
+    },
+    {
+      "type": "paragraph",
+      "text": "Plusieurs analyseurs plus petits ont reçu un durcissement comparable. Le chargement de disques PS1 ne plante plus quand la première piste commence après la piste de données ; le décalage d'offset utilise désormais des secteurs pour les images CHD et sous-canaux au lieu d'octets. Les lectures de blocs CSO effacent le numéro d'image mis en cache en cas d'échec d'inflate, de sorte qu'une lecture ultérieure ne puisse pas retourner un tampon partiellement écrasé comme données valides. L'installation de paquets DRM BB rejette tout nom de fichier contenant des séquences de traversée de répertoire. AtracTrack borne les lectures du tampon hôte par la taille du tampon fourni. La PR note une poignée de problèmes à impact moindre laissés pour plus tard : un décalage de resynchronisation du démultiplexeur MPEG qui reste dans les bornes, de grosses allocations depuis un dump GE manquant une taille de contenu zstd, un vecteur vivant à travers setjmp dans le chargeur PNG, une boucle de triche PSPAR, et un possible débordement d'entier dans les plages de hachage de packs de textures. Les tests unitaires et pspautotests passent ; les changements n'ont pas été testés contre des fichiers d'exploit forgés."
+    }
+  ]
+}

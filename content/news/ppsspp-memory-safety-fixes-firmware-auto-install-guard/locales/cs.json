@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-memory-safety-fixes-firmware-auto-install-guard",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP zpevňuje parsery souborů a uzamčuje automatickou instalaci firmware",
+  "summary": "Rozsáhlý audit parserů formátů souborů uzavírá více cest poškození paměti, zatímco automatický instalátor firmware nyní vyžaduje šifrované aktualizace a kontroly verzí dříve, než se dotkne systémového firmware.",
+  "heroAlt": "Stříbrná konzole PlayStation Portable odpočívající na tmavé ploše, její obrazovka je vypnutá a ovládání viditelné, představující hardware, který PPSSPP emuluje.",
+  "searchKeywords": [
+    "PPSSPP",
+    "bezpečnost paměti",
+    "parser souborů",
+    "firmware",
+    "bezpečnost",
+    "emulace",
+    "PSP"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "core": "Jádro"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23475",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co bylo špatné napříč plochou parserů"
+    },
+    {
+      "type": "paragraph",
+      "text": "Kódová základna obsahovala skupinu chybějících kontrol hranic, které mohly zneužít škodlivé nebo jen chybně formátované soubory. V loaderu uložených dat (savedata) caused a shorter-than-expected SAVEDATA_FILE_LIST caused a memset to write up to three kilobytes past a heap buffer because the offset was calculated in entry-sized units instead of bytes. Čtečka PARAM.SFO důvěřovala deklarovanému param_max_len souboru bez omezování na skutečnou velikost souboru, takže na 32bitových sestavách mohl záměrně vytvořený soubor vyvolat memset o velikosti zhruba dvou gigabajtů do malého bufferu. PMF video přehrávač používaný pro ikony her nekontroloval, zda se rozměry snímku proudu nezměnily po inicializaci, což umožnilo sws_scale přepsat cílový frame buffer. Nahrazování textur pokračovalo v načítání mip úrovní i při selhání dekódování ZIM na nejvyšší úrovni, čtení z prázdného vektoru. Parsování PGF fontů násobilo útočníkem ovládané ukazatele glyphů 32 před kontrolou hranic, což umožnilo velkému ukazateli přetečení na 32bitech a čtení daleko za data fontu. Nakonec devět samostatných součtů hranic v ELF loaderu používalo size_t, takže offset blízko čtyř gigabajtů by na 32bitových platformách přetekl za kontroly."
+    },
+    {
+      "type": "heading",
+      "text": "Jak opravy uzavírají každý vektor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Každý parser nyní ověřuje proti skutečným limitům zdrojů před jakýmkoli zápisem nebo čtením. Savedata memset přetypuje cíl na bajty nejprve, takže zbývající délka je vypočítána v bajtech. PARAM.SFO omezí param_max_len na zbývající velikost souboru dříve, než dosáhne memsetu nebo kopírování. PMF přehrávač zaznamená počáteční šířku, výšku a formát pixelů při init a přeskočí jakýkoli snímek, který nesouhlasí, čímž zabrání sws_scale v používání zastaralého kontextu. Nahrazování textur přeruší načítání s chybou, pokud základní mip úroveň selže, takže následné mipy nikdy neuvidí prázdný vektor levels. PGF omezí tabulku ukazatelů glyphů na fontDataSize děleno čtyřmi před násobením, čímž zahodí ukazatele, které by přetekly. ELF loader posune všechny devět kontrol offset-plus-size na 64bitovou aritmetiku, čímž eliminuje okno přetečení na 32bitových sestavách. Společně tyto změny mění potenciální poškození haldy na čisté selhání parsování."
+    },
+    {
+      "type": "heading",
+      "text": "Automatická instalace firmware získá šifrování a kontrolu verzí"
+    },
+    {
+      "type": "paragraph",
+      "text": "Automatický instalátor firmware, který se spouští, když herní disc obsahuje updater, byl zranitelný vůči útoku downgrade nebo nahrazení. Disc mohl dodat dešifrovaný PSAR archiv s jakýmkoli řetězcem verze v jeho PARAM.SFO, obejít hash kontroly, které normálně chrání šifrované PSAR, a instalátor by vyměnil systémový firmware bez ověření vlastního deklarovaného verze archivu. Oprava přidá dvě povinné brány pouze pro automatickou cestu: archiv musí být šifrovaný, a verze vložená v hlavičce PSAR musí být novější než aktuálně nainstalovaný firmware. Instalace iniciované z menu zachovávají své stávající chování. Vedlejším efektem je, že cesta čtení pouze hlavičky, která dříve selhala, protože Init odmítl zkrácený archiv, nyní funguje, takže disky s prázdným updater PARAM.SFO mohou auto-instalovat poprvé – stále podléhající požadavkům šifrování a verze."
+    },
+    {
+      "type": "heading",
+      "text": "Vedlejší opravy a zbývající položky k sledování"
+    },
+    {
+      "type": "paragraph",
+      "text": "Několik menších parserů obdrželo srovnatelné zpevnění. Načítání PS1 disců už nekrachuje, když první stopa začíná po datové stopě; posun offsetu nyní používá sektory pro CHD a subchannel images místo bajtů. Čtení CSO bloků vymaže uložené číslo snímku při selhání inflate, aby následné čtení nemohlo vrátit částečně přepsaný buffer jako platná data. Instalace DRM BB balíčků odmítne jakýkoli název souboru obsahující sekvence directory traversal. AtracTrack omezí čtení host-bufferu zadanou velikostí bufferu. PR poznamenává několik menších problémů necháných na později: offset resync MPEG demuxu, který zůstává v hranicích, velké alokace z GE dump chybějící zstd content size, vektor žijící přes setjmp v PNG loaderu, PSPAR cheat loop, a možný integer overflow v texture-pack hashranges. Unit testy a pspautotests procházejí; změny nebyly testovány proti záměrně vytvořeným exploit souborům."
+    }
+  ]
+}
