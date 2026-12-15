@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-atrac9-silence-bad-frames-audio-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K 通过静音损坏的 ATRAC9 帧修复 Machinarium 中的蜂鸣音频伪影",
+  "summary": "ATRAC9 音频模块中的解码错误清理防止残留垃圾数据污染复用的环形缓冲区，消除了 Machinarium 音效中的刺耳蜂鸣声。",
+  "heroAlt": "PlayStation Vita 主机的特写，显示其正面带有双模拟摇杆、方向键和独特的椭圆形 Home 键，放置在中性背景上。",
+  "searchKeywords": [
+    "Vita3K",
+    "ATRAC9",
+    "音频模拟",
+    "Machinarium",
+    "解码错误",
+    "环形缓冲区",
+    "PlayStation Vita"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "audio": "音频"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 拉取请求 #4631",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "蜂鸣伪影的成因"
+    },
+    {
+      "type": "paragraph",
+      "text": "Machinarium (PSCG00309) 对其音效使用环形缓冲区，即同一内存区域被循环用于连续的音频帧。当 ATRAC9 解码器遇到损坏的帧或超帧时，会返回错误，但会将部分解码或未初始化的采样数据留在输出缓冲区中。下次复用该缓冲区槽位时，陈旧的垃圾采样会被播放，产生玩家在游戏中听到的特征性蜂鸣噪音。"
+    },
+    {
+      "type": "heading",
+      "text": "修复如何清除损坏数据"
+    },
+    {
+      "type": "paragraph",
+      "text": "补丁在 `Atrac9Module::decode_more_data` 中添加了一个小型防护。在解码循环之后，如果标记了解码错误且当前写入位置仍在超帧采样向量内，则从该位置到向量末尾的剩余采样将使用 `std::memset` 清零。这保证了任何被坏帧触及的槽位在环形缓冲区绕回并将同一内存交给下一个音效之前都会被静音。"
+    },
+    {
+      "type": "heading",
+      "text": "对玩家和兼容性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "用户反馈表明，更改后 Machinarium 中的刺耳蜂鸣声完全消失，而正常音频播放保持不受影响。因为修复作用于通用的 ATRAC9 解码路径，而非针对单一标题，任何通过类似环形缓冲区方案流式传输音效的其他游戏也将自动受益，无需针对每个游戏的变通方法即可提升整个库的整体音频保真度。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与未来考量"
+    },
+    {
+      "type": "paragraph",
+      "text": "该更改仅限于错误处理分支，仅在 `got_decode_error` 为真时写入零值，因此不会在正确解码的流中引入回归。开发者可通过运行 Machinarium 并在音效密集场景中聆听蜂鸣声是否消失来验证修复，同时检查其他大量使用 ATRAC9 的标题仍能干净播放。无需进一步配置或用户操作。"
+    }
+  ]
+}

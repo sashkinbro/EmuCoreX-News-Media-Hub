@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-ipu-macroblock-decoding-fixes",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 IPU 修复无效宏块处理并移除游戏专用补丁",
+  "summary": "一个已合并的拉取请求修正了 IPU 宏块解码逻辑，修复了 VDEC 符号扩展错误，并消除了对《铁拳 4》、《风雨来记》、《NFL Quarterback Club 2002》和《MotoGP 3》的变通方案。",
+  "heroAlt": "PlayStation 2 主板特写，柔和灯光下展示 Emotion Engine 和 Graphics Synthesizer 芯片。",
+  "searchKeywords": [
+    "PCSX2",
+    "IPU",
+    "宏块",
+    "MPEG2",
+    "VDEC",
+    "铁拳 4",
+    "模拟准确性"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "compatibility": "兼容性"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 拉取请求 #15320",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "IPU 宏块解码存在的问题"
+    },
+    {
+      "type": "paragraph",
+      "text": "图像处理单元 (IPU) 负责 PlayStation 2 上的 MPEG-2 视频解码。当 IDEC（逆离散余弦变换）解码遇到模式为 00 的宏块（一个无效值）时，模拟器之前会继续处理，而不是停止并设置错误代码 (ECD)。这种不匹配迫使开发者添加游戏专用的修补方案，最著名的是《铁拳 4》，其中启动码前的一个杂散地址增量导致宏块流错位。相比之下，硬件会立即停止，保持启动码检测标志 (SCD) 为清除状态，并将接下来的 32 位存储在 IPU_TOP 中。旧的变通方案只是掩盖症状，而非匹配硬件行为。"
+    },
+    {
+      "type": "heading",
+      "text": "修复如何与主机行为对齐"
+    },
+    {
+      "type": "paragraph",
+      "text": "补丁在获取宏块模式后立即添加了显式检查：如果模式值为零，模拟器现在会设置 ECD，完成 IDEC 命令，并跳转到加载顶部路径，而不搜索启动码。这与主机对无效 macroblock_type 值的文档化响应一致。此外，I 帧和 P 帧类型的 VDEC 路径现在使用正确的模式和长度逻辑，而不是复用 B/D 帧辅助函数。16 位数据输出中的符号扩展错误也得到了修复——之前会写入完整的 32 位寄存器，导致负结果用符号位填充高半部分，破坏了相邻的长度字段。"
+    },
+    {
+      "type": "heading",
+      "text": "不再需要补丁的游戏"
+    },
+    {
+      "type": "paragraph",
+      "text": "由于核心解码逻辑现在与硬件匹配，游戏索引中有四个标题失去了其专用补丁：《铁拳 4》（最初的动机）、《风雨来记》两个版本、《NFL Quarterback Club 2002》（PAL 和 NTSC-U 版本）以及《MotoGP 3》（之前在照片屏幕卡住）。《烈火之炎：Final Burning》也预计无需干预即可运行，因为它与《铁拳 4》共享相同的根本原因。移除这些补丁减少了维护面，并消除了其他 IPU 变更合并时补丁冲突的风险。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与剩余未知项"
+    },
+    {
+      "type": "paragraph",
+      "text": "作者指出，主机测试——在 AI 协助下生成并由多名团队成员验证——确认了新行为。建议的测试步骤包括《铁拳 4》、《快刀乱麻 Zorro Mezase》以及各种游戏内视频序列。该修复不解决音视频同步问题，因为它们与宏块解码无关。用户应留意其他 MPEG-2 密集型标题的回归，但长期存在的修补方案被移除表明底层模拟现在更忠实于原始硅片。"
+    }
+  ]
+}

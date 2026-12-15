@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-atrac9-silence-bad-frames-audio-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Fixes Buzzsaw Audio Artifacts in Machinarium by Silencing Corrupted ATRAC9 Frames",
+  "summary": "A decode-error cleanup in the ATRAC9 audio module prevents leftover garbage data from polluting reused ring buffers, eliminating harsh buzzing in Machinarium sound effects.",
+  "heroAlt": "Close-up of a PlayStation Vita console showing its front face with dual analog sticks, directional buttons, and the distinctive oval home button, resting on a neutral surface.",
+  "searchKeywords": [
+    "Vita3K",
+    "ATRAC9",
+    "audio emulation",
+    "Machinarium",
+    "decode error",
+    "ring buffer",
+    "PlayStation Vita"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4631",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "What caused the buzzing artifacts"
+    },
+    {
+      "type": "paragraph",
+      "text": "Machinarium (PSCG00309) uses a ring buffer for its sound effects, meaning the same memory region is recycled for successive audio frames. When the ATRAC9 decoder encountered a corrupted frame or superframe, it would return an error but leave the partially decoded or uninitialized sample data in the output buffer. On the next reuse of that buffer slot, the stale garbage samples were played back, producing the characteristic buzzsaw-like noise players heard during gameplay."
+    },
+    {
+      "type": "heading",
+      "text": "How the fix clears corrupted data"
+    },
+    {
+      "type": "paragraph",
+      "text": "The patch adds a small guard in `Atrac9Module::decode_more_data`. After the decoding loop, if a decode error was flagged and the current write position is still inside the superframe sample vector, the remaining samples from that position to the end of the vector are zeroed with `std::memset`. This guarantees that any slot touched by a bad frame is silenced before the ring buffer wraps around and hands the same memory to the next sound effect."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on players and compatibility"
+    },
+    {
+      "type": "paragraph",
+      "text": "Users report that the harsh buzzing in Machinarium disappears entirely after the change, while normal audio playback remains unaffected. Because the fix operates at the generic ATRAC9 decode path rather than targeting a single title, any other game that streams sound effects through a similar ring-buffer scheme will also benefit automatically, improving overall audio fidelity across the library without requiring per-game workarounds."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and future considerations"
+    },
+    {
+      "type": "paragraph",
+      "text": "The change is localized to the error-handling branch and only writes zeroes when `got_decode_error` is true, so it cannot introduce regressions in correctly decoded streams. Developers can verify the fix by running Machinarium and listening for the absence of buzzing during sound-effect-heavy scenes, and by checking that other ATRAC9-heavy titles still play cleanly. No further configuration or user action is required."
+    }
+  ]
+}

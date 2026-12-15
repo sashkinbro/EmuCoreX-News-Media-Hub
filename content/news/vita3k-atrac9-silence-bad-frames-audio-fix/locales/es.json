@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-atrac9-silence-bad-frames-audio-fix",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K corrige los artefactos de audio tipo sierra circular en Machinarium al silenciar tramas ATRAC9 corruptas",
+  "summary": "Una limpieza de errores de decodificación en el módulo de audio ATRAC9 evita que los datos basura residuales contaminen los búferes de anillo reutilizados, eliminando el zumbido áspero en los efectos de sonido de Machinarium.",
+  "heroAlt": "Primer plano de una consola PlayStation Vita mostrando su parte frontal con dos palancas analógicas, botones direccionales y el distintivo botón de inicio ovalado, reposando sobre una superficie neutra.",
+  "searchKeywords": [
+    "Vita3K",
+    "ATRAC9",
+    "emulación de audio",
+    "Machinarium",
+    "error de decodificación",
+    "búfer de anillo",
+    "PlayStation Vita"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4631",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Qué causó los artefactos de zumbido"
+    },
+    {
+      "type": "paragraph",
+      "text": "Machinarium (PSCG00309) utiliza un búfer de anillo para sus efectos de sonido, lo que significa que la misma región de memoria se recicla para tramas de audio sucesivas. Cuando el decodificador ATRAC9 encontraba una trama o supertrama corrupta, devolvía un error pero dejaba los datos de muestra parcialmente decodificados o sin inicializar en el búfer de salida. En la siguiente reutilización de esa ranura del búfer, las muestras basura obsoletas se reproducían, produciendo el ruido característico similar a una sierra circular que los jugadores escuchaban durante la partida."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo la corrección limpia los datos corruptos"
+    },
+    {
+      "type": "paragraph",
+      "text": "El parche añade una pequeña protección en `Atrac9Module::decode_more_data`. Después del bucle de decodificación, si se marcó un error de decodificación y la posición de escritura actual sigue dentro del vector de muestras de la supertrama, las muestras restantes desde esa posición hasta el final del vector se ponen a cero con `std::memset`. Esto garantiza que cualquier ranura afectada por una trama defectuosa se silencia antes de que el búfer de anillo dé la vuelta y entregue la misma memoria al siguiente efecto de sonido."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en jugadores y compatibilidad"
+    },
+    {
+      "type": "paragraph",
+      "text": "Los usuarios informan de que el zumbido áspero en Machinarium desaparece por completo tras el cambio, mientras que la reproducción de audio normal no se ve afectada. Dado que la corrección opera en la ruta genérica de decodificación ATRAC9 en lugar de centrarse en un solo título, cualquier otro juego que transmita efectos de sonido mediante un esquema similar de búfer de anillo también se beneficiará automáticamente, mejorando la fidelidad de audio general en la biblioteca sin necesidad de soluciones alternativas por juego."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y consideraciones futuras"
+    },
+    {
+      "type": "paragraph",
+      "text": "El cambio se localiza en la rama de manejo de errores y solo escribe ceros cuando `got_decode_error` es verdadero, por lo que no puede introducir regresiones en flujos decodificados correctamente. Los desarrolladores pueden verificar la corrección ejecutando Machinarium y escuchando la ausencia de zumbido durante escenas con muchos efectos de sonido, y comprobando que otros títulos con uso intensivo de ATRAC9 siguen reproduciéndose limpiamente. No se requiere ninguna configuración adicional ni acción del usuario."
+    }
+  ]
+}

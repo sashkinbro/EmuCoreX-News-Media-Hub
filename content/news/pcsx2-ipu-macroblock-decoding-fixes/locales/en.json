@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-ipu-macroblock-decoding-fixes",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 IPU Fixes Invalid Macroblock Handling and Removes Game-Specific Patches",
+  "summary": "A merged pull request corrects IPU macroblock decoding logic, fixes VDEC sign-extension bugs, and eliminates workarounds for Tekken 4, Fuuraiki, NFL Quarterback Club 2002, and MotoGP 3.",
+  "heroAlt": "Close-up of a PlayStation 2 motherboard showing the Emotion Engine and Graphics Synthesizer chips under soft lighting.",
+  "searchKeywords": [
+    "PCSX2",
+    "IPU",
+    "macroblock",
+    "MPEG2",
+    "VDEC",
+    "Tekken 4",
+    "emulation accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "compatibility": "Compatibility"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15320",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "What was wrong with IPU macroblock decoding"
+    },
+    {
+      "type": "paragraph",
+      "text": "The Image Processing Unit (IPU) handles MPEG-2 video decoding on PlayStation 2. When IDEC (inverse discrete cosine transform) decoding encountered a macroblock with mode 00 — an invalid value — the emulator previously continued processing instead of halting and setting the error code (ECD). This mismatch forced developers to add game-specific hacks, notably for Tekken 4, where a stray address increment before a start code misaligned the macroblock stream. The hardware, by contrast, stops immediately, leaves the start-code-detected flag (SCD) clear, and stores the next 32 bits in IPU_TOP. The old workaround fudged around the symptom rather than matching the hardware behavior."
+    },
+    {
+      "type": "heading",
+      "text": "How the fix aligns with console behavior"
+    },
+    {
+      "type": "paragraph",
+      "text": "The patch adds an explicit check right after fetching macroblock modes: if the mode value is zero, the emulator now sets ECD, finishes the IDEC command, and jumps to the load-top path without searching for a start code. This mirrors the console's documented response to invalid macroblock_type values. Additionally, the VDEC path for I- and P-picture types now uses the correct mode and length logic instead of reusing the B/D-picture helper. A sign-extension bug in the 16-bit data output was also corrected — previously the full 32-bit register was written, so negative results filled the upper half with sign bits and corrupted the adjacent length field."
+    },
+    {
+      "type": "heading",
+      "text": "Games that no longer need patches"
+    },
+    {
+      "type": "paragraph",
+      "text": "Because the core decoding logic now matches hardware, four titles lose their dedicated patches in the game index: Tekken 4 (the original motivation), both Fuuraiki releases, NFL Quarterback Club 2002 (PAL and NTSC-U), and MotoGP 3 (which previously hung on photo screens). Flame of Recca: Final Burning is also expected to work without intervention, sharing the same root cause as Tekken 4. Removing these patches reduces maintenance surface and eliminates the risk of patch conflicts when other IPU changes land."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and remaining unknowns"
+    },
+    {
+      "type": "paragraph",
+      "text": "The author notes that console tests — generated with AI assistance and validated by multiple team members — confirm the new behavior. The suggested testing steps include Tekken 4, Kaiketsu Zorro Mezase, and a variety of in-game video sequences. The fix does not address audio-video sync issues, which are separate from macroblock decoding. Users should watch for regressions in other MPEG-2 heavy titles, but the removal of long-standing hacks suggests the underlying emulation is now more faithful to the original silicon."
+    }
+  ]
+}

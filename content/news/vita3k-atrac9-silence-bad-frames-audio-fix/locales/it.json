@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-atrac9-silence-bad-frames-audio-fix",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K corregge gli artefatti audio a sega circolare in Machinarium silenziando i frame ATRAC9 corrotti",
+  "summary": "Una pulizia degli errori di decodifica nel modulo audio ATRAC9 impedisce ai dati spazzatura residui di inquinare i ring buffer riutilizzati, eliminando il ronzio aspro negli effetti sonori di Machinarium.",
+  "heroAlt": "Primo piano di una console PlayStation Vita che mostra la sua parte anteriore con due stick analogici, pulsanti direzionali e il caratteristico tasto home ovale, appoggiata su una superficie neutra.",
+  "searchKeywords": [
+    "Vita3K",
+    "ATRAC9",
+    "audio emulation",
+    "emulazione audio",
+    "Machinarium",
+    "decode error",
+    "errore di decodifica",
+    "ring buffer",
+    "PlayStation Vita"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Pull request #4631 di Vita3K",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Cosa ha causato gli artefatti di ronzio"
+    },
+    {
+      "type": "paragraph",
+      "text": "Machinarium (PSCG00309) utilizza un ring buffer per i suoi effetti sonori, il che significa che la stessa regione di memoria viene riciclata per i frame audio successivi. Quando il decodificatore ATRAC9 incontrava un frame o superframe corrotto, restituiva un errore ma lasciava i dati di campione parzialmente decodificati o non inizializzati nel buffer di output. Al successivo riutilizzo di quello slot di buffer, i campioni spazzatura obsoleti venivano riprodotti, producendo il caratteristico rumore simile a una sega circolare che i giocatori sentivano durante il gioco."
+    },
+    {
+      "type": "heading",
+      "text": "Come la correzione elimina i dati corrotti"
+    },
+    {
+      "type": "paragraph",
+      "text": "La patch aggiunge una piccola protezione in `Atrac9Module::decode_more_data`. Dopo il ciclo di decodifica, se era stato segnalato un errore di decodifica e la posizione di scrittura corrente si trova ancora all'interno del vettore di campioni del superframe, i campioni rimanenti da quella posizione alla fine del vettore vengono azzerati con `std::memset`. Ciò garantisce che qualsiasi slot toccato da un frame difettoso venga silenziato prima che il ring buffer si riavvolga e consegni la stessa memoria al prossimo effetto sonoro."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto su giocatori e compatibilità"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gli utenti segnalano che il ronzio aspro in Machinarium scompare completamente dopo la modifica, mentre la riproduzione audio normale rimane inalterata. Poiché la correzione opera sul percorso di decodifica ATRAC9 generico invece di mirare a un singolo titolo, qualsiasi altro gioco che trasmette effetti sonori attraverso uno schema di ring buffer simile ne trarrà automaticamente vantaggio, migliorando la fedeltà audio complessiva in tutta la libreria senza richiedere workaround per gioco."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e considerazioni future"
+    },
+    {
+      "type": "paragraph",
+      "text": "La modifica è localizzata al ramo di gestione degli errori e scrive zeri solo quando `got_decode_error` è vero, quindi non può introdurre regressioni in flussi decodificati correttamente. Gli sviluppatori possono verificare la correzione eseguendo Machinarium e ascoltando l'assenza di ronzio durante le scene ricche di effetti sonori, e controllando che altri titoli che usano intensivamente ATRAC9 continuino a riprodursi pulitamente. Non è richiesta alcuna configurazione aggiuntiva o azione da parte dell'utente."
+    }
+  ]
+}
