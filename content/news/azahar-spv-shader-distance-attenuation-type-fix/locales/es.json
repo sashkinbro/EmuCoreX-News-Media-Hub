@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-spv-shader-distance-attenuation-type-fix",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar corrige error de compilación de shader SPV en atenuación de distancia",
+  "summary": "Una discrepancia de tipos en el generador de shaders de fragmento SPIR-V causaba fallos de compilación en tiempo de ejecución cuando la atenuación de distancia estaba deshabilitada. La corrección alinea la constante predeterminada con el modo de precisión del shader.",
+  "heroAlt": "Una consola Nintendo 3DS sobre un escritorio con sus dos pantallas visibles, mostrando un menú de aplicaciones homebrew.",
+  "searchKeywords": [
+    "Azahar",
+    "emulador Nintendo 3DS",
+    "SPIR-V",
+    "compilación de shaders",
+    "atenuación de distancia",
+    "Captain Toad",
+    "renderizado gráfico"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Solicitud de extracción #3019 de Azahar",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Discrepancia de tipo en la constante de atenuación predeterminada"
+    },
+    {
+      "type": "paragraph",
+      "text": "Cuando una fuente de luz en la canalización de Nintendo 3DS tiene la atenuación de distancia deshabilitada, el generador de shaders aún emite una constante predeterminada para que las matemáticas de iluminación sigan siendo válidas. En el generador de shaders de fragmento SPIR-V, esa constante se creaba como un valor de punto flotante de 32 bits. En plataformas donde el controlador habilita la ejecución de precisión rápida, las matemáticas vectoriales circundantes operan con vectores de 16 bits. Multiplicar un vector de 16 bits por un escalar de 32 bits viola las reglas de tipos de SPIR-V y desencadena un error de compilación en tiempo de ejecución: el validador espera que el tipo del operando escalar coincida con el tipo de componente del vector. El error apareció en títulos como Captain Toad: Treasure Tracker, donde se usa la configuración de iluminación afectada."
+    },
+    {
+      "type": "heading",
+      "text": "Cambio de la constante a precisión de 16 bits"
+    },
+    {
+      "type": "paragraph",
+      "text": "La corrección reemplaza la única línea que construye el valor de atenuación predeterminado. En lugar de llamar a `ConstF32(1.f)`, el generador ahora llama a `ConstF16(1.f)`. Esto garantiza que la constante tenga la misma precisión que los vectores con los que se multiplicará cuando el modo de precisión rápida esté activo. El cambio está aislado al generador de shaders de fragmento y no altera ningún cálculo de iluminación cuando la atenuación está realmente habilitada; esas rutas ya obtienen los parámetros de escala y sesgo de la configuración de la luz y calculan el factor con tipos coincidentes."
+    },
+    {
+      "type": "heading",
+      "text": "Efecto en la compatibilidad y estabilidad de los juegos"
+    },
+    {
+      "type": "paragraph",
+      "text": "Los jugadores que ejecuten juegos que dependen de luces con atenuación de distancia deshabilitada ya no encontrarán un fallo de compilación de shader en tiempo de ejecución. El error aparecía anteriormente como una terminación abrupta o una caída al renderizado por software, dependiendo del controlador del host. Con el tipo corregido, el módulo SPIR-V se valida correctamente y el emulador puede continuar usando el backend Vulkan acelerado por hardware. No se esperan diferencias visuales porque el valor de la constante sigue siendo 1.0, que es la identidad matemática para la atenuación."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y consideraciones futuras"
+    },
+    {
+      "type": "paragraph",
+      "text": "La solicitud de extracción demuestra la corrección mostrando el mensaje de error exacto eliminado y hace referencia a un juego específico donde ocurrió el fallo. Los desarrolladores pueden verificar el cambio iniciando Captain Toad: Treasure Tracker o cualquier título que configure luces sin atenuación de distancia en un dispositivo con soporte Vulkan de precisión rápida. Dado que la modificación es un solo tipo de constante, el riesgo de regresión es bajo, pero las pruebas continuas en diferentes proveedores de GPU confirmarán que la constante de 16 bits se comporta de manera idéntica en todas las implementaciones."
+    }
+  ]
+}

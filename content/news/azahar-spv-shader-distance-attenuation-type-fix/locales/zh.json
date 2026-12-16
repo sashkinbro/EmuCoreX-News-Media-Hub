@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-spv-shader-distance-attenuation-type-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar 修复距离衰减中的 SPV 着色器编译错误",
+  "summary": "SPIR-V 片段着色器生成器中的类型不匹配导致在禁用距离衰减时出现运行时编译失败。该修复将默认常量与着色器的精度模式对齐。",
+  "heroAlt": "一台 Nintendo 3DS 主机放在桌面上，双屏幕清晰可见，显示着自制应用菜单。",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS 模拟器",
+    "SPIR-V",
+    "着色器编译",
+    "距离衰减",
+    "Captain Toad",
+    "图形渲染"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "Azahar 拉取请求 #3019",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "默认衰减常量中的类型不匹配"
+    },
+    {
+      "type": "paragraph",
+      "text": "当 Nintendo 3DS 管线中的光源禁用距离衰减时，着色器生成器仍会发出一个默认常量，以保持光照数学运算的有效性。在 SPIR-V 片段着色器生成器中，该常量被创建为 32 位浮点值。在驱动程序启用快速精度执行的平台上，周围的向量数学运算在 16 位向量上进行。将 16 位向量与 32 位标量相乘违反了 SPIR-V 类型规则，并触发运行时编译错误：验证器期望标量操作数类型与向量分量类型匹配。该错误出现在《Captain Toad: Treasure Tracker》等标题中，这些游戏使用了受影响的光照配置。"
+    },
+    {
+      "type": "heading",
+      "text": "将常量更改为 16 位精度"
+    },
+    {
+      "type": "paragraph",
+      "text": "该修复替换了构建默认衰减值的单行代码。生成器现在调用 `ConstF16(1.f)` 而不是 `ConstF32(1.f)`。这确保了常量在快速精度模式激活时与将要相乘的向量具有相同的精度。该更改仅限于片段着色器生成器，在实际启用衰减时不会改变任何光照计算；那些路径已经从光照配置中获取缩放和偏移参数，并使用匹配的类型计算因子。"
+    },
+    {
+      "type": "heading",
+      "text": "对游戏兼容性和稳定性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "运行依赖禁用距离衰减的光源的游戏的玩家将不再在运行时遇到着色器编译崩溃。该错误以前表现为突然终止或回退到软件渲染，具体取决于主机驱动程序。修正类型后，SPIR-V 模块能够干净地通过验证，模拟器可以继续使用硬件加速的 Vulkan 后端。预计不会有视觉差异，因为常量值保持为 1.0，这是衰减的数学恒等元素。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与未来考量"
+    },
+    {
+      "type": "paragraph",
+      "text": "该拉取请求通过展示被消除的确切错误消息并引用发生崩溃的特定游戏来演示修复。开发者可以通过启动《Captain Toad: Treasure Tracker》或任何在支持快速精度 Vulkan 的设备上配置无距离衰减光源的标题来验证该更改。由于修改仅涉及单个常量类型，回归风险较低，但跨不同 GPU 厂商的持续测试将确认 16 位常量在所有实现上的行为一致。"
+    }
+  ]
+}

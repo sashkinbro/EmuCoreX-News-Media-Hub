@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-spv-shader-distance-attenuation-type-fix",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar naprawia błąd kompilacji shadera SPV w tłumieniu odległości",
+  "summary": "Niezgodność typów w generatorze shaderów fragmentów SPIR-V powodowała błędy kompilacji w czasie wykonywania, gdy tłumienie odległości było wyłączone. Naprawa dostosowuje stałą domyślną do trybu precyzji shadera.",
+  "heroAlt": "Konsola Nintendo 3DS leżąca na biurku z widocznymi dwoma ekranami, wyświetlająca menu aplikacji homebrew.",
+  "searchKeywords": [
+    "Azahar",
+    "emulator Nintendo 3DS",
+    "SPIR-V",
+    "kompilacja shaderów",
+    "tłumienie odległości",
+    "Captain Toad",
+    "renderowanie graficzne"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Pull request Azahar #3019",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Niezgodność typów w stałej domyślnej tłumienia"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gdy źródło światła w potoku Nintendo 3DS ma wyłączone tłumienie odległości, generator shaderów nadal emituje stałą domyślną, aby obliczenia oświetlenia pozostały poprawne. W generatorze shaderów fragmentów SPIR-V ta stała była tworzona jako wartość zmiennoprzecinkowa 32-bitowa. Na platformach, gdzie sterownik włącza wykonywanie szybkiej precyzji, otaczająca matematyka wektorowa działa na wektorach 16-bitowych. Mnożenie 16-bitowego wektora przez 32-bitowy skalar narusza reguły typów SPIR-V i wyzwala błąd kompilacji w czasie wykonywania: walidator oczekuje, aby typ operandu skalarnego odpowiadał typowi komponentu wektora. Błąd ujawnił się w tytułach takich jak Captain Toad: Treasure Tracker, gdzie używana jest dotknięta konfiguracja oświetlenia."
+    },
+    {
+      "type": "heading",
+      "text": "Zmiana stałej na 16-bitową precyzję"
+    },
+    {
+      "type": "paragraph",
+      "text": "Naprawa zastępuje pojedynczą linię konstruującą domyślną wartość tłumienia. Zamiast wywoływania `ConstF32(1.f)`, generator teraz wywołuje `ConstF16(1.f)`. To gwarantuje, że stała posiada taką samą precyzję jak wektory, z którymi zostanie pomnożona, gdy tryb szybkiej precyzji jest aktywny. Zmiana jest odizolowana do generatora shaderów fragmentów i nie zmienia żadnych obliczeń oświetlenia, gdy tłumienie jest faktycznie włączone; te ścieżki już pobierają parametry skali i przesunięcia z konfiguracji światła i obliczają czynnik z zgodnymi typami."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na kompatybilność gier i stabilność"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gracze uruchamiający gry, które polegają na światłach z wyłączonym tłumieniem odległości, nie będą już napotykać awarii kompilacji shadera w czasie wykonywania. Błąd wcześniej objawiał się nagłym zakończeniem lub przejściem na renderowanie programowe, w zależności od sterownika hosta. Z poprawionym typem moduł SPIR-V waliduje się poprawnie i emulator może kontynuować korzystanie z sprzętowo przyspieszonego backendu Vulkan. Nie są oczekiwane żadne różnice wizualne, ponieważ wartość stała pozostaje 1.0, co jest tożsamością matematyczną dla tłumienia."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i przyszłe rozważania"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request demonstruje naprawę, pokazując dokładny komunikat błędu, który został wyeliminowany, i odwołuje się do konkretnej gry, w której występowała awaria. Deweloperzy mogą zweryfikować zmianę, uruchamiając Captain Toad: Treasure Tracker lub dowolny tytuł, który konfiguruje światła bez tłumienia odległości na urządzeniu z obsługą szybkiej precyzji Vulkan. Ponieważ modyfikacja dotyczy jedynie typu pojedynczej stałej, ryzyko regresji jest niskie, ale trwające testy na różnych dostawcach GPU potwierdzą, że 16-bitowa stała zachowuje się identycznie na wszystkich implementacjach."
+    }
+  ]
+}

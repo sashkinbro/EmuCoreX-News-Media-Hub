@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-spv-shader-distance-attenuation-type-fix",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar behebt SPV-Shader-Kompilierungsfehler bei Distanzabschwächung",
+  "summary": "Ein Typenkonflikt im SPIR-V-Fragmentshader-Generator verursachte Laufzeit-Kompilierungsfehler, wenn die Distanzabschwächung deaktiviert war. Der Fix richtet die Standardkonstante an den Präzisionsmodus des Shaders aus.",
+  "heroAlt": "Eine Nintendo-3DS-Konsole auf einem Schreibtisch, deren beide Bildschirme sichtbar sind und ein Homebrew-Anwendungsmenü anzeigen.",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS Emulator",
+    "SPIR-V",
+    "Shader-Kompilierung",
+    "Distanzabschwächung",
+    "Captain Toad",
+    "Grafik-Rendering"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Azahar Pull Request #3019",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Typenkonflikt in der Standard-Abschwächungskonstante"
+    },
+    {
+      "type": "paragraph",
+      "text": "Wenn eine Lichtquelle in der Nintendo-3DS-Pipeline die Distanzabschwächung deaktiviert hat, gibt der Shader-Generator dennoch eine Standardkonstante aus, damit die Beleuchtungsmathematik gültig bleibt. Im SPIR-V-Fragmentshader-Generator wurde diese Konstante als 32-Bit-Gleitkommawert erstellt. Auf Plattformen, auf denen der Treiber die Fast-Precision-Ausführung aktiviert, arbeitet die umgebende Vektormathematik mit 16-Bit-Vektoren. Das Multiplizieren eines 16-Bit-Vektors mit einem 32-Bit-Skalar verstößt gegen die SPIR-V-Typregeln und löst einen Laufzeit-Kompilierungsfehler aus: Der Validator erwartet, dass der Skalaroperandentyp dem Vektorkomponententyp entspricht. Der Fehler trat in Titeln wie Captain Toad: Treasure Tracker auf, in denen die betroffene Beleuchtungskonfiguration verwendet wird."
+    },
+    {
+      "type": "heading",
+      "text": "Ändern der Konstante auf 16-Bit-Präzision"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Fix ersetzt die einzelne Zeile, die den Standard-Abschwächungswert erstellt. Anstatt `ConstF32(1.f)` aufzurufen, ruft der Generator nun `ConstF16(1.f)` auf. Dadurch wird sichergestellt, dass die Konstante dieselbe Präzision aufweist wie die Vektoren, mit denen sie multipliziert wird, wenn der Fast-Precision-Modus aktiv ist. Die Änderung ist auf den Fragmentshader-Generator beschränkt und verändert keine Beleuchtungsberechnungen, wenn die Abschwächung tatsächlich aktiviert ist; diese Pfade holen bereits Skalierungs- und Bias-Parameter aus der Lichtkonfiguration und berechnen den Faktor mit passenden Typen."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Spielkompatibilität und Stabilität"
+    },
+    {
+      "type": "paragraph",
+      "text": "Spieler, die Spiele ausführen, die auf Lichter mit deaktivierter Distanzabschwächung angewiesen sind, werden nicht mehr auf einen Shader-Kompilierungsabsturz zur Laufzeit stoßen. Der Fehler äußerte sich zuvor als abruptes Beenden oder als Fallback auf Software-Rendering, abhängig vom Host-Treiber. Mit dem korrigierten Typ validiert das SPIR-V-Modul fehlerfrei, und der Emulator kann den hardwarebeschleunigten Vulkan-Backend weiterhin nutzen. Keine visuellen Unterschiede sind zu erwarten, da der Konstantenwert weiterhin 1,0 beträgt, was die mathematische Identität für die Abschwächung darstellt."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikation und zukünftige Überlegungen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Pull Request demonstriert den Fix, indem er die exakte, eliminierte Fehlermeldung zeigt und auf ein bestimmtes Spiel verweist, in dem der Absturz auftrat. Entwickler können die Änderung überprüfen, indem sie Captain Toad: Treasure Tracker oder jeden anderen Titel starten, der Lichter ohne Distanzabschwächung auf einem Gerät mit Fast-Precision-Vulkan-Unterstützung konfiguriert. Da die Änderung nur einen konstanten Typ betrifft, ist das Regressionsrisiko gering, aber laufende Tests über verschiedene GPU-Hersteller hinweg werden bestätigen, dass sich die 16-Bit-Konstante auf allen Implementierungen identisch verhält."
+    }
+  ]
+}

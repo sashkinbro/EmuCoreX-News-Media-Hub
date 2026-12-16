@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-spv-shader-distance-attenuation-type-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Fixes SPV Shader Compilation Error in Distance Attenuation",
+  "summary": "A type mismatch in the SPIR-V fragment shader generator caused runtime compilation failures when distance attenuation was disabled. The fix aligns the default constant with the shader's precision mode.",
+  "heroAlt": "A Nintendo 3DS console sitting on a desk with its dual screens visible, showing a homebrew application menu.",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS emulator",
+    "SPIR-V",
+    "shader compilation",
+    "distance attenuation",
+    "Captain Toad",
+    "graphics rendering"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #3019",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Type mismatch in default attenuation constant"
+    },
+    {
+      "type": "paragraph",
+      "text": "When a light source in the Nintendo 3DS pipeline has distance attenuation disabled, the shader generator still emits a default constant so the lighting math remains valid. In the SPIR-V fragment shader generator that constant was created as a 32-bit floating-point value. On platforms where the driver enables fast-precision execution, the surrounding vector math operates on 16-bit vectors. Multiplying a 16-bit vector by a 32-bit scalar violates SPIR-V type rules and triggers a runtime compilation error: the validator expects the scalar operand type to match the vector component type. The error surfaced in titles such as Captain Toad: Treasure Tracker, where the affected lighting configuration is used."
+    },
+    {
+      "type": "heading",
+      "text": "Changing the constant to 16-bit precision"
+    },
+    {
+      "type": "paragraph",
+      "text": "The fix replaces the single line that constructs the default attenuation value. Instead of calling `ConstF32(1.f)`, the generator now calls `ConstF16(1.f)`. This ensures the constant carries the same precision as the vectors it will be multiplied with when fast-precision mode is active. The change is isolated to the fragment shader generator and does not alter any lighting calculations when attenuation is actually enabled; those paths already fetch scale and bias parameters from the light configuration and compute the factor with matching types."
+    },
+    {
+      "type": "heading",
+      "text": "Effect on game compatibility and stability"
+    },
+    {
+      "type": "paragraph",
+      "text": "Players running games that rely on lights with disabled distance attenuation will no longer encounter a shader compilation crash at runtime. The error previously appeared as an abrupt termination or a fallback to software rendering, depending on the host driver. With the type corrected, the SPIR-V module validates cleanly and the emulator can continue using the hardware-accelerated Vulkan backend. No visual differences are expected because the constant value remains 1.0, which is the mathematical identity for attenuation."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and future considerations"
+    },
+    {
+      "type": "paragraph",
+      "text": "The pull request demonstrates the fix by showing the exact error message eliminated and references a specific game where the crash occurred. Developers can verify the change by launching Captain Toad: Treasure Tracker or any title that configures lights without distance attenuation on a device with fast-precision Vulkan support. Because the modification is a single constant type, regression risk is low, but ongoing testing across different GPU vendors will confirm that the 16-bit constant behaves identically on all implementations."
+    }
+  ]
+}

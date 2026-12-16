@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-spv-shader-distance-attenuation-type-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar opravuje chybu kompilace SPV shaderu při vzdálenostním ztlumování",
+  "summary": "Neshoda typů v generátoru fragmentových shaderů SPIR-V způsobila selhání kompilace za běhu, když bylo vzdálenostní ztlumování zakázáno. Oprava zarovnává výchozí konstantu s režimem přesnosti shaderu.",
+  "heroAlt": "Konzole Nintendo 3DS ležící na stole s viditelnými oběma obrazovkami, zobrazující menu homebrew aplikací.",
+  "searchKeywords": [
+    "Azahar",
+    "emulátor Nintendo 3DS",
+    "SPIR-V",
+    "kompilace shaderů",
+    "vzdálenostní ztlumování",
+    "Captain Toad",
+    "grafické vykreslování"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #3019",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Neshoda typů ve výchozí konstantě ztlumování"
+    },
+    {
+      "type": "paragraph",
+      "text": "Když má zdroj světla v pipeline Nintendo 3DS zakázané vzdálenostní ztlumování, generátor shaderů stále vygeneruje výchozí konstantu, aby výpočet osvětlení zůstal platný. V generátoru fragmentových shaderů SPIR-V byla tato konstanta vytvořena jako 32bitová hodnota s plovoucí desetinnou čárkou. Na platformách, kde ovladač povoluje provádění s rychlou přesností, souvislá vektorová matematika pracuje s 16bitovými vektory. Násobení 16bitového vektoru 32bitovým skalárem porušuje typová pravidla SPIR-V a vyvolá chybu kompilace za běhu: validátor očekává, že typ skalárního operandu bude odpovídat typu komponenty vektoru. Chyba se projevila v titulech jako Captain Toad: Treasure Tracker, kde je použita ovlivněná konfigurace osvětlení."
+    },
+    {
+      "type": "heading",
+      "text": "Změna konstanty na 16bitovou přesnost"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oprava nahrazuje jediný řádek, který konstruuje výchozí hodnotu ztlumování. Místo volání `ConstF32(1.f)` generátor nyní volá `ConstF16(1.f)`. Tím se zajistí, že konstanta nese stejnou přesnost jako vektory, se kterými bude násobena, když je aktivní režim rychlé přesnosti. Změna je izolována do generátoru fragmentových shaderů a neovlivňuje žádné výpočty osvětlení, když je ztlumování skutečně povoleno; tyto cesty již načítají parametry měřítka a posunu z konfigurace světla a vypočítávají faktor se shodnými typy."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na kompatibilitu her a stabilitu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hráči spouštějící hry, které spoléhají na světla se zakázaným vzdálenostním ztlumováním, již nenarazí na pád kompilace shaderu za běhu. Chyba se dříve projevila jako náhlé ukončení nebo přepnutí na softwarové vykreslování, v závislosti na ovladači hostitele. Po opravě typu se modul SPIR-V validuje bez chyb a emulátor může pokračovat v používání hardwarově zrychleného Vulkan backendu. Nejsou očekávány žádné vizuální rozdíly, protože hodnota konstanty zůstává 1,0, což je matematická identita pro ztlumování."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a budoucí úvahy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request ukazuje opravu zobrazením přesné chybové zprávy, která byla odstraněna, a odkazuje na konkrétní hru, kde k pádu došlo. Vývojáři mohou změnu ověřit spuštěním Captain Toad: Treasure Tracker nebo jakékoli hry, která konfiguruje světla bez vzdálenostního ztlumování na zařízení s podporou Vulkanu s rychlou přesností. Protože úprava dotýká pouze jednoho typu konstanty, riziko regrese je nízké, ale probíhající testy napříč různými dodavateli GPU potvrdí, že 16bitová konstanta se chová identicky na všech implementacích."
+    }
+  ]
+}

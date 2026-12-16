@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-spv-shader-distance-attenuation-type-fix",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Memperbaiki Kesalahan Kompilasi Shader SPV pada Attenuasi Jarak",
+  "summary": "Ketidaksesuaian tipe pada generator shader fragmen SPIR-V menyebabkan kegagalan kompilasi runtime saat attenuasi jarak dinonaktifkan. Perbaikan ini menyelaraskan konstanta default dengan mode presisi shader.",
+  "heroAlt": "Konsol Nintendo 3DS duduk di meja dengan layar gandanya terlihat, menampilkan menu aplikasi homebrew.",
+  "searchKeywords": [
+    "Azahar",
+    "emulator Nintendo 3DS",
+    "SPIR-V",
+    "kompilasi shader",
+    "attenuasi jarak",
+    "Captain Toad",
+    "rendering grafis"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Permintaan tarik Azahar #3019",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Ketidaksesuaian tipe pada konstanta attenuasi default"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ketika sumber cahaya dalam pipeline Nintendo 3DS memiliki attenuasi jarak dinonaktifkan, generator shader tetap mengeluarkan konstanta default agar perhitungan pencahayaan tetap valid. Pada generator shader fragmen SPIR-V, konstanta tersebut dibuat sebagai nilai floating-point 32-bit. Pada platform di mana driver mengaktifkan eksekusi presisi cepat, matematika vektor di sekitarnya beroperasi pada vektor 16-bit. Mengalikan vektor 16-bit dengan skalar 32-bit melanggar aturan tipe SPIR-V dan memicu kesalahan kompilasi runtime: validator mengharapkan tipe operand skalar cocok dengan tipe komponen vektor. Kesalahan ini muncul pada judul seperti Captain Toad: Treasure Tracker, di mana konfigurasi pencahayaan yang terpengaruh digunakan."
+    },
+    {
+      "type": "heading",
+      "text": "Mengubah konstanta ke presisi 16-bit"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perbaikan mengganti satu baris yang membangun nilai attenuasi default. Alih-alih memanggil `ConstF32(1.f)`, generator kini memanggil `ConstF16(1.f)`. Hal ini memastikan konstanta membawa presisi yang sama dengan vektor yang akan dikalikan dengannya saat mode presisi cepat aktif. Perubahan ini terisolasi pada generator shader fragmen dan tidak mengubah perhitungan pencahayaan saat attenuasi benar-benar diaktifkan; jalur tersebut sudah mengambil parameter skala dan bias dari konfigurasi cahaya dan menghitung faktor dengan tipe yang cocok."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada kompatibilitas dan stabilitas game"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pemain yang menjalankan game yang bergantung pada cahaya dengan attenuasi jarak dinonaktifkan tidak akan lagi mengalami kegagalan kompilasi shader pada runtime. Kesalahan sebelumnya muncul sebagai penghentian mendadak atau fallback ke rendering perangkat lunak, bergantung pada driver host. Dengan tipe yang diperbaiki, modul SPIR-V divalidasi dengan bersih dan emulator dapat terus menggunakan backend Vulkan yang dipercepat perangkat keras. Tidak ada perbedaan visual yang diharapkan karena nilai konstanta tetap 1.0, yang merupakan identitas matematis untuk attenuasi."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan pertimbangan masa depan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Permintaan tarik menunjukkan perbaikan dengan menampilkan pesan kesalahan yang persis dihilangkan dan merujuk pada game spesifik tempat kegagalan terjadi. Pengembang dapat memverifikasi perubahan dengan meluncurkan Captain Toad: Treasure Tracker atau judul apa pun yang mengonfigurasi cahaya tanpa attenuasi jarak pada perangkat dengan dukungan Vulkan presisi cepat. Karena modifikasi hanya berupa tipe konstanta tunggal, risiko regresi rendah, namun pengujian berkelanjutan di seluruh vendor GPU akan memastikan bahwa konstanta 16-bit berperilaku identik pada semua implementasi."
+    }
+  ]
+}
