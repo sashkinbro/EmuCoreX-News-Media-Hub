@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-fast-forward-fifo-presentation-fix",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Fast-Forward Sekarang Berfungsi dengan Benar pada Presentasi FIFO",
+  "summary": "Perbaikan untuk penjadwalan fast-forward skip-flip membuat emulasi kecepatan tinggi dapat digunakan pada Vulkan FIFO dan backend lain yang tidak dapat beralih mode presentasi, sambil menambahkan batas 2000% dan frame-flipping adaptif untuk game yang terikat GPU.",
+  "heroAlt": "Konsol genggam PlayStation Portable berwarna perak beristirahat pada permukaan gelap, layarnya menampilkan menu homebrew.",
+  "searchKeywords": [
+    "PPSSPP",
+    "fast-forward",
+    "FIFO",
+    "Vulkan",
+    "presentasi",
+    "emulasi",
+    "performa"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "core": "Inti"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23498",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mengapa fast-forward macet pada presentasi FIFO"
+    },
+    {
+      "type": "paragraph",
+      "text": "Saat PPSSPP berjalan dengan presentasi Vulkan FIFO — digunakan saat \"Low latency display\" mati atau pada backend yang tidak dapat mengubah mode presentasi saat runtime — fitur fast-forward hampir tidak mempercepat gameplay. Logika skip-flip mengukur interval refresh dari flip terakhir yang diizinkan, tetapi panggilan present setelah flip tersebut memblokir selama hampir satu vsync penuh. Saat frame emulasi berikutnya selesai, interval sudah berlalu, sehingga setiap frame dipresentasikan dan emulator berjalan pada satu frame per vsync alih-alih berlari ke depan. Presentasi mailbox menghindari ini karena tidak memblokir, tetapi pengguna FIFO melihat hampir tidak ada percepatan."
+    },
+    {
+      "type": "heading",
+      "text": "Anchor timing baru dan kebijakan flip adaptif"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perbaikan ini memindahkan titik awal interval ke saat frame host memulai pekerjaan CPU, diekspos melalui panggilan `__DisplayStartHostFrame()` baru di bagian atas run loop. Jendela bergulir 250 ms melacak waktu frame nyata termasuk penunggu GPU; jika rata-rata melebihi 1.2 interval refresh per frame, emulator berhenti melewatkan flip dan mempresentasikan setiap frame. Ini mencegah perilaku sebelumnya di mana flip yang dilewatkan mengantrekan beberapa frame pekerjaan GPU yang kemudian menghentikan emulasi sekaligus, menyebabkan layar hanya diperbarui beberapa kali per detik dan audio tiba dalam ledakan."
+    },
+    {
+      "type": "heading",
+      "text": "Batas kecepatan dan perbedaan backend"
+    },
+    {
+      "type": "paragraph",
+      "text": "Fast-forward skip-flip sekarang dibatasi pada 2000% (20× waktu nyata) untuk build reguler, sedangkan mode headless tetap tidak dibatasi untuk pengujian otomatis. Laju flip juga dibatasi pada 60 Hz bahkan pada perangkat Android 120 Hz yang melaporkan refresh rate lebih tinggi tetapi diminta mempresentasikan pada 60 Hz melalui `setFrameRate`, menghilangkan tunggu setengah-frame yang sebelumnya mengkonsumsi waktu host-frame. Direct3D 11 tidak terpengaruh karena beralih ke mode presentasi immediate alih-alih menggunakan skip-flip."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak terukur dan verifikasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pada Galaxy S21 dengan Vulkan FIFO, game ringan CPU kini mencapai sekitar 440 vblanks per detik versus peningkatan mendekati nol sebelumnya, sedangkan game yang terikat GPU meningkat dari 65 vblanks dengan hanya beberapa pembaruan layar menjadi 68 vblanks dengan setiap frame ditampilkan. Pada Windows dengan monitor 120 Hz, Vulkan FIFO melonjak dari 240 ke batas 2000% (sekitar 1199 vblanks), dibandingkan 480 dengan mailbox. Pengguna dapat memverifikasi perubahan dengan mengaktifkan fast-forward pada konfigurasi FIFO dan mengamati pemutaran yang lebih halus, lebih cepat tanpa stuttering atau artefak ledakan audio sebelumnya."
+    }
+  ]
+}

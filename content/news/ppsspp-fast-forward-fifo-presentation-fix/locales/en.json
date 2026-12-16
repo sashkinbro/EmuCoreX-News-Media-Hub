@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-fast-forward-fifo-presentation-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Fast-Forward Now Works Properly With FIFO Presentation",
+  "summary": "A fix for skip-flip fast-forward timing makes high-speed emulation usable on Vulkan FIFO and other backends that cannot switch present modes, while adding a 2000% cap and adaptive frame-flipping for GPU-bound games.",
+  "heroAlt": "A silver PlayStation Portable handheld resting on a dark surface, its screen showing a homebrew menu.",
+  "searchKeywords": [
+    "PPSSPP",
+    "fast-forward",
+    "FIFO",
+    "Vulkan",
+    "presentation",
+    "emulation",
+    "performance"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23498",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Why fast-forward stalled on FIFO presentation"
+    },
+    {
+      "type": "paragraph",
+      "text": "When PPSSPP runs with Vulkan FIFO presentation — used when \"Low latency display\" is off or on backends that cannot change present mode at runtime — the fast-forward feature barely accelerated gameplay. The skip-flip logic measured the refresh interval from the last allowed flip, but the present call after that flip blocks for nearly a full vsync. By the time the next emulated frame finished, the interval had already elapsed, so every frame was presented and the emulator ran at one frame per vsync instead of racing ahead. Mailbox presentation avoided this because it does not block, but FIFO users saw almost no speed-up."
+    },
+    {
+      "type": "heading",
+      "text": "New timing anchor and adaptive flip policy"
+    },
+    {
+      "type": "paragraph",
+      "text": "The fix moves the interval start point to the moment the host frame begins CPU work, exposed through a new `__DisplayStartHostFrame()` call at the top of the run loop. A rolling 250 ms window tracks real frame time including GPU waits; if the average exceeds 1.2 refresh intervals per frame, the emulator stops skipping flips and presents every frame. This prevents the previous behavior where skipped flips queued several frames of GPU work that then stalled emulation all at once, causing the screen to update only a few times per second and audio to arrive in bursts."
+    },
+    {
+      "type": "heading",
+      "text": "Speed caps and backend differences"
+    },
+    {
+      "type": "paragraph",
+      "text": "Skip-flip fast-forward is now capped at 2000% (20× real time) for regular builds, while headless mode remains uncapped for automated testing. The flip rate is also limited to 60 Hz even on 120 Hz Android devices that report a higher refresh rate but are asked to present at 60 Hz via `setFrameRate`, eliminating the half-frame wait that previously consumed host-frame time. Direct3D 11 is unaffected because it switches to immediate present mode instead of using skip-flip."
+    },
+    {
+      "type": "heading",
+      "text": "Measured impact and verification"
+    },
+    {
+      "type": "paragraph",
+      "text": "On a Galaxy S21 with Vulkan FIFO, a CPU-light game now reaches roughly 440 vblanks per second versus the previous near-zero gain, while a GPU-bound title improves from 65 vblanks with only a few screen updates to 68 vblanks with every frame shown. On Windows with a 120 Hz monitor, Vulkan FIFO jumps from 240 to the 2000% cap (about 1199 vblanks), compared to 480 with mailbox. Users can verify the change by enabling fast-forward in a FIFO configuration and observing smoother, faster playback without the previous stuttering or audio burst artifacts."
+    }
+  ]
+}

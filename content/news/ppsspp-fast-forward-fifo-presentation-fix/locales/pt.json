@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-fast-forward-fifo-presentation-fix",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Fast-Forward do PPSSPP Agora Funciona Corretamente Com Apresentação FIFO",
+  "summary": "Uma correção no tempo do fast-forward skip-flip torna a emulação em alta velocidade utilizável no Vulkan FIFO e em outros backends que não podem alternar modos de apresentação, ao mesmo tempo em que adiciona um limite de 2000% e inversão de quadros adaptativa para jogos limitados por GPU.",
+  "heroAlt": "Um portátil PlayStation Portable prateado repousando sobre uma superfície escura, sua tela exibindo um menu homebrew.",
+  "searchKeywords": [
+    "PPSSPP",
+    "fast-forward",
+    "FIFO",
+    "Vulkan",
+    "presentation",
+    "emulation",
+    "performance",
+    "avanço rápido",
+    "apresentação",
+    "emulação"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "core": "Núcleo"
+  },
+  "sourceLabels": {
+    "change": "Pull request #23498 do PPSSPP",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Por que o fast-forward travava na apresentação FIFO"
+    },
+    {
+      "type": "paragraph",
+      "text": "Quando o PPSSPP roda com apresentação Vulkan FIFO — usada quando \"Baixa latência de exibição\" está desativada ou em backends que não podem alterar o modo de apresentação em tempo de execução — o recurso de fast-forward mal acelerava a jogabilidade. A lógica de skip-flip media o intervalo de atualização a partir do último flip permitido, mas a chamada de present após esse flip bloqueia por quase um vsync completo. Quando o próximo quadro emulado terminava, o intervalo já havia decorrido, então cada quadro era apresentado e o emulador rodava a um quadro por vsync em vez de avançar rapidamente. A apresentação Mailbox evitava isso porque não bloqueia, mas usuários de FIFO viam quase nenhum ganho de velocidade."
+    },
+    {
+      "type": "heading",
+      "text": "Novo ponto de ancoragem temporal e política de flip adaptativa"
+    },
+    {
+      "type": "paragraph",
+      "text": "A correção move o ponto de início do intervalo para o momento em que o quadro do host começa o trabalho de CPU, exposto através de uma nova chamada `__DisplayStartHostFrame()` no topo do loop de execução. Uma janela móvel de 250 ms rastreia o tempo real do quadro incluindo esperas de GPU; se a média exceder 1,2 intervalos de atualização por quadro, o emulador para de pular flips e apresenta cada quadro. Isso evita o comportamento anterior onde flips pulados enfileiravam vários quadros de trabalho de GPU que então travavam a emulação de uma só vez, fazendo a tela atualizar apenas algumas vezes por segundo e o áudio chegar em rajadas."
+    },
+    {
+      "type": "heading",
+      "text": "Limites de velocidade e diferenças entre backends"
+    },
+    {
+      "type": "paragraph",
+      "text": "O fast-forward skip-flip agora é limitado a 2000% (20× tempo real) para builds regulares, enquanto o modo headless permanece sem limite para testes automatizados. A taxa de flip também é limitada a 60 Hz mesmo em dispositivos Android de 120 Hz que reportam uma taxa de atualização maior, mas são solicitados a apresentar a 60 Hz via `setFrameRate`, eliminando a espera de meio quadro que anteriormente consumia tempo do quadro do host. O Direct3D 11 não é afetado porque alterna para o modo de apresentação imediata em vez de usar skip-flip."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto medido e verificação"
+    },
+    {
+      "type": "paragraph",
+      "text": "Em um Galaxy S21 com Vulkan FIFO, um jogo leve para CPU agora alcança aproximadamente 440 vblanks por segundo contra o ganho próximo de zero anterior, enquanto um título limitado por GPU melhora de 65 vblanks com apenas algumas atualizações de tela para 68 vblanks com cada quadro exibido. No Windows com um monitor de 120 Hz, o Vulkan FIFO salta de 240 para o limite de 2000% (cerca de 1199 vblanks), comparado a 480 com mailbox. Os usuários podem verificar a mudança ativando o fast-forward em uma configuração FIFO e observando uma reprodução mais suave e rápida sem os travamentos ou artefatos de rajadas de áudio anteriores."
+    }
+  ]
+}

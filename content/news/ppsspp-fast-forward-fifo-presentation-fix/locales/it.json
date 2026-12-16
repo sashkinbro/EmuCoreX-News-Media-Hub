@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-fast-forward-fifo-presentation-fix",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Fast-Forward ora funziona correttamente con la presentazione FIFO",
+  "summary": "Una correzione per il timing del fast-forward skip-flip rende l'emulazione ad alta velocità utilizzabile su Vulkan FIFO e su altri backend che non possono cambiare la modalità di presentazione, aggiungendo un limite del 2000% e un ribaltamento dei frame adattivo per i giochi limitati dalla GPU.",
+  "heroAlt": "Una console portatile PlayStation Portable argentata appoggiata su una superficie scura, con lo schermo che mostra un menu homebrew.",
+  "searchKeywords": [
+    "PPSSPP",
+    "fast-forward",
+    "FIFO",
+    "Vulkan",
+    "presentazione",
+    "emulazione",
+    "prestazioni"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "Pull request PPSSPP #23498",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Perché il fast-forward si bloccava sulla presentazione FIFO"
+    },
+    {
+      "type": "paragraph",
+      "text": "Quando PPSSPP viene eseguito con la presentazione Vulkan FIFO — utilizzata quando \"Low latency display\" è disattivato o su backend che non possono cambiare la modalità di presentazione in fase di esecuzione — la funzione fast-forward accelerava a malapena il gameplay. La logica skip-flip misurava l'intervallo di aggiornamento dall'ultimo flip consentito, ma la chiamata di presentazione successiva a quel flip si blocca per quasi un intero vsync. Quando il frame emulato successivo terminava, l'intervallo era già trascorso, quindi ogni frame veniva presentato e l'emulatore girava a un frame per vsync invece di procedere a tutta velocità. La presentazione Mailbox evitava questo problema perché non si blocca, ma gli utenti FIFO vedevano quasi nessun guadagno di velocità."
+    },
+    {
+      "type": "heading",
+      "text": "Nuovo punto di ancoraggio temporale e politica di flip adattiva"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correzione sposta il punto di inizio dell'intervallo al momento in cui il frame host inizia il lavoro della CPU, esposto tramite una nuova chiamata `__DisplayStartHostFrame()` all'inizio del ciclo di esecuzione. Una finestra mobile di 250 ms tiene traccia del tempo reale del frame inclusi gli attese della GPU; se la media supera 1,2 intervalli di aggiornamento per frame, l'emulatore smette di saltare i flip e presenta ogni frame. Ciò impedisce il comportamento precedente in cui i flip saltati mettevano in coda diversi frame di lavoro della GPU che poi bloccavano l'emulazione tutti insieme, facendo aggiornare lo schermo solo poche volte al secondo e facendo arrivare l'audio a scatti."
+    },
+    {
+      "type": "heading",
+      "text": "Limiti di velocità e differenze tra backend"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il fast-forward skip-flip è ora limitato al 2000% (20× tempo reale) per le build regolari, mentre la modalità headless rimane senza limiti per i test automatizzati. La frequenza di flip è inoltre limitata a 60 Hz anche sui dispositivi Android a 120 Hz che segnalano una frequenza di aggiornamento più alta ma vengono richiesti di presentare a 60 Hz tramite `setFrameRate`, eliminando l'attesa di mezzo frame che in precedenza consumava tempo del frame host. Direct3D 11 non è interessato perché passa alla modalità di presentazione immediata invece di usare skip-flip."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto misurato e verifica"
+    },
+    {
+      "type": "paragraph",
+      "text": "Su un Galaxy S21 con Vulkan FIFO, un gioco leggero per la CPU raggiunge ora circa 440 vblank al secondo contro il guadagno quasi nullo precedente, mentre un titolo limitato dalla GPU migliora da 65 vblank con solo pochi aggiornamenti dello schermo a 68 vblank con ogni frame visualizzato. Su Windows con un monitor a 120 Hz, Vulkan FIFO passa da 240 al limite del 2000% (circa 1199 vblank), rispetto a 480 con mailbox. Gli utenti possono verificare la modifica abilitando il fast-forward in una configurazione FIFO e osservando una riproduzione più fluida e veloce senza i precedenti artefatti di stuttering o scoppi audio."
+    }
+  ]
+}

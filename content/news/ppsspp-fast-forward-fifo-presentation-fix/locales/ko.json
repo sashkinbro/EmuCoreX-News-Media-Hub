@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-fast-forward-fifo-presentation-fix",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP 고속 재생이 FIFO 프레젠테이션과 함께 제대로 작동합니다",
+  "summary": "스킵-플립 고속 재생 타이밍에 대한 수정으로 프레젠트 모드를 전환할 수 없는 Vulkan FIFO 및 기타 백엔드에서 고속 에뮬레이션을 사용할 수 있게 되었으며, GPU 바운드 게임을 위한 2000% 상한과 적응형 프레임 플리핑이 추가되었습니다.",
+  "heroAlt": "어두운 표면 위에 놓인 은색 PlayStation Portable 휴대용 기기, 화면에 홈브루 메뉴가 표시되어 있습니다.",
+  "searchKeywords": [
+    "PPSSPP (PPSSPP)",
+    "고속 재생 (fast-forward)",
+    "FIFO (FIFO)",
+    "Vulkan (Vulkan)",
+    "프레젠테이션 (presentation)",
+    "에뮬레이션 (emulation)",
+    "성능 (performance)"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "core": "코어"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP 풀 리퀘스트 #23498",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "고속 재생이 FIFO 프레젠테이션에서 멈춘 이유"
+    },
+    {
+      "type": "paragraph",
+      "text": "PPSSPP가 Vulkan FIFO 프레젠테이션으로 실행될 때 — \"낮은 지연 시간 디스플레이\"가 꺼져 있거나 런타임에 프레젠트 모드를 변경할 수 없는 백엔드에서 사용될 때 — 고속 재생 기능이 게임플레이를 거의 가속하지 못했습니다. 스킵-플립 로직은 마지막 허용된 플립부터 리프레시 간격을 측정했지만, 그 플립 이후의 프레젠트 호출이 거의 전체 vsync 동안 블록되었습니다. 다음 에뮬레이션 프레임이 완료될 무렵에는 간격이 이미 경과했으므로, 모든 프레임이 프레젠트되었고 에뮬레이터가 앞서 나가는 대신 vsync당 한 프레임으로 실행되었습니다. 메일박스 프레젠테이션은 블록하지 않기 때문에 이 문제를 피했지만, FIFO 사용자는 거의 속도 향상을 보지 못했습니다."
+    },
+    {
+      "type": "heading",
+      "text": "새로운 타이밍 앵커와 적응형 플립 정책"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 수정은 간격 시작점을 호스트 프레임이 CPU 작업을 시작하는 순간으로 이동시켰으며, 이는 런 루프 상단의 새로운 `__DisplayStartHostFrame()` 호출을 통해 노출됩니다. 롤링 250ms 윈도우가 GPU 대기를 포함한 실제 프레임 시간을 추적하며, 평균이 프레임당 1.2 리프레시 간격을 초과하면 에뮬레이터는 플립 스킵을 중단하고 모든 프레임을 프레젠트합니다. 이는 스킵된 플립이 여러 프레임의 GPU 작업을 큐에 넣었다가 한 번에 에뮬레이션을 멈추게 하여, 화면이 초당 몇 번만 업데이트되고 오디오가 버스트로 도착하던 이전 동작을 방지합니다."
+    },
+    {
+      "type": "heading",
+      "text": "속도 상한과 백엔드 차이"
+    },
+    {
+      "type": "paragraph",
+      "text": "스킵-플립 고속 재생은 이제 일반 빌드에서 2000%(실시간의 20배)로 상한이 정해지며, 헤드리스 모드는 자동화된 테스트를 위해 무제한으로 유지됩니다. 플립 속도는 또한 `setFrameRate`를 통해 60Hz로 프레젠트하도록 요청받지만 더 높은 재생 빈도를 보고하는 120Hz Android 기기에서도 60Hz로 제한되어, 이전에 호스트 프레임 시간을 소비하던 반 프레임 대기가 제거되었습니다. Direct3D 11은 스킵-플립 대신 즉시 프레젠트 모드로 전환하기 때문에 영향을 받지 않습니다."
+    },
+    {
+      "type": "heading",
+      "text": "측정된 영향 및 검증"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vulkan FIFO가 적용된 Galaxy S21에서, CPU 부하가 적은 게임은 이제 초당 약 440 vblank에 도달하여 이전의 거의 제로에 가까운 향상과 대조되며, GPU 바운드 타이틀은 화면 업데이트가 몇 번만 일어나던 65 vblank에서 모든 프레임이 표시되는 68 vblank로 개선되었습니다. 120Hz 모니터가 있는 Windows에서, Vulkan FIFO는 240에서 2000% 상한(약 1199 vblank)으로 뛰어올랐으며, 메일박스에서는 480이었습니다. 사용자는 FIFO 구성에서 고속 재생을 활성화하고 이전의 끊김이나 오디오 버스트 아티팩트 없이 더 부드럽고 빠른 재생을 관찰함으로써 변경 사항을 확인할 수 있습니다."
+    }
+  ]
+}

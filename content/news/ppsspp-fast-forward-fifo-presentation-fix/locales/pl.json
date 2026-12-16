@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-fast-forward-fifo-presentation-fix",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Fast-Forward Teraz Działa Poprawnie z Prezentacją FIFO",
+  "summary": "Naprawa czasowania fast-forwardu skip-flip sprawia, że emulacja wysokiej prędkości staje się używalna na Vulkan FIFO i innych backendach, które nie mogą przełączać trybów prezentacji, jednocześnie dodając limit 2000% i adaptacyjne odwracanie klatek dla gier ograniczanych przez GPU.",
+  "heroAlt": "Srebrna konsola PlayStation Portable spoczywająca na ciemnej powierzchni, jej ekran wyświetla menu homebrew.",
+  "searchKeywords": [
+    "PPSSPP",
+    "przewijanie",
+    "FIFO",
+    "Vulkan",
+    "prezentacja",
+    "emulacja",
+    "wydajność"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "core": "Rdzeń"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23498",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Dlaczego fast-forward zatrzymywał się na prezentacji FIFO"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gdy PPSSPP działa z prezentacją Vulkan FIFO — używaną, gdy „Niskie opóźnienia wyświetlania” jest wyłączone lub na backendach, które nie mogą zmieniać trybu prezentacji w czasie rzeczywistym — funkcja fast-forward ledwo przyspieszała rozgrywkę. Logika skip-flip mierzyła interwał odświeżania od ostatniego dozwolonego flipu, ale wywołanie present po tym flipie blokowało przez niemal pełny vsync. Kiedy następna emulowana klatka kończyła się, interwał już minął, więc każda klatka była prezentowana, a emulator działał z jedną klatką na vsync zamiast wyprzedzać. Prezentacja Mailbox unikała tego, ponieważ nie blokuje, ale użytkownicy FIFO widzieli prawie brak przyspieszenia."
+    },
+    {
+      "type": "heading",
+      "text": "Nowy punkt odniesienia czasowego i adaptacyjna polityka flipowania"
+    },
+    {
+      "type": "paragraph",
+      "text": "Naprawa przesuwa punkt startu interwału do momentu, gdy klatka hosta zaczyna pracę CPU, uwidacznioną poprzez nowe wywołanie `__DisplayStartHostFrame()` na samej górze pętli głównej. Okno przesuwne 250 ms śledzi rzeczywisty czas klatki wraz z oczekiwaniami GPU; jeśli średnia przekracza 1,2 interwały odświeżania na klatkę, emulator przestaje pomijać flipy i prezentuje każdą klatkę. To zapobiega poprzedniemu zachowaniu, w którym pomijane flipy stawiały w kolejce kilka klatek pracy GPU, które następnie zatrzymywały emulację naraz, powodując, że ekran aktualizował się tylko kilka razy na sekundę, a dźwięk przychodził w pęknięciach."
+    },
+    {
+      "type": "heading",
+      "text": "Limity prędkości i różnice backendów"
+    },
+    {
+      "type": "paragraph",
+      "text": "Fast-forward skip-flip jest teraz ograniczony do 2000% (20× czasu rzeczywistego) dla zwykłych kompilacji, podczas gdy tryb headless pozostaje bez limitu do testów automatycznych. Częstotliwość flipowania jest również ograniczona do 60 Hz nawet na urządzeniach Android 120 Hz, które zgłaszają wyższą częstotliwość odświeżania, ale są proszone o prezentację w 60 Hz przez `setFrameRate`, eliminując półklatkowe oczekiwanie, które wcześniej zużywało czas klatki hosta. Direct3D 11 nie jest dotknięty, ponieważ przełącza się na tryb natychmiastowej prezentacji zamiast używać skip-flip."
+    },
+    {
+      "type": "heading",
+      "text": "Zmierzony wpływ i weryfikacja"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na Galaxy S21 z Vulkan FIFO, gra lekka dla CPU teraz osiąga około 440 vblanks na sekundę w porównaniu do poprzedniego prawie zerowego zysku, podczas gdy gra ograniczona przez GPU poprawia się z 65 vblanks z tylko kilkoma aktualizacjami ekranu do 68 vblanks z każdą wyświetloną klatką. Na Windows z monitorem 120 Hz, Vulkan FIFO skacze z 240 do limitu 2000% (ok. 1199 vblanks), w porównaniu do 480 z mailbox. Użytkownicy mogą zweryfikować zmianę, włączając fast-forward w konfiguracji FIFO i obserwując płynniejsze, szybsze odtwarzanie bez poprzedniego zacinaniu się lub artefaktów dźwiękowych w pęknięciach."
+    }
+  ]
+}

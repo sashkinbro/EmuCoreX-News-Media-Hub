@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-fast-forward-fifo-presentation-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Fast-Forward nyní správně funguje s prezentací FIFO",
+  "summary": "Oprava časování skip-flip rychlého předspuštění umožňuje použití vysokorychlostní emulace na Vulkan FIFO a dalších backendech, které nemohou přepínat prezentační režimy, a přidává limit 2000 % a adaptivní přeskakování snímků pro hry náročné na GPU.",
+  "heroAlt": "Stříbrná ruková konzole PlayStation Portable ležící na tmavém povrchu, její obrazovka ukazuje homebrew menu.",
+  "searchKeywords": [
+    "PPSSPP",
+    "rychlé předspuštění",
+    "FIFO",
+    "Vulkan",
+    "prezentace",
+    "emulace",
+    "výkon"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "core": "Jádro"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23498",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Proč se rychlé předspuštění zaseklo při prezentaci FIFO"
+    },
+    {
+      "type": "paragraph",
+      "text": "Když PPSSPP běží s prezentací Vulkan FIFO – používané, když je „Low latency display“ vypnuté nebo na backendech, které nemohou za běhu změnit režim prezentace – funkce rychlého předspuštění skoro nezrychlila hru. Logika skip-flip měřila interval obnovy od posledního povoleného flipu, ale volání present po tomto flipu blokuje téměř celý vsync. Když byl dokončen další emulovaný snímek, interval již uplynul, takže každý snímek byl prezentován a emulátor běžel rychlostí jednoho snímku za vsync místo aby předběhl. Prezentace Mailbox tento problém vyhnula, protože neblokuje, ale uživatelé FIFO viděli skoro žádné zrychlení."
+    },
+    {
+      "type": "heading",
+      "text": "Nový časový kotva a adaptivní politika flipů"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oprava posouvá počáteční bod intervalu na moment, kdy hostitelský snímek začne práci CPU, což je vystaveno novým voláním `__DisplayStartHostFrame()` na vrcholku běhové smyčky. Posuvné okno 250 ms sleduje skutečný čas snímku včetně čekání na GPU; pokud průměr překročí 1,2 intervaly obnovy na snímek, emulátor přestane přeskočovat flipy a prezentuje každý snímek. To zabraňuje předchozímu chování, kdy přeskočené flipy zařadily do fronty několik snímků GPU práce, která pak najednou zasekla emulaci, což způsobilo, že se obrazovka aktualizovala jen několikrát za vteřinu a zvuk přicházel v burstách."
+    },
+    {
+      "type": "heading",
+      "text": "Omezení rychlosti a rozdíly backendů"
+    },
+    {
+      "type": "paragraph",
+      "text": "Rychlé předspuštění skip-flip je nyní omezeno na 2000 % (20× reálný čas) pro běžné sestavení, zatímco headless režim zůstává neomezený pro automatizované testování. Rychlost flipů je také omezena na 60 Hz i na 120 Hz Android zařízeních, která hlásí vyšší obnovovací frekvenci, ale jsou požádána o prezentaci 60 Hz přes `setFrameRate`, čímž se eliminuje půl-snímkové čekání, které dříve spotřebovávalo čas hostitelského snímku. Direct3D 11 není ovlivněn, protože přepíná do okamžitého režimu prezentace místo používání skip-flip."
+    },
+    {
+      "type": "heading",
+      "text": "Naměřený dopad a ověření"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na Galaxy S21 s Vulkan FIFO nyní CPU-nenáročná hra dosahuje přibližně 440 vblanků za vteřinu oproti předchozímu skoro nulovému zisku, zatímco GPU-nenáročný titul se zlepšuje z 65 vblanků s jen několika aktualizacemi obrazovky na 68 vblanků se zobrazením každého snímku. Na Windows s 120 Hz monitorem Vulkan FIFO skáče z 240 na limit 2000 % (asi 1199 vblanků), ve srovnání s 480 u mailboxu. Uživatelé mohou změnu ověřit povolením rychlého předspuštění v konfiguraci FIFO a pozorováním plynulejšího, rychlejšího přehrávání bez předchozích stutteringu nebo artefaktů zvukových burstů."
+    }
+  ]
+}

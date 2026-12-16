@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-fast-forward-fifo-presentation-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP 快进现在可在 FIFO 呈现模式下正常工作",
+  "summary": "针对跳帧快进时序的修复使高速仿真可在 Vulkan FIFO 及其他无法切换呈现模式的后端上使用，同时增加了 2000% 上限和针对 GPU 受限游戏的自适应帧翻转。",
+  "heroAlt": "一台银色的 PlayStation Portable 掌机放置在深色表面上，屏幕显示着自制菜单。",
+  "searchKeywords": [
+    "PPSSPP",
+    "快进",
+    "fast-forward",
+    "FIFO",
+    "Vulkan",
+    "呈现",
+    "presentation",
+    "仿真",
+    "emulation",
+    "性能"
+  ],
+  "categoryLabels": {
+    "emulation": "仿真",
+    "core": "核心"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP 拉取请求 #23498",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "为何快进在 FIFO 呈现模式下停滞"
+    },
+    {
+      "type": "paragraph",
+      "text": "当 PPSSPP 使用 Vulkan FIFO 呈现模式运行时 —— 即关闭“低延迟显示”或在无法在运行时切换呈现模式的后端上 —— 快进功能几乎无法加速游戏。跳帧逻辑从上一次允许的翻转测量刷新间隔，但该翻转后的呈现调用会阻塞近一个完整的垂直同步周期。等到下一帧仿真完成时，间隔已过，因此每一帧都会被呈现，仿真器以每垂直同步一帧的速度运行，而非加速前进。邮箱呈现模式避免了此问题，因为它不阻塞，但 FIFO 用户几乎看不到加速效果。"
+    },
+    {
+      "type": "heading",
+      "text": "新的时序锚点与自适应翻转策略"
+    },
+    {
+      "type": "paragraph",
+      "text": "修复将间隔起点移至主机帧开始 CPU 工作的时刻，通过运行循环顶部的新 `__DisplayStartHostFrame()` 调用暴露。一个 250 毫秒的滚动窗口跟踪包含 GPU 等待在内的真实帧时间；若平均值超过每帧 1.2 个刷新间隔，仿真器将停止跳过翻转并呈现每一帧。这防止了先前的行为：跳过的翻转将多帧 GPU 工作排队，随后一次性阻塞仿真，导致屏幕每秒仅更新几次且音频以突发形式到达。"
+    },
+    {
+      "type": "heading",
+      "text": "速度上限与后端差异"
+    },
+    {
+      "type": "paragraph",
+      "text": "常规构建的跳帧快进现限制在 2000%（20 倍实时），而无头模式保持无上限以供自动化测试。翻转速率也被限制在 60 Hz，即使在报告更高刷新率但通过 `setFrameRate` 被要求以 60 Hz 呈现的 120 Hz Android 设备上，消除了先前消耗主机帧时间的半帧等待。Direct3D 11 不受影响，因为它切换到即时呈现模式而非使用跳帧。"
+    },
+    {
+      "type": "heading",
+      "text": "实测影响与验证"
+    },
+    {
+      "type": "paragraph",
+      "text": "在搭载 Vulkan FIFO 的 Galaxy S21 上，一款 CPU 负载轻的游戏现可达到约 440 个垂直消隐/秒，而此前增益近乎为零；一款 GPU 受限游戏从仅有几次屏幕更新的 65 vblanks 提升至每帧均显示的 68 vblanks。在配备 120 Hz 显示器的 Windows 上，Vulkan FIFO 从 240 跃升至 2000% 上限（约 1199 vblanks），而邮箱模式为 480。用户可在 FIFO 配置下启用快进，观察播放是否更流畅、更快，且无先前的卡顿或音频突发伪影，以验证该变更。"
+    }
+  ]
+}

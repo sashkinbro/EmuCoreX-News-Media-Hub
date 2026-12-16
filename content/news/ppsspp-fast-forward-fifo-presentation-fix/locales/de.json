@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-fast-forward-fifo-presentation-fix",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP-Vorlauf funktioniert jetzt ordnungsgemäß mit FIFO-Präsentation",
+  "summary": "Eine Korrektur für die Skip-Flip-Vorlauf-Zeitsteuerung macht High-Speed-Emulation auf Vulkan FIFO und anderen Backends nutzbar, die keine Präsentationsmodi wechseln können, während eine 2000%-Obergrenze und adaptives Frame-Flipping für GPU-lastige Spiele hinzugefügt werden.",
+  "heroAlt": "Ein silberner PlayStation Portable Handheld ruht auf einer dunklen Oberfläche, sein Bildschirm zeigt ein Homebrew-Menü.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vorlauf",
+    "FIFO",
+    "Vulkan",
+    "Präsentation",
+    "Emulation",
+    "Leistung"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Kern"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP Pull Request #23498",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Warum der Vorlauf bei FIFO-Präsentation stockte"
+    },
+    {
+      "type": "paragraph",
+      "text": "Wenn PPSSPP mit Vulkan FIFO-Präsentation läuft — verwendet, wenn \"Low latency display\" deaktiviert ist oder auf Backends, die den Präsentationsmodus zur Laufzeit nicht ändern können — beschleunigt die Vorlauf-Funktion das Gameplay kaum. Die Skip-Flip-Logik maß das Refresh-Intervall vom letzten erlaubten Flip, aber der Present-Aufruf nach diesem Flip blockiert für fast ein vollständiges VSync. Bis der nächste emulierte Frame fertig war, war das Intervall bereits verstrichen, sodass jeder Frame präsentiert wurde und der Emulator mit einem Frame pro VSync lief, anstatt vorauszueilen. Mailbox-Präsentation vermied dies, da sie nicht blockiert, aber FIFO-Nutzer sahen fast keine Beschleunigung."
+    },
+    {
+      "type": "heading",
+      "text": "Neuer Zeitanker und adaptive Flip-Richtlinie"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Korrektur verschiebt den Intervall-Startpunkt auf den Moment, in dem der Host-Frame die CPU-Arbeit beginnt, offengelegt durch einen neuen `__DisplayStartHostFrame()`-Aufruf am Anfang der Run-Loop. Ein rollierendes 250-ms-Fenster verfolgt die tatsächliche Frame-Zeit einschließlich GPU-Wartezeiten; wenn der Durchschnitt 1,2 Refresh-Intervalle pro Frame übersteigt, stoppt der Emulator das Überspringen von Flips und präsentiert jeden Frame. Dies verhindert das vorherige Verhalten, bei dem übersprungene Flips mehrere Frames GPU-Arbeit in die Warteschlange stellten, die die Emulation dann auf einmal blockierten, wodurch der Bildschirm nur wenige Male pro Sekunde aktualisiert wurde und Audio in Stücken eintraf."
+    },
+    {
+      "type": "heading",
+      "text": "Geschwindigkeitsbegrenzungen und Backend-Unterschiede"
+    },
+    {
+      "type": "paragraph",
+      "text": "Skip-Flip-Vorlauf ist jetzt in regulären Builds auf 2000 % (20× Echtzeit) begrenzt, während der Headless-Modus für automatisierte Tests unbegrenzt bleibt. Die Flip-Rate ist auch auf 60 Hz begrenzt, selbst auf 120-Hz-Android-Geräten, die eine höhere Refresh-Rate melden, aber aufgefordert werden, über `setFrameRate` mit 60 Hz zu präsentieren, wodurch das halbe-Frame-Warten eliminiert wird, das zuvor Host-Frame-Zeit verbrauchte. Direct3D 11 ist unbeeinflusst, da es in den Immediate-Present-Modus wechselt, anstatt Skip-Flip zu verwenden."
+    },
+    {
+      "type": "heading",
+      "text": "Gemessene Auswirkungen und Verifizierung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Auf einem Galaxy S21 mit Vulkan FIFO erreicht ein CPU-leichtes Spiel jetzt etwa 440 VBlanks pro Sekunde gegenüber dem vorherigen nahezu null Gewinn, während ein GPU-lastiger Titel von 65 VBlanks mit nur wenigen Bildschirmaktualisierungen auf 68 VBlanks mit jeder angezeigten Frame verbessert wird. Unter Windows mit einem 120-Hz-Monitor springt Vulkan FIFO von 240 auf die 2000%-Obergrenze (etwa 1199 VBlanks), verglichen mit 480 bei Mailbox. Nutzer können die Änderung verifizieren, indem sie Vorlauf in einer FIFO-Konfiguration aktivieren und eine flüssigere, schnellere Wiedergabe ohne das vorherige Stottern oder Audio-Burst-Artefakte beobachten."
+    }
+  ]
+}
