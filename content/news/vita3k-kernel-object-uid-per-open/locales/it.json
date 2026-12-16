@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-object-uid-per-open",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Gli oggetti kernel di Vita3K ora assegnano UID univoci per ogni chiamata di apertura",
+  "summary": "L'apertura di un oggetto kernel per nome ora restituisce un UID distinto invece di riutilizzare l'UID del creatore. Gli oggetti persistono finché l'ultimo UID non viene chiuso, replicando il comportamento reale di PlayStation Vita per eventi, pipe di messaggi, timer e variabili di condizione.",
+  "heroAlt": "Console portatile PlayStation Vita con schermo che mostra il menu homebrew",
+  "searchKeywords": [
+    "Vita3K",
+    "kernel",
+    "UID",
+    "oggetto",
+    "apertura",
+    "compatibilità",
+    "accuratezza emulazione"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4649",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Perché la condivisione degli UID precedente rompeva la compatibilità"
+    },
+    {
+      "type": "paragraph",
+      "text": "In precedenza, quando un gioco apriva un oggetto kernel per nome — ad esempio un flag di evento, una pipe di messaggi o un timer — Vita3K restituiva lo stesso UID che aveva ricevuto il creatore originale. Ciò significava che più handle puntavano a una singola voce UID, quindi la chiusura di un handle poteva distruggere prematuramente l'oggetto o causare la segnalazione dell'identificatore errato da parte delle query di informazioni. Diversi autotest fallivano perché si aspettavano che ogni apertura producesse un nuovo UID con il bit di attributo 'opened' 0x80000 impostato, e perché le operazioni di attesa su più handle dello stesso oggetto dovrebbero segnalare il primo UID nell'elenco del chiamante. La discrepanza causava bug sottili nei titoli che si basano su cicli di vita precisi degli handle e sulla segnalazione degli UID."
+    },
+    {
+      "type": "heading",
+      "text": "Come funziona il nuovo sistema UID per apertura"
+    },
+    {
+      "type": "paragraph",
+      "text": "La tabella degli oggetti kernel ora tiene traccia di un conteggio degli handle e di una parola di attributi per ogni UID. La creazione di un oggetto aggiunge il primo UID (l'UID 'creante'). Ogni apertura riuscita inserisce un nuovo UID contrassegnato con l'attributo opened (0x80000). Le chiamate delete consumano solo l'UID creante; le chiamate close consumano solo un UID opened — eccetto per le applicazioni compilate per software di sistema precedenti alla 3.10, dove entrambe le chiamate possono accettare qualsiasi UID, e per le variabili di condizione dove entrambe le chiamate accettano qualsiasi UID. La callback on_delete dell'oggetto viene eseguita una sola volta, quando l'ultimo UID scompare. Eventi, pipe di messaggi e timer inviano le loro notifiche di delete, close e open nel momento in cui viene eseguita la rispettiva chiamata, anche se altri UID mantengono ancora in vita l'oggetto. L'eliminazione del timer ferma immediatamente il timer; tutti gli UID rimanenti restituiscono quindi UNKNOWN_TIMER_ID, e le attese terminano solo quando l'ultimo UID è sparito."
+    },
+    {
+      "type": "heading",
+      "text": "Cosa noteranno giocatori e sviluppatori"
+    },
+    {
+      "type": "paragraph",
+      "text": "I giochi che aprono lo stesso oggetto kernel più volte — un pattern comune per la sincronizzazione inter-thread — ora vedranno valori UID corretti in sceKernelGetEventFlagInfo, sceKernelGetCondInfo e chiamate info simili. Le operazioni di attesa su più handle dello stesso evento riporteranno il primo UID passato dal chiamante, replicando il comportamento hardware. La suite di autotest riflette il miglioramento: msgpipe_open_close_bits e multi_events_two_handles sono passati da fail a pass, confermando che gli UID opened mantengono le pipe in vita dopo il delete del creatore e che UID distinti vengono restituiti per ogni apertura. I gap noti rimanenti includono il test msgpipe_open_limit, che fallisce ancora perché l'opzione open-limit durante la creazione non è ancora applicata."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e casi limite rimanenti"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gli sviluppatori possono verificare la modifica eseguendo gli autotest aggiornati (tools/autotests/expectations.txt) e controllando che i test ora passanti rimangano verdi. Il gate della versione firmware (objects.any_uid_kind) garantisce che i titoli legacy compilati per software di sistema pre-3.10 mantengano la semantica UID più permissiva precedente. Le variabili di condizione rimangono un caso speciale in cui sia delete che close accettano qualsiasi UID. I lavori futuri dovrebbero affrontare l'applicazione del limite di apertura delle msgpipe e verificare altri tipi di oggetti kernel per requisiti simili di UID per apertura."
+    }
+  ]
+}

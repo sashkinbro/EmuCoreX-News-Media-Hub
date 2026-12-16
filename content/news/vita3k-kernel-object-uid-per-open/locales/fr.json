@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-object-uid-per-open",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Les objets noyau de Vita3K attribuent désormais des UID uniques par appel d'ouverture",
+  "summary": "L'ouverture d'un objet noyau par son nom renvoie désormais un UID distinct au lieu de réutiliser l'UID du créateur. Les objets persistent jusqu'à la fermeture de leur dernier UID, reproduisant le comportement réel de la PlayStation Vita pour les événements, les tubes de messages, les minuteurs et les variables de condition.",
+  "heroAlt": "Console portable PlayStation Vita avec un écran affichant le menu homebrew",
+  "searchKeywords": [
+    "Vita3K",
+    "noyau",
+    "UID",
+    "objet",
+    "ouverture",
+    "compatibilité",
+    "précision d'émulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "core": "Cœur"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4649",
+    "implementation": "Correctif et revue"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Pourquoi l'ancien partage d'UID cassait la compatibilité"
+    },
+    {
+      "type": "paragraph",
+      "text": "Auparavant, lorsqu'un jeu ouvrait un objet noyau par son nom — tel qu'un drapeau d'événement, un tube de message ou un minuteur — Vita3K renvoyait le même UID que celui reçu par le créateur original. Cela signifiait que plusieurs poignées pointaient vers une seule entrée d'UID, de sorte que la fermeture d'une poignée pouvait détruire prématurément l'objet ou amener les requêtes d'information à signaler un identifiant incorrect. Plusieurs autotests échouaient car ils s'attendaient à ce que chaque ouverture produise un UID neuf avec le bit d'attribut « ouvert » 0x80000 défini, et parce que les opérations d'attente sur plusieurs poignées du même objet devraient signaler le premier UID dans la liste de l'appelant. Cette inadéquation provoquait des bogues subtils dans les titres qui dépendent de durées de vie précises des poignées et du signalement d'UID."
+    },
+    {
+      "type": "heading",
+      "text": "Comment fonctionne le nouveau système d'UID par ouverture"
+    },
+    {
+      "type": "paragraph",
+      "text": "La table des objets noyau suit désormais un compteur de poignées et un mot d'attribut pour chaque UID. La création d'un objet ajoute le premier UID (l'UID « créateur »). Chaque ouverture réussie insère un nouvel UID marqué avec l'attribut ouvert (0x80000). Les appels de suppression ne consomment que l'UID créateur ; les appels de fermeture ne consomment qu'un UID ouvert — sauf pour les applications conçues pour un logiciel système antérieur à 3.10, où l'un ou l'autre appel peut prendre n'importe quel UID, et pour les variables de condition où les deux appels acceptent n'importe quel UID. Le rappel on_delete de l'objet s'exécute une seule fois, lorsque le dernier UID disparaît. Les événements, les tubes de messages et les minuteurs publient leurs notifications de suppression, de fermeture et d'ouverture au moment où l'appel respectif s'exécute, même si d'autres UID maintiennent encore l'objet en vie. La suppression du minuteur l'arrête immédiatement ; tous les UID restants renvoient alors UNKNOWN_TIMER_ID, et les attentes ne se terminent que lorsque le dernier UID a disparu."
+    },
+    {
+      "type": "heading",
+      "text": "Ce que les joueurs et les développeurs remarqueront"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les jeux qui ouvrent le même objet noyau plusieurs fois — un motif courant pour la synchronisation inter-thread — verront désormais des valeurs d'UID correctes dans sceKernelGetEventFlagInfo, sceKernelGetCondInfo et les appels d'information similaires. Les opérations d'attente sur plusieurs poignées du même événement signaleront le premier UID passé par l'appelant, reproduisant le comportement matériel. La suite d'autotests reflète l'amélioration : msgpipe_open_close_bits et multi_events_two_handles sont passés de l'échec à la réussite, confirmant que les UID ouverts maintiennent les tubes en vie après la suppression du créateur et que des UID distincts sont renvoyés pour chaque ouverture. Les lacunes connues restantes incluent le test msgpipe_open_limit, qui échoue encore car l'option de limite d'ouverture lors de la création n'est pas encore appliquée."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et cas limites restants"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les développeurs peuvent vérifier le changement en exécutant les autotests mis à jour (tools/autotests/expectations.txt) et en vérifiant que les tests nouvellement réussis restent verts. La barrière de version du firmware (objects.any_uid_kind) garantit que les titres anciens conçus pour un logiciel système antérieur à 3.10 conservent l'ancienne sémantique d'UID plus permissive. Les variables de condition restent un cas particulier où à la fois la suppression et la fermeture acceptent n'importe quel UID. Les travaux futurs devraient s'attaquer à l'application de la limite d'ouverture des msgpipe et auditer les autres types d'objets noyau pour des exigences similaires d'UID par ouverture."
+    }
+  ]
+}

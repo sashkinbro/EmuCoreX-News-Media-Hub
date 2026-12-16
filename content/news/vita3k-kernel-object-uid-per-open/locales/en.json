@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-object-uid-per-open",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Kernel Objects Now Assign Unique UIDs Per Open Call",
+  "summary": "Opening a kernel object by name now returns a distinct UID instead of reusing the creator's UID. Objects persist until their last UID is closed, matching real PlayStation Vita behavior for events, message pipes, timers, and condition variables.",
+  "heroAlt": "PlayStation Vita handheld console with screen showing homebrew menu",
+  "searchKeywords": [
+    "Vita3K",
+    "kernel",
+    "UID",
+    "object",
+    "open",
+    "compatibility",
+    "emulation accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4649",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Why the old UID sharing broke compatibility"
+    },
+    {
+      "type": "paragraph",
+      "text": "Previously, when a game opened a kernel object by name — such as an event flag, message pipe, or timer — Vita3K returned the same UID that the original creator received. This meant multiple handles pointed to a single UID entry, so closing one handle could prematurely destroy the object or cause info queries to report the wrong identifier. Several autotests failed because they expected each open to yield a fresh UID with the 0x80000 'opened' attribute bit set, and because wait operations on multiple handles of the same object should report the first UID in the caller's list. The mismatch caused subtle bugs in titles that rely on precise handle lifetimes and UID reporting."
+    },
+    {
+      "type": "heading",
+      "text": "How the new per-open UID system works"
+    },
+    {
+      "type": "paragraph",
+      "text": "The kernel object table now tracks a handle count and an attribute word for every UID. Creating an object adds the first UID (the 'creating' UID). Each successful open inserts a new UID marked with the opened attribute (0x80000). Delete calls consume only the creating UID; close calls consume only an opened UID — except for applications built for system software older than 3.10, where either call may take any UID, and for condition variables where both calls accept any UID. The object's on_delete callback runs once, when the last UID disappears. Events, message pipes, and timers post their delete, close, and open notifications at the moment the respective call executes, even if other UIDs still keep the object alive. Timer deletion stops the timer immediately; all remaining UIDs then return UNKNOWN_TIMER_ID, and waits only end when the final UID is gone."
+    },
+    {
+      "type": "heading",
+      "text": "What players and developers will notice"
+    },
+    {
+      "type": "paragraph",
+      "text": "Games that open the same kernel object multiple times — a common pattern for inter-thread synchronization — will now see correct UID values in sceKernelGetEventFlagInfo, sceKernelGetCondInfo, and similar info calls. Wait operations on multiple handles of the same event will report the first UID the caller passed, matching hardware behavior. The autotest suite reflects the improvement: msgpipe_open_close_bits and multi_events_two_handles switched from fail to pass, confirming that opened UIDs keep pipes alive after the creator's delete and that distinct UIDs are returned for each open. Remaining known gaps include the msgpipe_open_limit test, which still fails because the open-limit option during creation is not yet enforced."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and remaining edge cases"
+    },
+    {
+      "type": "paragraph",
+      "text": "Developers can verify the change by running the updated autotests (tools/autotests/expectations.txt) and checking that the newly passing tests stay green. The firmware-version gate (objects.any_uid_kind) ensures legacy titles built for pre-3.10 system software retain the older, more permissive UID semantics. Condition variables remain a special case where both delete and close accept any UID. Future work should address the msgpipe open limit enforcement and audit other kernel object types for similar per-open UID requirements."
+    }
+  ]
+}

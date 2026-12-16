@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-object-uid-per-open",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K-Kernelobjekte weisen nun pro Open-Aufruf eindeutige UIDs zu",
+  "summary": "Das Öffnen eines Kernelobjekts per Name gibt nun eine eindeutige UID zurück, anstatt die UID des Erstellers wiederzuverwenden. Objekte bleiben so lange bestehen, bis ihre letzte UID geschlossen wird, was dem Verhalten der echten PlayStation Vita für Events, Message Pipes, Timer und Condition Variables entspricht.",
+  "heroAlt": "PlayStation Vita Handheld-Konsole mit Bildschirm, der Homebrew-Menü anzeigt",
+  "searchKeywords": [
+    "Vita3K",
+    "Kernel",
+    "UID",
+    "Objekt",
+    "open",
+    "Kompatibilität",
+    "Emulationsgenauigkeit",
+    "kernel",
+    "object",
+    "compatibility"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Kern"
+  },
+  "sourceLabels": {
+    "change": "Vita3K Pull Request #4649",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Warum die alte UID-Weitergabe die Kompatibilität brach"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bisher gab Vita3K beim Öffnen eines Kernelobjekts per Name – etwa eines Event Flags, einer Message Pipe oder eines Timers – dieselbe UID zurück, die der ursprüngliche Ersteller erhalten hatte. Das bedeutete, dass mehrere Handles auf einen einzigen UID-Eintrag zeigten, sodass das Schließen eines Handles das Objekt vorzeitig zerstören oder dazu führen konnte, dass Info-Abfragen die falsche Kennung meldeten. Mehrere Autotests schlugen fehl, weil sie erwarteten, dass jeder Open-Aufruf eine frische UID mit dem gesetzten 0x80000-Attributbit ‚opened‘ liefert, und weil Warteoperationen auf mehreren Handles desselben Objekts die erste UID in der Liste des Aufrufers melden sollten. Die Diskrepanz verursachte subtile Fehler in Titeln, die auf präzise Handle-Lebenszeiten und UID-Meldungen angewiesen sind."
+    },
+    {
+      "type": "heading",
+      "text": "Wie das neue UID-pro-Open-System funktioniert"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Kernelobjekttabelle verfolgt nun für jede UID eine Handle-Anzahl und ein Attributwort. Das Erstellen eines Objekts fügt die erste UID hinzu (die ‚erstellende‘ UID). Jeder erfolgreiche Open fügt eine neue UID ein, die mit dem opened-Attribut (0x80000) markiert ist. Delete-Aufrufe verbrauchen nur die erstellende UID; Close-Aufrufe verbrauchen nur eine opened-UID – ausgenommen bei Anwendungen, die für Systemsoftware älter als 3.10 gebaut wurden, wo jeder Aufruf jede UID akzeptieren darf, und bei Condition Variables, wo beide Aufrufe jede UID akzeptieren. Der on_delete-Callback des Objekts wird einmal ausgeführt, wenn die letzte UID verschwindet. Events, Message Pipes und Timer senden ihre Delete-, Close- und Open-Benachrichtigungen im Moment der jeweiligen Ausführung, selbst wenn andere UIDs das Objekt noch am Leben erhalten. Das Löschen eines Timers stoppt diesen sofort; alle verbleibenden UIDs geben dann UNKNOWN_TIMER_ID zurück, und Wartevorgänge enden erst, wenn die letzte UID verschwunden ist."
+    },
+    {
+      "type": "heading",
+      "text": "Was Spieler und Entwickler bemerken werden"
+    },
+    {
+      "type": "paragraph",
+      "text": "Spiele, die dasselbe Kernelobjekt mehrmals öffnen – ein gängiges Muster für die Thread-übergreifende Synchronisation – sehen nun korrekte UID-Werte in sceKernelGetEventFlagInfo, sceKernelGetCondInfo und ähnlichen Info-Aufrufen. Warteoperationen auf mehreren Handles desselben Events melden die erste UID, die der Aufrufer übergeben hat, passend zum Hardwareverhalten. Die Autotest-Suite spiegelt die Verbesserung wider: msgpipe_open_close_bits und multi_events_two_handles wechselten von fail zu pass, was bestätigt, dass opened-UIDs Pipes nach dem Delete des Erstellers am Leben erhalten und dass für jeden Open unterschiedliche UIDs zurückgegeben werden. Bekannte verbleibende Lücken umfassen den msgpipe_open_limit-Test, der weiterhin fehlschlägt, weil die open-limit-Option bei der Erstellung noch nicht erzwungen wird."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikation und verbleibende Randfälle"
+    },
+    {
+      "type": "paragraph",
+      "text": "Entwickler können die Änderung verifizieren, indem sie die aktualisierten Autotests ausführen (tools/autotests/expectations.txt) und prüfen, dass die neu bestandenen Tests grün bleiben. Das Firmware-Version-Gate (objects.any_uid_kind) stellt sicher, dass Legacy-Titel, die für Pre-3.10-Systemsoftware gebaut wurden, die ältere, permissivere UID-Semantik behalten. Condition Variables bleiben ein Sonderfall, bei dem sowohl Delete als auch Close jede UID akzeptieren. Zukünftige Arbeit sollte die Durchsetzung des msgpipe-Open-Limits angehen und andere Kernelobjekttypen auf ähnliche Pro-Open-UID-Anforderungen prüfen."
+    }
+  ]
+}

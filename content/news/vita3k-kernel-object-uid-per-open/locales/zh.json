@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-object-uid-per-open",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K 内核对象现在为每次打开调用分配唯一 UID",
+  "summary": "按名称打开内核对象现在会返回一个不同的 UID，而不是重用创建者的 UID。对象会持续存在直到其最后一个 UID 被关闭，这与真实 PlayStation Vita 在事件、消息管道、定时器和条件变量上的行为相匹配。",
+  "heroAlt": "屏幕显示自制菜单的 PlayStation Vita 掌上游戏机",
+  "searchKeywords": [
+    "Vita3K",
+    "内核",
+    "UID",
+    "对象",
+    "打开",
+    "兼容性",
+    "模拟准确性",
+    "kernel",
+    "object",
+    "open"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "core": "核心"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 拉取请求 #4649",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "旧版 UID 共享为何破坏兼容性"
+    },
+    {
+      "type": "paragraph",
+      "text": "以前，当游戏按名称打开内核对象（如事件标志、消息管道或定时器）时，Vita3K 会返回与原始创建者接收到的相同 UID。这意味着多个句柄指向同一个 UID 条目，因此关闭一个句柄可能会过早销毁对象，或导致信息查询报告错误的标识符。有几个自动测试失败，因为它们期望每次打开都产生一个带有 0x80000“已打开”属性位的新 UID，并且同一对象的多个句柄上的等待操作应报告调用者列表中的第一个 UID。这种不匹配导致依赖精确句柄生命周期和 UID 报告的标题出现微妙的错误。"
+    },
+    {
+      "type": "heading",
+      "text": "新的每次打开 UID 系统如何工作"
+    },
+    {
+      "type": "paragraph",
+      "text": "内核对象表现在会为每个 UID 跟踪句柄计数和属性字。创建对象会添加第一个 UID（“创建” UID）。每次成功打开都会插入一个标记为已打开属性（0x80000）的新 UID。删除调用仅消耗创建 UID；关闭调用仅消耗已打开 UID —— 除非是针对 3.10 版本之前的系统软件构建的应用程序，这种情况下任一调用都可接受任何 UID，以及条件变量的情况，删除和关闭调用都接受任何 UID。对象的 on_delete 回调仅运行一次，即在最后一个 UID 消失时。事件、消息管道和定时器会在相应调用执行的那一刻发布其删除、关闭和打开通知，即使其他 UID 仍使对象保持存活。定时器删除会立即停止定时器；此后所有剩余 UID 都返回 UNKNOWN_TIMER_ID，等待仅在最后一个 UID 消失时结束。"
+    },
+    {
+      "type": "heading",
+      "text": "玩家和开发者将注意到的变化"
+    },
+    {
+      "type": "paragraph",
+      "text": "多次打开同一内核对象的游戏（这是线程间同步的常见模式）现在将在 sceKernelGetEventFlagInfo、sceKernelGetCondInfo 等信息调用中看到正确的 UID 值。同一事件的多个句柄上的等待操作将报告调用者传递的第一个 UID，这与硬件行为相匹配。自动测试套件反映了这一改进：msgpipe_open_close_bits 和 multi_events_two_handles 从失败变为通过，确认了已打开的 UID 在创建者删除后仍保持管道存活，且每次打开都返回不同的 UID。剩余的已知问题包括 msgpipe_open_limit 测试，它仍然失败，因为创建时的 open-limit 选项尚未强制执行。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与剩余边缘情况"
+    },
+    {
+      "type": "paragraph",
+      "text": "开发者可以通过运行更新后的自动测试（tools/autotests/expectations.txt）并检查新通过的测试保持绿色来验证此更改。固件版本门控（objects.any_uid_kind）确保为 3.10 版本前系统软件构建的旧版标题保留旧的、更宽松的 UID 语义。条件变量仍是一个特殊情况，其中删除和关闭都接受任何 UID。未来的工作应解决 msgpipe 打开限制的强制执行，并审核其他内核对象类型是否有类似的每次打开 UID 需求。"
+    }
+  ]
+}

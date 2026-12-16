@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-object-uid-per-open",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Objek Kernel Vita3K Sekarang Menetapkan UID Unik Per Panggilan Open",
+  "summary": "Membuka objek kernel berdasarkan nama kini mengembalikan UID yang berbeda alih-alih menggunakan kembali UID pembuat. Objek bertahan hingga UID terakhirnya ditutup, mencerminkan perilaku PlayStation Vita asli untuk event, message pipe, timer, dan variabel kondisi.",
+  "heroAlt": "Konsol genggam PlayStation Vita dengan layar menampilkan menu homebrew",
+  "searchKeywords": [
+    "Vita3K",
+    "kernel",
+    "UID",
+    "objek",
+    "buka",
+    "kompatibilitas",
+    "akurasi emulasi"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "core": "Inti"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4649",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mengapa Berbagi UID Lama Merusak Kompatibilitas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sebelumnya, ketika sebuah game membuka objek kernel berdasarkan nama — seperti bendera event, message pipe, atau timer — Vita3K mengembalikan UID yang sama yang diterima oleh pembuat asli. Artinya beberapa handle menunjuk ke entri UID tunggal, sehingga menutup satu handle bisa menghancurkan objek sebelum waktunya atau menyebabkan kueri info melaporkan pengidentifikasi yang salah. Beberapa autotest gagal karena mereka mengharapkan setiap open menghasilkan UID baru dengan bit atribut 'opened' 0x80000 disetel, dan karena operasi wait pada beberapa handle dari objek yang sama seharusnya melaporkan UID pertama dalam daftar pemanggil. Ketidaksesuaian ini menyebabkan bug halus pada title yang bergantung pada lifetime handle yang presisi dan pelaporan UID."
+    },
+    {
+      "type": "heading",
+      "text": "Cara Kerja Sistem UID Per-Open Baru"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tabel objek kernel kini melacak jumlah handle dan kata atribut untuk setiap UID. Membuat objek menambahkan UID pertama (UID 'creating'). Setiap open yang berhasil menyisipkan UID baru yang ditandai dengan atribut opened (0x80000). Panggilan delete hanya mengonsumsi UID creating; panggilan close hanya mengonsumsi UID opened — kecuali untuk aplikasi yang dibangun untuk sistem software lebih lama dari 3.10, di mana kedua panggilan bisa mengambil UID apa pun, dan untuk variabel kondisi di mana kedua panggilan menerima UID apa pun. Callback on_delete objek berjalan sekali, saat UID terakhir menghilang. Event, message pipe, dan timer memposting notifikasi delete, close, dan open mereka pada saat panggilan masing-masing dieksekusi, bahkan jika UID lain masih menjaga objek tetap hidup. Penghapusan timer menghentikan timer segera; semua UID tersisa kemudian mengembalikan UNKNOWN_TIMER_ID, dan wait hanya berakhir ketika UID terakhir pergi."
+    },
+    {
+      "type": "heading",
+      "text": "Apa yang Akan Dilihat Pemain dan Pengembang"
+    },
+    {
+      "type": "paragraph",
+      "text": "Game yang membuka objek kernel yang sama beberapa kali — pola umum untuk sinkronisasi antar-thread — kini akan melihat nilai UID yang benar di sceKernelGetEventFlagInfo, sceKernelGetCondInfo, dan panggilan info serupa. Operasi wait pada beberapa handle dari event yang sama akan melaporkan UID pertama yang dilewatkan pemanggil, mencocokkan perilaku hardware. Suite autotest mencerminkan perbaikan: msgpipe_open_close_bits dan multi_events_two_handles berubah dari gagal menjadi lulus, mengonfirmasi bahwa UID opened menjaga pipe tetap hidup setelah delete pembuat dan bahwa UID yang berbeda dikembalikan untuk setiap open. Kesenjangan yang diketahui tersisa termasuk tes msgpipe_open_limit, yang masih gagal karena opsi open-limit saat pembuatan belum diberlakukan."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Kasus Tepi yang Tersisa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pengembang dapat memverifikasi perubahan dengan menjalankan autotest yang diperbarui (tools/autotests/expectations.txt) dan memeriksa bahwa tes yang baru lulus tetap hijau. Gerbang versi firmware (objects.any_uid_kind) memastikan title legacy yang dibangun untuk sistem software pre-3.10 mempertahankan semantik UID lama yang lebih permisif. Variabel kondisi tetap menjadi kasus khusus di mana delete dan close keduanya menerima UID apa pun. Pekerjaan mendatang harus menangani penerapan batas open msgpipe dan mengaudit tipe objek kernel lain untuk persyaratan per-open UID yang serupa."
+    }
+  ]
+}

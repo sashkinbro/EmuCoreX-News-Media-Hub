@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-object-uid-per-open",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K nyní přiřazuje jedinečné UID pro každé volání otevření kernelových objektů",
+  "summary": "Otevření kernelového objektu podle názvu nyní vrací odlišné UID místo opětovného použití UID tvůrce. Objekty zůžou existovat, dokud není zavřeno jejich poslední UID, což odpovídá chování skutečné PlayStation Vita u událostí, zprávových rour, časovačů a podmíněných proměnných.",
+  "heroAlt": "Rukojmí konzol PlayStation Vita s obrazovkou zobrazující homebrew menu",
+  "searchKeywords": [
+    "Vita3K",
+    "kernel",
+    "UID",
+    "object",
+    "objekt",
+    "open",
+    "otevření",
+    "compatibility",
+    "kompatibilita",
+    "emulation accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "core": "Jádro"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4649",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Proč sdílení starých UID rozbilo kompatibilita"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dříve, když hra otevřela kernelový objekt podle názvu – například příznak události, zprávovou rouru nebo časovač – Vita3K vrátilo stejné UID, které obdržel původní tvůrce. To znamenalo, že více ukazatelů směřovalo na jednu položku UID, takže zavření jednoho ukazatele mohlo předčasně zničit objekt nebo způsobit, že dotazy na informace nahlásily špatný identifikátor. Několik autotestů selhalo, protože očekávaly, že každé otevření vrátí nové UID s nastaveným bitem atributu 'opened' 0x80000, a protože operace čekání na více ukazatelích stejného objektu by měly nahlásit první UID v seznamu volajícího. Toto neshodnost způsobila jemné chyby v titulech, které spoléhají na přesné životní cykly ukazatelů a hlášení UID."
+    },
+    {
+      "type": "heading",
+      "text": "Jak funguje nový systém UID pro každé otevření"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tabulka kernelových objektů nyní sleduje počet ukazatelů a slovo atributů pro každé UID. Vytvoření objektu přidá první UID (tzv. 'vytvářející' UID). Každé úspěšné otevření vloží nové UID označené atributem opened (0x80000). Volání delete spotřebovávají pouze vytvářející UID; volání close spotřebovávají pouze otevřené UID – s výjimkou aplikací postavených pro systémový software starší než 3.10, kde může kterékoliv volání vzít jakékoliv UID, a u podmíněných proměnných, kde obě volání přijímají jakékoliv UID. Callback on_delete objektu se spustí jednou, když zmizí poslední UID. Události, zprávové roury a časovače odesílají své notifikace delete, close a open v momentě provedení příslušného volání, i když jiná UID stále udržují objekt naživu. Smazání časovače zastaví časovač okamžitě; všechna zbývající UID pak vracejí UNKNOWN_TIMER_ID, a čekání končí až tehdy, když zmizí poslední UID."
+    },
+    {
+      "type": "heading",
+      "text": "Co si všimnou hráči a vývojáři"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hry, které otevřou stejný kernelový objekt vícekrát – běžný vzor pro synchronizaci mezi vlákny – nyní uvidí správné hodnoty UID ve voláních sceKernelGetEventFlagInfo, sceKernelGetCondInfo a podobných info voláních. Operace čekání na více ukazatelích stejné události nahlásí první UID, který předal volající, což odpovídá chování hardwaru. Sada autotestů odráží zlepšení: msgpipe_open_close_bits a multi_events_two_handles přešly z fail na pass, což potvrzuje, že otevřená UID udržují roury naživu po smazání tvůrcem a že pro každé otevření jsou vrácena odlišná UID. Zbývající známé mezery zahrnují test msgpipe_open_limit, který stále selhává, protože volba open-limit při vytváření ještě není vynucena."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a zbývající okrajové případy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vývojáři mohou změnu ověřit spuštěním aktualizovaných autotestů (tools/autotests/expectations.txt) a kontrolou, že nově procházející testy zůstanou zelené. Brána verze firmwaru (objects.any_uid_kind) zajišťuje, že starší tituly postavené pro systémový software před 3.10 si zachovají starší, více povolující sémantiku UID. Podmíněné proměnné zůstávají speciálním případem, kde delete i close přijímají jakékoliv UID. Budoucí práce by měla řešit vynucení limitu otevření msgpipe a audit dalších typů kernelových objektů pro podobné požadavky na UID pro každé otevření."
+    }
+  ]
+}

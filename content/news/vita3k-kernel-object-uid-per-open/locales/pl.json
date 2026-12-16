@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-object-uid-per-open",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Obiekty jądra Vita3K teraz przypisują unikalne UID na każde wywołanie otwarcia",
+  "summary": "Otwieranie obiektu jądra po nazwie teraz zwraca odrębne UID zamiast ponownego używania UID twórcy. Obiekty trwają do momentu zamknięcia ich ostatniego UID, co odpowiada rzeczywistemu zachowaniu PlayStation Vita dla zdarzeń, potoków komunikatów, timerów i zmiennych warunkowych.",
+  "heroAlt": "Konsola przenośna PlayStation Vita z ekranem wyświetlającym menu homebrew",
+  "searchKeywords": [
+    "Vita3K",
+    "jądro",
+    "UID",
+    "obiekt",
+    "otwarcie",
+    "kompatybilność",
+    "dokładność emulacji"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "core": "Rdzeń"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4649",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Dlaczego stare udostępnianie UID zepsuło kompatybilność"
+    },
+    {
+      "type": "paragraph",
+      "text": "Wcześniej, gdy gra otwierała obiekt jądra po nazwie — taki jak flaga zdarzenia, potok komunikatów lub timer — Vita3K zwracało to samo UID, które otrzymał oryginalny twórca. Oznaczało to, że wiele uchwytów wskazywało na pojedynczy wpis UID, więc zamknięcie jednego uchwytu mogło przedwcześnie zniszczyć obiekt lub spowodować, że zapytania informacyjne zgłaszały błędny identyfikator. Kilka autotestów nie powiodło się, ponieważ oczekiwały one, że każde otwarcie da nowe UID z ustawionym bitem atrybutu 'opened' 0x80000, a także dlatego, że operacje oczekiwania na wielu uchwytach tego samego obiektu powinny zgłaszać pierwsze UID z listy wywołującego. Niezgodność ta powodowała subtelne błędy w tytułach, które polegają na precyzyjnych czasach życia uchwytów i zgłaszaniu UID."
+    },
+    {
+      "type": "heading",
+      "text": "Jak działa nowy system UID na otwarcie"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tabela obiektów jądra teraz śledzi liczbę uchwytów i słowo atrybutów dla każdego UID. Tworzenie obiektu dodaje pierwsze UID (UID 'tworzący'). Każde udane otwarcie wstawia nowe UID oznaczone atrybutem opened (0x80000). Wywołania delete zużywają tylko UID tworzący; wywołania close zużywają tylko UID opened — z wyjątkiem aplikacji zbudowanych dla oprogramowania systemowego starszego niż 3.10, gdzie każde z wywołań może przyjąć dowolne UID, oraz zmiennych warunkowych, gdzie oba wywołania akceptują dowolne UID. Funkcja zwrotna on_delete obiektu uruchamia się raz, gdy ostatnie UID zniknie. Zdarzenia, potoki komunikatów i timery ogłaszają swoje powiadomienia delete, close i open w momencie wykonania odpowiedniego wywołania, nawet jeśli inne UID wciąż utrzymują obiekt przy życiu. Usunięcie timera zatrzymuje go natychmiast; wszystkie pozostałe UID wtedy zwracają UNKNOWN_TIMER_ID, a oczekiwania kończą się dopiero, gdy zniknie ostatnie UID."
+    },
+    {
+      "type": "heading",
+      "text": "Co zauważą gracze i deweloperzy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gry, które wielokrotnie otwierają ten sam obiekt jądra — powszechny wzorzec synchronizacji międzywątkowej — teraz zobaczą poprawne wartości UID w sceKernelGetEventFlagInfo, sceKernelGetCondInfo i podobnych wywołaniach informacyjnych. Operacje oczekiwania na wielu uchwytach tego samego zdarzenia zgłoszą pierwsze UID przekazane przez wywołującego, co odpowiada zachowaniu sprzętowemu. Zestaw autotestów odzwierciedla poprawę: msgpipe_open_close_bits i multi_events_two_handles przeszły z fail na pass, potwierdzając, że UID opened utrzymują potoki przy życiu po usunięciu przez twórcę i że dla każdego otwarcia zwracane są odrębne UID. Pozostałe znane luki obejmują test msgpipe_open_limit, który nadal nie przechodzi, ponieważ opcja open-limit podczas tworzenia nie jest jeszcze wymuszana."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i pozostałe przypadki brzegowe"
+    },
+    {
+      "type": "paragraph",
+      "text": "Deweloperzy mogą zweryfikować zmianę, uruchamiając zaktualizowane autotesty (tools/autotests/expectations.txt) i sprawdzając, czy nowo przechodzące testy pozostają zielone. Brama wersji oprogramowania (objects.any_uid_kind) gwarantuje, że starsze tytuły zbudowane dla oprogramowania systemowego przed 3.10 zachowują starszą, bardziej pozwalającą semantykę UID. Zmienne warunkowe pozostają szczególnym przypadkiem, w którym zarówno delete, jak i close akceptują dowolne UID. Przyszła praca powinna zająć się wymuszaniem limitu otwarć msgpipe i audytem innych typów obiektów jądra pod kątem podobnych wymagań UID na otwarcie."
+    }
+  ]
+}
