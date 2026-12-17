@@ -1849,7 +1849,7 @@ def load_controls():
 
     _all = CL._all
     K("red-visor", "pad-red-visor", ["neon", "retro"], False, press="glow", opacity=0.95, backdrop=((6, 0, 0), (70, 6, 4)), scene=3,
-      mat="stereo", face="circle", dpad="bar", sh="rect", small="rect", stick_shape="circle", stick_style="ring", base_shape="circle", base_style="ticks",
+      mat="stereo", face="circle", dpad="arm", sh="rect", small="rect", stick_shape="circle", stick_style="ring", base_shape="circle", base_style="ticks",
       well_a=0.5, glyph="glow", sym_thick=1.0, acc=(255, 40, 30), P=_all((255, 40, 30), (40, 4, 4)), mark_col=(255, 70, 54))
     K("lcd-pocket", "pad-lcd-pocket", ["retro", "material"], False, press="shrink", opacity=0.96, backdrop=((60, 44, 18), (210, 176, 104)), scene=4,
       mat="faceplate", face="circle", dpad="key", sh="pill", small="pill", stick_shape="circle", stick_style="dimples", base_shape="circle", base_style="well",
@@ -1859,7 +1859,7 @@ def load_controls():
       well_a=0.45, glyph="solid", sym_thick=1.15, sym_scale=0.82,
       P=CL._fc(((46, 200, 255), (255, 46, 90), (255, 140, 30), (60, 220, 110)), main=((255, 210, 26), (140, 100, 0))), mark_col=(26, 22, 60))
     K("pursuit-heat", "pad-pursuit-heat", ["neon", "material"], True, press="glow", opacity=0.95, backdrop=((30, 32, 22), (150, 150, 100)), scene=0,
-      mat="lightbar", face="squircle", dpad="bar", sh="slant", small="slant", stick_shape="squircle", stick_style="ring", base_shape="circle", base_style="ticks",
+      mat="lightbar", face="squircle", dpad="key", sh="slant", small="slant", stick_shape="squircle", stick_style="ring", base_shape="circle", base_style="ticks",
       well_a=0.5, glyph="shadow", sym_thick=1.1, P=_all((200, 200, 210), (60, 62, 70)), mark_col=(255, 255, 255))
     K("command-window", "pad-command-window", ["retro", "clean"], False, press="shrink", opacity=0.96, backdrop=((8, 12, 50), (40, 60, 180)), scene=2,
       mat="jwindow", face="squircle", dpad="key", sh="rect", small="rect", stick_shape="squircle", stick_style="ring", base_shape="circle", base_style="well",

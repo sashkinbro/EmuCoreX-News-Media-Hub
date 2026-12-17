@@ -29,6 +29,18 @@ SCENES = {
     "voxel-world-ore-cave": ("voxel-world-pro", "#5CDBD5", "#FF8A1A", "#D02828", "#FFFFFF", "#121214", 7.3),
     "voxel-world-sunrise": ("voxel-world", "#6BB03E", "#5CDBD5", "#FCEE4B", "#FFFFFF", "#3A2A1C", 7.3),
     "kart-cup-star-ribbon": ("kart-cup-pro", "#FFD21A", "#FF4A8A", "#3AB8FF", "#FFFFFF", "#07051C", 7.3),
+    "command-window-battle": ("command-window", "#E9ECFF", "#F4D35E", "#6FD3FF", "#FFFFFF", "#070B2A", 15.2),
+    "kart-cup-item-box": ("kart-cup", "#D81E1E", "#FFC81A", "#2AA8F0", "#14204A", "#EAF6FF", 7.3),
+    "lcd-pocket-juggler": ("lcd-pocket", "#B8322A", "#2E5A9C", "#8C6A22", "#2A2316", "#E6DCC0", 7.3),
+    "open-city-pause-map": ("open-city", "#FFFFFF", "#6CC04A", "#A35BFF", "#F2F4F6", "#0B0D11", 7.3),
+    "open-city-radio-wheel": ("open-city-pro", "#FF9A3C", "#3DD6C6", "#FF4F8B", "#FFEEDD", "#160A12", 7.3),
+    "pinball-dmd-jackpot": ("pinball-dmd", "#FF8A1A", "#FFD27A", "#FF5A1F", "#FFA54A", "#060200", 7.3),
+    "pinball-dmd-playfield": ("pinball-dmd-pro", "#FFD21A", "#FF2E63", "#29C5F6", "#F4F0FF", "#0D0A24", 7.3),
+    "pursuit-heat-car-select": ("pursuit-heat-pro", "#22D3EE", "#F2A516", "#E8ECF2", "#ECEFF3", "#0B0C0E", 7.3),
+    "pursuit-heat-chase": ("pursuit-heat", "#F2A516", "#2F7DF6", "#F23A2E", "#EEE8D2", "#13150E", 7.3),
+    "red-visor-wire-horizon": ("red-visor", "#FF2B2B", "#B3140F", "#FF6E60", "#FF6A5E", "#000000", 7.3),
+    "survival-case-inventory": ("survival-case", "#4CFF6A", "#C8322E", "#E8D27A", "#E4E6EA", "#0C0D0F", 7.3),
+    "survival-case-save-room": ("survival-case-pro", "#7A1E18", "#3D5A2E", "#B8892E", "#221D14", "#EDE3CA", 7.3),
 }
 
 
