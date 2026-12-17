@@ -5,12 +5,14 @@ import { collectThemes, idPattern, imageReference, requireLocales, validateListi
 
 // Store catalog: see store/README.md. Themes come from themes/{src,dist}; every other kind uses
 // store/<kind>/src/<id>/listing.json + store/<kind>/dist/<id>/{package, cover.webp, *.webp, build.json}.
-export const storeKinds = ["theme", "wallpaper", "sounds", "controls", "font"];
+export const storeKinds = ["theme", "wallpaper", "sounds", "controls", "font", "handle", "motion"];
 const extraKinds = {
   wallpaper: { packageName: "item.ecxwall", maxPackageBytes: 8 * 1024 * 1024 },
   sounds: { packageName: "item.ecxsounds", maxPackageBytes: 4 * 1024 * 1024 },
   controls: { packageName: "item.ecxcontrols", maxPackageBytes: 4 * 1024 * 1024 },
-  font: { packageName: "item.ecxfont", maxPackageBytes: 4 * 1024 * 1024 }
+  font: { packageName: "item.ecxfont", maxPackageBytes: 4 * 1024 * 1024 },
+  handle: { packageName: "item.ecxhandle", maxPackageBytes: 1024 * 1024 },
+  motion: { packageName: "item.ecxmotion", maxPackageBytes: 1024 * 1024 }
 };
 const storeRoot = path.join(repositoryRoot, "store");
 const maxSwatch = 4;

@@ -10,6 +10,7 @@ import {
   sectionNames
 } from "./lib/hub-content.mjs";
 import { collectStore, storeCatalog } from "./lib/hub-store.mjs";
+import { webpDimensions } from "./lib/hub-themes.mjs";
 
 const release = process.argv.includes("--release");
 const collection = collectContent({ release });
@@ -53,6 +54,8 @@ if (!fs.existsSync(manifestPath)) {
         validateReference(item.packageFile, errors);
         if (item.neutralPackageFile) validateReference(item.neutralPackageFile, errors);
         if (item.kind === "font") validateFontItem(item, errors);
+        if (item.kind === "handle") validateHandleItem(item, errors);
+        if (item.kind === "motion") validateMotionItem(item, errors);
       }
       if (JSON.stringify(catalog) !== JSON.stringify(storeCatalog(store))) errors.push("catalog: store.json is stale; run npm run build");
     }
@@ -136,6 +139,111 @@ function validateFontItem(item, errors) {
   if (typeof meta.source !== "string" || !meta.source.startsWith("https://raw.githubusercontent.com/google/fonts/main/")) errors.push(`${label}: source must be a github.com/google/fonts raw URL`);
   if (!Array.isArray(meta.scripts) || [...meta.scripts].sort().join() !== [...scriptTags].sort().join()) errors.push(`${label}: font.json scripts must match the script: tags`);
   if (typeof meta.sizeScale !== "number" || meta.sizeScale < 0.5 || meta.sizeScale > 2) errors.push(`${label}: sizeScale must be a number between 0.5 and 2`);
+}
+
+function readPackage(item, label, errors) {
+  const archivePath = path.join(repositoryRoot, item.packageFile?.path ?? "");
+  if (!fs.existsSync(archivePath)) return null;
+  try {
+    return readZip(fs.readFileSync(archivePath));
+  } catch (error) {
+    errors.push(`${label}: unreadable package (${error.message})`);
+    return null;
+  }
+}
+
+function readHeader(entries, fileName, item, label, errors) {
+  const data = entries.get(fileName);
+  if (!data) {
+    errors.push(`${label}: ${fileName} is missing`);
+    return null;
+  }
+  if (data.length > 16 * 1024) errors.push(`${label}: ${fileName} exceeds 16 KB`);
+  let meta;
+  try {
+    meta = JSON.parse(data.toString("utf8"));
+  } catch {
+    errors.push(`${label}: ${fileName} is not valid JSON`);
+    return null;
+  }
+  if (meta.formatVersion !== 1) errors.push(`${label}: ${fileName} formatVersion must be 1`);
+  if (meta.id !== item.id) errors.push(`${label}: ${fileName} id mismatch`);
+  if (!Number.isInteger(meta.version) || meta.version < 1 || meta.version !== item.version) errors.push(`${label}: ${fileName} version must equal the listing version`);
+  return meta;
+}
+
+// Game-menu handle skins (.ecxhandle): handle.json + the images it names, see store/README.md.
+function validateHandleItem(item, errors) {
+  const label = `handle ${item.id}`;
+  const entries = readPackage(item, label, errors);
+  if (!entries) return;
+  const meta = readHeader(entries, "handle.json", item, label, errors);
+  if (!meta) return;
+  const imagePattern = /^[a-z0-9_-]{1,48}\.(png|webp)$/;
+  const images = [meta.idle, meta.active].filter((name) => name !== undefined);
+  if (typeof meta.idle !== "string") errors.push(`${label}: handle.json needs an idle image`);
+  if (meta.active !== undefined && (typeof meta.active !== "string" || meta.active === meta.idle)) errors.push(`${label}: active must name a second image`);
+  for (const key of ["tint", "mirror"]) if (meta[key] !== undefined && typeof meta[key] !== "boolean") errors.push(`${label}: ${key} must be true or false`);
+  const effects = ["none", "pulse", "stretch", "shake", "tilt", "pop", "flicker", "glow", "sweep", "reveal-down", "reveal-up", "sparkle", "ripple", "orbit"];
+  if (meta.effect !== undefined && !effects.includes(meta.effect)) errors.push(`${label}: unknown effect ${meta.effect}`);
+  const allowed = new Set(["handle.json", ...images]);
+  for (const name of entries.keys()) if (!allowed.has(name)) errors.push(`${label}: unexpected file ${name}`);
+  let total = 0;
+  for (const data of entries.values()) total += data.length;
+  if (total > 1024 * 1024) errors.push(`${label}: package content exceeds 1 MB`);
+  for (const name of images) {
+    if (typeof name !== "string" || !imagePattern.test(name)) {
+      errors.push(`${label}: invalid image name ${name}`);
+      continue;
+    }
+    const data = entries.get(name);
+    if (!data) {
+      errors.push(`${label}: ${name} is missing from the package`);
+      continue;
+    }
+    if (data.length > 512 * 1024) errors.push(`${label}: ${name} exceeds 512 KB`);
+    const size = imageSize(data);
+    if (!size) {
+      errors.push(`${label}: ${name} is not a PNG or WebP image`);
+      continue;
+    }
+    const { width, height } = size;
+    if (width < 16 || width > 512 || height < 48 || height > 1024) errors.push(`${label}: ${name} is ${width}x${height}; width must be 16..512 and height 48..1024`);
+    if (height / width < 2 || height / width > 5) errors.push(`${label}: ${name} height must be 2..5 times its width`);
+  }
+}
+
+function imageSize(data) {
+  if (data.length >= 24 && data.readUInt32BE(0) === 0x89504e47 && data.toString("ascii", 12, 16) === "IHDR") {
+    return { width: data.readUInt32BE(16), height: data.readUInt32BE(20) };
+  }
+  return webpDimensions(data);
+}
+
+// Game-menu open/close animations (.ecxmotion): motion.json only, see store/README.md.
+function validateMotionItem(item, errors) {
+  const label = `motion ${item.id}`;
+  const entries = readPackage(item, label, errors);
+  if (!entries) return;
+  if (entries.size !== 1 || !entries.has("motion.json")) errors.push(`${label}: package must contain only motion.json`);
+  const meta = readHeader(entries, "motion.json", item, label, errors);
+  if (!meta) return;
+  for (const phase of ["enter", "exit"]) {
+    const spec = meta.motion?.[phase];
+    if (!spec || typeof spec !== "object") {
+      errors.push(`${label}: motion.${phase} is missing`);
+      continue;
+    }
+    const where = `${label}: motion.${phase}`;
+    if (!["side", "opposite", "top", "bottom", "none"].includes(spec.from)) errors.push(`${where}.from is invalid`);
+    if (typeof spec.distance !== "number" || spec.distance < 0 || spec.distance > 1) errors.push(`${where}.distance must be 0..1`);
+    if (typeof spec.fade !== "boolean") errors.push(`${where}.fade must be true or false`);
+    if (typeof spec.scale !== "number" || spec.scale < 0.5 || spec.scale > 1.25) errors.push(`${where}.scale must be 0.5..1.25`);
+    if (!Number.isInteger(spec.durationMs) || spec.durationMs < 0 || spec.durationMs > 700) errors.push(`${where}.durationMs must be an integer 0..700`);
+    if (!["standard", "decelerate", "accelerate", "linear", "spring"].includes(spec.easing)) errors.push(`${where}.easing is invalid`);
+    if (typeof spec.bounce !== "number" || spec.bounce < 0 || spec.bounce > 0.8) errors.push(`${where}.bounce must be 0..0.8`);
+    else if (spec.bounce > 0 && spec.easing !== "spring") errors.push(`${where}.bounce only applies to spring easing`);
+  }
 }
 
 // Minimal ZIP reader (stored + deflate) over the central directory; enough to inspect small packages.
