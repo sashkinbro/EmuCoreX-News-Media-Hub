@@ -1,0 +1,108 @@
+// Radio Sunset: an 80s beachfront at sundown. A banded sun sinks into a glittering sea, palm silhouettes
+// sway in the breeze, a pink-to-teal sky with a few slow clouds, neon on the promenade.
+uniform float2 iResolution;
+uniform float iTime;
+uniform float iIntensity;
+uniform float iDim;
+
+float hash(float2 p) { return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+float noise(float2 p) {
+    float2 i = floor(p); float2 f = fract(p); float2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + float2(1, 0)), u.x), mix(hash(i + float2(0, 1)), hash(i + float2(1, 1)), u.x), u.y);
+}
+float fbm(float2 p) { float v = 0.0; float a = 0.5; for (int i = 0; i < 4; i++) { v += a * noise(p); p *= 2.07; a *= 0.5; } return v; }
+
+// Mask of one palm: a curved, tapering trunk with ring marks and a crown of drooping, feathered fronds.
+float palm(float2 q, float baseX, float h, float sw, float aa) {
+    float2 r = q - float2(baseX, 0.0);
+    float k = clamp(r.y / h, 0.0, 1.0);
+    float bend = (sw * 0.10 + 0.07) * h * k * k;
+    float trunkW = mix(0.022, 0.010, k) * h * (1.0 + 0.12 * step(0.5, fract(r.y / h * 30.0)));
+    float m = smoothstep(aa, -aa, abs(r.x - bend) - trunkW) * step(0.0, r.y) * step(r.y, h);
+    float2 c = r - float2((sw * 0.10 + 0.07) * h, h);
+    for (int i = 0; i < 9; i++) {
+        float a = 3.14159 * (-0.12 + float(i) / 8.0 * 1.24) + sw * 0.12 + 0.07 * sin(float(i) * 3.7);
+        float2 dir = float2(cos(a), sin(a));
+        float len = (0.34 + 0.08 * fract(float(i) * 0.618)) * h;
+        // March along the frond: it arcs up then droops under its own weight.
+        float along = clamp(dot(c, dir), 0.0, len);
+        float s = along / len;
+        float2 pt = dir * along + float2(0.0, (0.05 * s - 0.55 * s * s) * len);
+        float2 nrm = float2(-dir.y, dir.x);
+        float across = dot(c - pt, nrm);
+        float leaflets = 0.35 + 0.65 * fract(along / h * 70.0);
+        float w = mix(0.030, 0.004, s) * h * leaflets + 0.006 * h * s * leaflets;
+        m = max(m, smoothstep(aa, -aa, abs(across) - w) * step(0.0, dot(c, dir)) * step(dot(c, dir), len * 1.05));
+    }
+    m = max(m, smoothstep(aa, -aa, length(c) - 0.022 * h));
+    return m;
+}
+
+half4 main(float2 fc) {
+    float H = iResolution.y;
+    float2 p = float2((fc.x - 0.5 * iResolution.x) / H, 1.0 - fc.y / H);
+    float halfW = 0.5 * iResolution.x / H;
+    float t = iTime;
+    float aa = 1.5 / H;
+    float hz = 0.36;
+
+    float3 pink = float3(1.0, 0.36, 0.52);
+    float3 orange = float3(1.0, 0.62, 0.26);
+    float3 teal = float3(0.12, 0.62, 0.66);
+    float3 night = float3(0.10, 0.06, 0.16);
+
+    // Sky gradient: hot orange at the horizon, pink, then a deep teal-indigo overhead.
+    float sy = clamp((p.y - hz) / (1.0 - hz), 0.0, 1.0);
+    float3 col = mix(orange, pink, smoothstep(0.0, 0.35, sy));
+    col = mix(col, mix(teal * 0.6, night, 0.5), smoothstep(0.30, 1.0, sy));
+    // Soft streaky clouds lit from below.
+    float cl = fbm(float2(p.x * 1.2 + t * 0.01, p.y * 7.0));
+    float cm = smoothstep(0.52, 0.78, cl) * smoothstep(hz + 0.05, hz + 0.25, p.y) * smoothstep(0.95, 0.55, p.y);
+    col = mix(col, mix(float3(1.0, 0.55, 0.45), float3(0.55, 0.25, 0.45), sy), cm * 0.7);
+    // A few early stars.
+    float2 sgp = p * 60.0;
+    float2 sg = floor(sgp);
+    float2 sf = fract(sgp) - 0.5;
+    col += float3(1.0) * step(0.985, hash(sg)) * exp(-dot(sf, sf) * 120.0) * smoothstep(0.62, 0.95, p.y) * (0.55 + 0.45 * sin(t * 2.0 + hash(sg) * 20.0));
+
+    // Banded sun sitting on the horizon.
+    float2 sc = float2(halfW * 0.12, hz + 0.10);
+    float sd = length(p - sc);
+    float bands = step(0.0, sin((p.y - sc.y) * 160.0 - 1.0) + 0.75 + (p.y - sc.y) * 18.0);
+    float sun = smoothstep(0.125 + aa, 0.125 - aa, sd) * (p.y > sc.y ? 1.0 : bands);
+    float3 sunCol = mix(float3(1.0, 0.25, 0.45), float3(1.0, 0.88, 0.35), clamp((p.y - hz) / 0.22, 0.0, 1.0));
+    col = mix(col, sunCol, sun * step(hz, p.y));
+    col += orange * 0.35 * exp(-sd * 6.0);
+
+    if (p.y < hz) {
+        float d = hz - p.y;
+        // Sea: dark teal with long glittering highlights in the sun's column.
+        float3 sea = mix(float3(0.55, 0.22, 0.30), float3(0.04, 0.12, 0.16), smoothstep(0.0, 0.25, d));
+        float wave = noise(float2(p.x * 22.0 / (d * 6.0 + 0.2), d * 120.0 - t * 1.6));
+        float column = exp(-pow((p.x - sc.x) / (0.05 + d * 0.55), 2.0));
+        float glit = smoothstep(0.62, 0.9, wave) * column;
+        sea += mix(float3(1.0, 0.45, 0.45), float3(1.0, 0.85, 0.45), column) * glit * (1.0 - smoothstep(0.0, 0.3, d) * 0.5);
+        sea += pink * 0.12 * exp(-d * 18.0);
+        col = sea;
+        // Promenade wall with a neon strip in the foreground.
+        float wallTop = 0.075;
+        if (p.y < wallTop) {
+            col = float3(0.05, 0.03, 0.07) + 0.02 * noise(p * 200.0);
+            float neon = exp(-abs(p.y - wallTop + 0.012) * H * 0.25);
+            col += mix(pink, teal * 1.6, 0.5 + 0.5 * sin(p.x * 3.0 + t * 0.6)) * neon * 0.9;
+        }
+    }
+
+    // Palms on both edges, swaying gently, silhouetted against the sky.
+    float sw = sin(t * 0.8) * 0.5 + sin(t * 1.7 + 1.0) * 0.2;
+    float ps = clamp(halfW * 1.5, 0.5, 1.0);
+    float m = max(palm(p, -halfW + 0.08 * ps, 0.80 * ps, sw, aa), palm(p, -halfW + 0.30 * ps, 0.56 * ps, sw * 0.8 + 0.2, aa));
+    m = max(m, palm(float2(-p.x, p.y), -halfW + 0.10 * ps, 0.70 * ps, -sw * 0.9, aa));
+    col = mix(col, float3(0.03, 0.015, 0.04), m);
+
+    col += (hash(fc + fract(t) * 91.0) - 0.5) * 0.025;
+    float2 vq = float2(p.x / (halfW + 0.001), (p.y - 0.5) * 2.0);
+    col *= 1.0 - 0.2 * dot(vq, vq);
+    col *= 1.0 - clamp(iDim * 1.6 * (1.25 - iIntensity), 0.0, 0.85);
+    return half4(half3(max(col, 0.0)), 1.0);
+}

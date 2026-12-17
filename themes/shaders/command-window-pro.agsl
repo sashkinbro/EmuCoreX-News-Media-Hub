@@ -1,0 +1,102 @@
+// Crystal Shrine: a great faceted crystal floats and slowly turns above a stone dais in a dark shrine.
+// Light beams fall through it, motes rise, and its facets throw gold and ice-blue glints.
+uniform float2 iResolution;
+uniform float iTime;
+uniform float iIntensity;
+uniform float iDim;
+uniform half4 cPrimary;
+uniform half4 cSecondary;
+
+float hash(float2 p) { return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+float noise(float2 p) {
+    float2 i = floor(p); float2 f = fract(p); float2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + float2(1, 0)), u.x), mix(hash(i + float2(0, 1)), hash(i + float2(1, 1)), u.x), u.y);
+}
+
+half4 main(float2 fc) {
+    float H = iResolution.y;
+    float2 p = float2((fc.x - 0.5 * iResolution.x) / H, 1.0 - fc.y / H);
+    float halfW = 0.5 * iResolution.x / H;
+    float t = iTime;
+    float aa = 1.5 / H;
+    float3 gold = float3(cPrimary.rgb);
+    float3 ice = float3(cSecondary.rgb);
+
+    // Dark shrine: blue-black with a soft glow behind the crystal.
+    float3 col = mix(float3(0.02, 0.03, 0.08), float3(0.01, 0.015, 0.04), p.y);
+    float2 cc = float2(0.0, 0.58 + 0.015 * sin(t * 0.9));
+    col += ice * 0.10 * exp(-length((p - cc) * float2(1.0, 0.8)) * 3.0);
+
+    // Pillars on both sides with carved bands, lit faintly by the crystal.
+    for (int i = 0; i < 2; i++) {
+        float side = i == 0 ? -1.0 : 1.0;
+        float px = side * min(halfW * 0.78, 0.62);
+        float w = 0.06;
+        float inP = smoothstep(aa, -aa, abs(p.x - px) - w) * step(0.08, p.y);
+        float3 stone = float3(0.05, 0.06, 0.10) + 0.03 * noise(p * float2(40.0, 8.0));
+        stone += ice * 0.10 * smoothstep(w, -w, (p.x - px) * side) * exp(-abs(p.y - cc.y) * 2.0);
+        float band = step(0.5, fract(p.y * 6.0)) * 0.02;
+        col = mix(col, stone + band, inP);
+    }
+
+    // Light beams from above, slowly shifting.
+    for (int i = 0; i < 4; i++) {
+        float fi = float(i);
+        float bx = (fi - 1.5) * 0.18 + 0.05 * sin(t * 0.2 + fi);
+        float tilt = 0.25 * (fi - 1.5) * 0.3;
+        float x = p.x - bx - (1.0 - p.y) * tilt;
+        float beam = exp(-pow(x / (0.035 + 0.04 * (1.0 - p.y)), 2.0)) * smoothstep(0.1, 0.9, p.y);
+        col += mix(gold, ice, 0.5) * beam * 0.07 * (0.7 + 0.3 * sin(t * 0.6 + fi * 2.0));
+    }
+
+    // Dais: stone steps with a glowing rune ring.
+    float2 dq = float2(p.x, (p.y - 0.17) * 4.0);
+    float dr = length(dq);
+    float dais = smoothstep(aa * 4.0, -aa * 4.0, dr - 0.40) * step(p.y, 0.2);
+    col = mix(col, float3(0.06, 0.07, 0.12) + 0.03 * noise(dq * 30.0), dais);
+    float ring = exp(-abs(dr - 0.33) * 120.0);
+    float ang = atan(dq.y, dq.x);
+    float runes = step(0.4, fract(ang * 6.0 / 3.14159 + t * 0.05)) * 0.6 + 0.4;
+    col += gold * ring * runes * 0.8 * step(p.y, 0.2);
+    float steps = smoothstep(0.0, 0.02, p.y) * step(p.y, 0.09);
+    col = mix(col, float3(0.04, 0.05, 0.09) * (0.7 + 0.3 * step(0.5, fract(p.y * 40.0))), steps);
+
+    // The crystal: an elongated octahedron, its outline turning with time; facets shaded by angle.
+    float ca = t * 0.35;
+    float2 q = (p - cc) / float2(0.13, 0.26);
+    float bodyD = abs(q.x) + abs(q.y);           // diamond outline
+    float inside = smoothstep(1.0 + aa * 10.0, 1.0 - aa * 10.0, bodyD);
+    if (inside > 0.0) {
+        // Fake rotation: facet edges sweep across horizontally.
+        float e1 = q.x - 0.5 * sin(ca) * (1.0 - abs(q.y));
+        float e2 = q.x - 0.5 * sin(ca + 2.1) * (1.0 - abs(q.y));
+        float facet = step(0.0, e1) + step(0.0, e2) * 2.0 + step(0.0, q.y) * 4.0;
+        float shade = 0.35 + 0.55 * fract(sin(facet * 12.9898 + floor(ca / 6.2832)) * 437.58);
+        float3 cryst = mix(ice * 0.6, float3(0.85, 0.95, 1.0), shade * 0.6);
+        cryst += gold * 0.25 * smoothstep(0.4, 1.0, shade);
+        float edge = exp(-min(abs(e1), abs(e2)) * 60.0) + exp(-abs(q.y) * 40.0) * 0.5;
+        cryst += float3(1.0) * edge * 0.25;
+        // Inner core glow.
+        cryst += float3(0.9, 0.97, 1.0) * exp(-length(q) * 3.0) * 0.6;
+        col = mix(col, cryst, inside);
+    }
+    col += ice * 0.12 * exp(-abs(bodyD - 1.0) * 6.0);
+    // Glints flashing off the facets.
+    float g1 = pow(max(0.0, sin(t * 1.3)), 40.0);
+    float2 gp = cc + float2(0.06 * sin(ca), 0.05);
+    float2 gq = abs(p - gp);
+    col += float3(1.0, 0.95, 0.8) * g1 * (smoothstep(0.004, 0.0, gq.x) * smoothstep(0.08, 0.0, gq.y) + smoothstep(0.004, 0.0, gq.y) * smoothstep(0.08, 0.0, gq.x));
+
+    // Rising motes.
+    float2 g = float2(p.x * 12.0, p.y * 12.0 - t * 0.5);
+    float2 gi = floor(g);
+    float2 gf = fract(g) - 0.5 - (float2(hash(gi), hash(gi + 3.3)) - 0.5) * 0.7;
+    float mote = step(0.8, hash(gi + 9.0)) * exp(-dot(gf, gf) * 300.0) * (0.5 + 0.5 * sin(t * 2.0 + hash(gi) * 30.0));
+    col += mix(gold, ice, hash(gi + 1.0)) * mote * 0.8 * exp(-abs(p.x) * 1.5);
+
+    float2 vq = float2(p.x / (halfW + 0.001), (p.y - 0.5) * 2.0);
+    col *= 1.0 - 0.28 * dot(vq, vq);
+    col += (hash(fc + fract(t) * 91.0) - 0.5) * 0.015;
+    col *= 1.0 - clamp(iDim * 0.6 * (1.25 - iIntensity), 0.0, 0.8);
+    return half4(half3(max(col, 0.0)), 1.0);
+}

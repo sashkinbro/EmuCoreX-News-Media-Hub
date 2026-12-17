@@ -103,24 +103,24 @@ zh|红色立体|哑光黑按键以红色LED光勾边，带着淡淡的立体双�
 
 # ================================================================================================= lcd-pocket
 _t("lcd-pocket", """
-en|Pocket LCD|Brushed gold, a pale liquid-crystal panel and printed colour backdrops from an early-80s pocket game.
-ar|شاشة الجيب|ذهب مصقول ولوحة كريستال سائل باهتة وخلفيات ملونة مطبوعة من لعبة جيب من أوائل الثمانينيات.
-cs|Kapesní LCD|Kartáčované zlato, bledý panel z tekutých krystalů a tištěné barevné pozadí kapesní hry z počátku 80. let.
-de|Taschen-LCD|Gebürstetes Gold, ein blasses Flüssigkristall-Panel und gedruckte Farbkulissen eines Taschenspiels der frühen 80er.
-es|LCD de bolsillo|Oro cepillado, un pálido panel de cristal líquido y fondos de color impresos de un juego de bolsillo de principios de los 80.
-fa|LCD جیبی|طلای برس‌خورده، صفحه‌ی کریستال مایعِ رنگ‌پریده و پس‌زمینه‌های رنگیِ چاپی از یک بازی جیبی اوایل دهه‌ی هشتاد.
-fr|LCD de poche|Or brossé, écran à cristaux liquides pâle et décors imprimés en couleur d'un jeu de poche du début des années 80.
-hi|पॉकेट LCD|ब्रश किया सोना, हल्का लिक्विड-क्रिस्टल पैनल और 80 के दशक की शुरुआत के पॉकेट गेम की छपी रंगीन पृष्ठभूमि।
-id|LCD Saku|Emas sikat, panel kristal cair yang pucat, dan latar warna tercetak dari gim saku awal 80-an.
-it|LCD tascabile|Oro spazzolato, un pallido pannello a cristalli liquidi e fondali colorati stampati di un gioco tascabile dei primi anni '80.
-ja|ポケットLCD|ヘアライン仕上げの金、淡い液晶パネル、印刷されたカラー背景。80年代初頭の携帯ゲームの面影。
-ko|포켓 LCD|헤어라인 골드, 옅은 액정 패널, 인쇄된 컬러 배경. 80년대 초 휴대용 게임기의 감성.
-pl|Kieszonkowe LCD|Szczotkowane złoto, blady panel ciekłokrystaliczny i drukowane kolorowe tła z kieszonkowej gry z początku lat 80.
-pt|LCD de bolso|Ouro escovado, um painel pálido de cristal líquido e fundos coloridos impressos de um jogo de bolso do início dos anos 80.
-ru|Карманный LCD|Шлифованное золото, бледная жидкокристаллическая панель и печатные цветные фоны карманной игры начала 80-х.
-tr|Cep LCD|Fırçalanmış altın, soluk sıvı kristal panel ve 80'lerin başındaki bir cep oyununun baskılı renkli arka planları.
-uk|Кишеньковий LCD|Шліфоване золото, бліда рідкокристалічна панель і друковані кольорові тла кишенькової гри початку 80-х.
-zh|掌上液晶|拉丝金面板、淡色液晶屏与印刷彩色背景，源自八十年代初的掌上游戏机。
+en|Pocket LCD|The reflective liquid-crystal screen of an early-80s pocket game: a stepping juggler, ghost segments, a ticking score and brushed gold.
+ar|شاشة الجيب|شاشة كريستال سائل عاكسة من لعبة جيب من أوائل الثمانينيات: بهلوان يتحرك خطوةً خطوة ومقاطع باهتة وعدّاد نقاط وذهب مصقول.
+cs|Kapesní LCD|Odrazný displej z tekutých krystalů z kapesní hry z počátku 80. let: žonglér krok za krokem, stínové segmenty, skóre a broušené zlato.
+de|Taschen-LCD|Das spiegelnde LCD eines Taschenspiels der frühen 80er: ein Jongleur in Schritten, Geistersegmente, tickender Punktestand und Gold.
+es|LCD de bolsillo|La pantalla LCD reflectante de un juego de bolsillo de los 80: un malabarista paso a paso, segmentos fantasma, marcador y oro cepillado.
+fa|LCD جیبی|صفحه‌ی کریستال مایعِ بازتابی از یک بازی جیبیِ اوایل دهه‌ی هشتاد: شعبده‌بازی گام‌به‌گام، بخش‌های کم‌رنگ، امتیاز و طلای براق.
+fr|LCD de poche|L'écran LCD réfléchissant d'un jeu de poche du début des années 80 : jongleur pas à pas, segments fantômes, score et or brossé.
+hi|पॉकेट LCD|80 के दशक के पॉकेट गेम की चमकदार LCD स्क्रीन: कदम-दर-कदम बाज़ीगर, धुंधले सेगमेंट, बढ़ता स्कोर और सुनहरे लहजे।
+id|LCD Saku|Layar LCD reflektif gim saku awal 80-an: pemain juggling yang bergerak bertahap, segmen bayangan, skor berjalan, dan aksen emas.
+it|LCD tascabile|Lo schermo LCD riflettente di un gioco tascabile dei primi anni 80: giocoliere a scatti, segmenti fantasma, punteggio e oro spazzolato.
+ja|ポケットLCD|80年代初期の携帯ゲームの反射型液晶。コマ送りのジャグラー、うっすら残るセグメント、増えるスコア、ヘアラインの金。
+ko|포켓 LCD|80년대 초 휴대용 게임의 반사형 액정. 한 칸씩 움직이는 저글러, 희미한 세그먼트, 올라가는 점수와 금색 포인트.
+pl|Kieszonkowe LCD|Odblaskowy ekran LCD kieszonkowej gry z początku lat 80.: żongler krok po kroku, cienie segmentów, rosnący wynik i złoto.
+pt|LCD de bolso|A tela LCD reflexiva de um jogo de bolso do início dos anos 80: malabarista passo a passo, segmentos fantasmas, placar e dourado.
+ru|Карманный LCD|Отражающий ЖК-экран карманной игры начала 80-х: пошаговый жонглёр, призрачные сегменты, растущий счёт и шлифованное золото.
+tr|Cep LCD|80'lerin başından bir cep oyununun yansıtıcı LCD ekranı: adım adım hokkabaz, silik segmentler, artan skor ve altın vurgular.
+uk|Кишеньковий LCD|Дзеркальний РК-екран кишенькової гри початку 80-х: покроковий жонглер, примарні сегменти, лічильник очок і шліфоване золото.
+zh|掌上液晶|八十年代初掌上游戏的反射式液晶屏：一格一格移动的杂耍人、淡淡的残影笔段、跳动的分数和拉丝金饰。
 """)
 
 _t("lcd-pocket-juggler", """
@@ -188,45 +188,45 @@ zh|金色面板|嵌在拉丝金面板上的扁平红色按键，配一枚朴素�
 
 # ================================================================================================= pinball-dmd
 _t("pinball-dmd", """
-en|Backbox Amber|The amber dot-matrix glow of a pinball backbox: pixel type, round lamps and a slow drift of sparks.
-ar|كهرمان الفليبر|توهج كهرماني لشاشة نقطية فوق طاولة فليبر: خط بكسلي ومصابيح مستديرة وشرر يتطاير ببطء.
-cs|Jantarový displej|Jantarová záře bodového displeje z pinballové hlavy: pixelové písmo, kulaté lampy a pomalu poletující jiskry.
-de|Bernstein-Anzeige|Das bernsteinfarbene Leuchten einer Punktmatrix im Flipper-Aufsatz: Pixelschrift, runde Lampen und langsam treibende Funken.
-es|Ámbar de marcador|El brillo ámbar de la matriz de puntos de un pinball: tipografía pixelada, lámparas redondas y chispas a la deriva.
-fa|کهربای نمایشگر|درخشش کهربایی نمایشگر نقطه‌ای بالای میز پین‌بال: حروف پیکسلی، لامپ‌های گرد و جرقه‌هایی که آرام شناورند.
-fr|Ambre du fronton|La lueur ambrée de l'afficheur à points d'un flipper : typo pixel, lampes rondes et étincelles qui dérivent lentement.
-hi|पिनबॉल एम्बर|पिनबॉल बैकबॉक्स के डॉट-मैट्रिक्स की एम्बर चमक: पिक्सेल अक्षर, गोल लैंप और धीरे-धीरे तैरती चिंगारियाँ।
-id|Amber Pinbal|Cahaya amber layar dot-matrix di kotak atas pinbal: huruf piksel, lampu bulat, dan percikan yang melayang perlahan.
-it|Ambra del display|Il bagliore ambra del display a punti di un flipper: caratteri pixel, lampade tonde e scintille che fluttuano lente.
-ja|バックボックス・アンバー|ピンボール台の上で光るアンバーのドットマトリクス。ピクセル文字、丸いランプ、ゆっくり漂う火花。
-ko|백박스 앰버|핀볼 머신 상단의 호박빛 도트 매트릭스. 픽셀 글꼴, 둥근 램프, 느리게 흩날리는 불꽃.
-pl|Bursztynowy wyświetlacz|Bursztynowa poświata matrycy punktowej z nadstawki flippera: pikselowe litery, okrągłe lampki i powoli dryfujące iskry.
-pt|Âmbar do placar|O brilho âmbar da matriz de pontos de um pinball: letras em pixel, lâmpadas redondas e faíscas flutuando devagar.
-ru|Янтарное табло|Янтарное свечение точечного дисплея пинбола: пиксельный шрифт, круглые лампы и медленно плывущие искры.
-tr|Kehribar Ekran|Bir pinball makinesinin nokta vuruşlu ekranından kehribar parıltı: piksel yazı, yuvarlak lambalar ve yavaşça süzülen kıvılcımlar.
-uk|Бурштинове табло|Бурштинове сяйво точкового дисплея пінбольного автомата: піксельний шрифт, круглі лампи й повільний дрейф іскор.
-zh|弹珠琥珀|弹珠台顶箱点阵屏的琥珀色光芒：像素字体、圆形灯珠与缓缓飘散的火花。
+en|Backbox Amber|The amber dot-matrix of a pinball backbox running its attract shows: a bouncing ball, jackpot rings and star bursts, with pixel type.
+ar|كهرمان الفليبر|شاشة نقطية كهرمانية لآلة الكرة والدبابيس تعرض عروضها: كرة ترتد وحلقات جائزة كبرى وانفجارات نجوم، مع خط بكسلي.
+cs|Jantarový displej|Jantarový bodový displej pinballu a jeho ukázkové animace: skákající kulička, kruhy jackpotu a hvězdné výbuchy, pixelové písmo.
+de|Bernstein-Anzeige|Die bernsteinfarbene Punktmatrix eines Flippers im Demo-Modus: springende Kugel, Jackpot-Ringe und Sternexplosionen, Pixelschrift.
+es|Ámbar de marcador|La matriz de puntos ámbar de un pinball en modo demo: bola que rebota, anillos de jackpot y estallidos de estrellas, letra pixelada.
+fa|کهربای نمایشگر|نمایشگر نقطه‌ای کهربایی پین‌بال در حالت نمایش: توپی که می‌جهد، حلقه‌های جک‌پات و انفجار ستاره‌ها، با قلم پیکسلی.
+fr|Ambre du fronton|La matrice à points ambre d'un flipper en mode démo : bille qui rebondit, anneaux de jackpot et gerbes d'étoiles, police pixel.
+hi|पिनबॉल एम्बर|पिनबॉल का एम्बर डॉट-मैट्रिक्स अपने डेमो शो चलाता हुआ: उछलती गेंद, जैकपॉट के छल्ले और तारों के धमाके, पिक्सेल अक्षर।
+id|Amber Pinbal|Dot-matrix amber pinball yang memutar demo: bola memantul, cincin jackpot, dan ledakan bintang, dengan huruf piksel.
+it|Ambra del display|La matrice a punti ambra di un flipper in modalità demo: pallina che rimbalza, anelli jackpot ed esplosioni di stelle, caratteri pixel.
+ja|バックボックス・アンバー|ピンボールの琥珀色ドットマトリクスが流すデモ。跳ねるボール、ジャックポットの輪、星のバースト、ピクセル文字。
+ko|백박스 앰버|핀볼의 호박색 도트 매트릭스 데모 쇼. 튀는 공, 잭팟 링과 별 폭발, 픽셀 글꼴.
+pl|Bursztynowy wyświetlacz|Bursztynowa matryca punktowa pinballa w trybie pokazu: odbijająca się kulka, kręgi jackpotu i wybuchy gwiazd, pikselowa czcionka.
+pt|Âmbar do placar|A matriz de pontos âmbar de um pinball em demonstração: bola quicando, anéis de jackpot e explosões de estrelas, letra pixelada.
+ru|Янтарное табло|Янтарная точечная матрица пинбола в демо-режиме: прыгающий шар, кольца джекпота и звёздные вспышки, пиксельный шрифт.
+tr|Kehribar Ekran|Langırt makinesinin kehribar nokta matrisi tanıtım gösterisinde: zıplayan top, ikramiye halkaları ve yıldız patlamaları, piksel yazı.
+uk|Бурштинове табло|Бурштинова точкова матриця пінболу в демо-режимі: м'ячик, що підстрибує, кільця джекпоту й зоряні спалахи, піксельний шрифт.
+zh|弹珠琥珀|弹珠台的琥珀色点阵正在播放演示：弹跳的球、大奖光环与星光迸发，搭配像素字体。
 """)
 
 _t("pinball-dmd-pro", """
-en|Multiball|The whole table lit at once: violet playfield, bumper yellow, magenta and cyan, gel buttons and ticket cards.
-ar|كرات متعددة|الطاولة كلها مضاءة دفعة واحدة: ملعب بنفسجي وأصفر المصدّات وأرجواني وسماوي، مع أزرار جل وبطاقات كالتذاكر.
-cs|Multiball|Celý stůl rozsvícený naráz: fialová hrací plocha, žlutá, purpurová a azurová nárazníků, gelová tlačítka a karty jako vstupenky.
-de|Multiball|Der ganze Tisch leuchtet auf einmal: violettes Spielfeld, Bumper-Gelb, Magenta und Cyan, Gel-Buttons und Ticket-Karten.
-es|Multibola|Toda la mesa encendida a la vez: tablero violeta, amarillo de bumper, magenta y cian, botones de gel y tarjetas tipo ticket.
-fa|چندتوپی|تمام میز یک‌باره روشن: زمین بنفش، زرد و سرخابی و فیروزه‌ای ضربه‌گیرها، دکمه‌های ژله‌ای و کارت‌هایی شبیه بلیت.
-fr|Multibille|Toute la table s'allume d'un coup : plateau violet, jaune bumper, magenta et cyan, boutons gel et cartes façon ticket.
-hi|मल्टीबॉल|पूरी टेबल एक साथ जगमग: बैंगनी प्लेफ़ील्ड, बंपर का पीला, मैजेंटा और सियान, जेल बटन और टिकट जैसे कार्ड।
-id|Multibola|Seluruh meja menyala sekaligus: lapangan ungu, kuning bumper, magenta dan sian, tombol gel, dan kartu bergaya tiket.
-it|Multiball|Tutto il tavolo acceso insieme: piano viola, giallo dei bumper, magenta e ciano, pulsanti in gel e schede a biglietto.
-ja|マルチボール|台じゅうが一斉に点灯。紫のプレイフィールド、バンパーの黄、マゼンタとシアン、ジェルボタンにチケット風カード。
-ko|멀티볼|테이블 전체가 한꺼번에 켜집니다. 보랏빛 플레이필드, 범퍼 옐로·마젠타·시안, 젤 버튼과 티켓 카드.
-pl|Multiball|Cały stół rozświetlony naraz: fioletowe pole gry, żółć, magenta i cyjan bumperów, żelowe przyciski i karty jak bilety.
-pt|Multibola|A mesa toda acesa de uma vez: campo violeta, amarelo dos bumpers, magenta e ciano, botões de gel e cartões tipo ingresso.
-ru|Мультибол|Весь стол загорается разом: фиолетовое поле, жёлтый, пурпурный и голубой бамперов, гелевые кнопки и карточки-билеты.
-tr|Çoklu Top|Tüm masa aynı anda yanıyor: mor oyun alanı, tampon sarısı, macenta ve camgöbeği, jel düğmeler ve bilet kartlar.
-uk|Мультибол|Увесь стіл спалахує разом: фіолетове поле, жовтий, пурпуровий і блакитний бамперів, гелеві кнопки й картки-квитки.
-zh|多球狂欢|整张台面同时点亮：紫色台面、弹射器的黄、品红与青色，搭配果冻按钮和票券式卡片。
+en|Multiball|The whole table lit at once: chasing lane arrows, flashing bumpers, kicking flippers and three silver balls, with gel buttons.
+ar|كرات متعددة|الطاولة كلها مضاءة دفعة واحدة: أسهم ممرات متلاحقة ومصدّات تومض ومضارب تركل وثلاث كرات فضية، مع أزرار هلامية.
+cs|Multiball|Celý stůl rozsvícený najednou: běžící šipky drah, blikající bumpery, kopající flippery a tři stříbrné kuličky, gelová tlačítka.
+de|Multiball|Der ganze Tisch leuchtet auf einmal: laufende Bahnpfeile, blitzende Bumper, schlagende Flipper und drei Silberkugeln, Gel-Buttons.
+es|Multibola|Toda la mesa encendida a la vez: flechas que corren, bumpers que destellan, flippers que golpean y tres bolas plateadas.
+fa|چندتوپی|کل میز یک‌جا روشن: پیکان‌های دونده، ضربه‌گیرهای چشمک‌زن، دسته‌های ضربه‌زن و سه توپ نقره‌ای، با دکمه‌های ژله‌ای.
+fr|Multibille|Toute la table allumée d'un coup : flèches qui défilent, bumpers qui clignotent, flippers qui frappent et trois billes d'argent.
+hi|मल्टीबॉल|पूरी टेबल एक साथ रोशन: दौड़ते लेन तीर, चमकते बम्पर, उछालते फ़्लिपर और तीन चाँदी जैसी गेंदें, जेल बटन।
+id|Multibola|Seluruh meja menyala sekaligus: panah jalur berkejaran, bumper berkedip, flipper menendang, dan tiga bola perak.
+it|Multiball|Tutto il tavolo acceso insieme: frecce che corrono, bumper lampeggianti, flipper che scattano e tre palline d'argento.
+ja|マルチボール|台全体が一斉に点灯。走るレーン矢印、光るバンパー、跳ねるフリッパー、3つの銀のボールとジェルボタン。
+ko|멀티볼|테이블 전체가 한꺼번에 점등. 달리는 레인 화살표, 번쩍이는 범퍼, 튕기는 플리퍼와 은빛 공 세 개, 젤 버튼.
+pl|Multiball|Cały stół zapalony naraz: biegnące strzałki torów, migające bumpery, uderzające łapki i trzy srebrne kulki, żelowe przyciski.
+pt|Multibola|A mesa inteira acesa: setas correndo nas pistas, bumpers piscando, flippers batendo e três bolas prateadas, botões de gel.
+ru|Мультибол|Весь стол горит разом: бегущие стрелки дорожек, вспыхивающие бамперы, бьющие флипперы и три серебряных шара.
+tr|Çoklu Top|Bütün masa aynı anda yanıyor: koşan şerit okları, parlayan tamponlar, vuran paletler ve üç gümüş top, jel düğmeler.
+uk|Мультибол|Увесь стіл світиться разом: біжать стрілки доріжок, спалахують бампери, б'ють фліпери й котяться три срібні кульки.
+zh|多球狂欢|整张台面同时点亮：跑动的通道箭头、闪烁的弹柱、击打的挡板和三颗银色钢珠，配上果冻按钮。
 """)
 
 _t("pinball-dmd-jackpot", """
@@ -400,45 +400,45 @@ zh|警灯排|红蓝警笛灯罩带菲涅尔纹路与镀铬边框，每次按下�
 
 # ================================================================================================= open-city
 _t("open-city", """
-en|Open City|The pause screen of a sprawling crime city: dark map grid, crisp white tabs and money-green highlights.
-ar|المدينة المفتوحة|شاشة الإيقاف المؤقت لمدينة جريمة مترامية: شبكة خريطة داكنة وتبويبات بيضاء واضحة ولمسات بأخضر المال.
-cs|Otevřené město|Pauzovací obrazovka rozlehlého města zločinu: tmavá mřížka mapy, ostré bílé záložky a zelená barvy peněz.
-de|Offene Stadt|Der Pausenbildschirm einer weitläufigen Gangsterstadt: dunkles Kartenraster, klare weiße Reiter und Geldschein-Grün.
-es|Ciudad abierta|La pantalla de pausa de una enorme ciudad del crimen: cuadrícula de mapa oscura, pestañas blancas nítidas y verde dinero.
-fa|شهر باز|صفحه‌ی توقفِ یک شهر بزرگ پر از جرم: شبکه‌ی تیره‌ی نقشه، زبانه‌های سفیدِ واضح و رنگ سبزِ اسکناس.
-fr|Ville ouverte|L'écran de pause d'une immense ville du crime : grille de carte sombre, onglets blancs nets et touches vert billet.
-hi|खुला शहर|फैले हुए अपराध-शहर की पॉज़ स्क्रीन: गहरा नक्शा ग्रिड, साफ़ सफ़ेद टैब और नोटों जैसा हरा रंग।
-id|Kota Terbuka|Layar jeda kota kriminal yang luas: kisi peta gelap, tab putih yang tegas, dan sorotan hijau uang.
-it|Città aperta|La schermata di pausa di una sterminata città del crimine: griglia della mappa scura, schede bianche nette e verde banconota.
-ja|オープンシティ|広大な犯罪都市のポーズ画面。暗いマップのグリッド、くっきりした白いタブ、紙幣のようなグリーン。
-ko|오픈 시티|광활한 범죄 도시의 일시정지 화면. 어두운 지도 격자, 선명한 흰 탭, 지폐 같은 초록 포인트.
-pl|Otwarte miasto|Ekran pauzy rozległego miasta przestępców: ciemna siatka mapy, wyraźne białe zakładki i zieleń banknotów.
-pt|Cidade aberta|A tela de pausa de uma enorme cidade do crime: grade de mapa escura, abas brancas nítidas e verde de dinheiro.
-ru|Открытый город|Экран паузы огромного криминального города: тёмная сетка карты, чёткие белые вкладки и зелень купюр.
-tr|Açık Şehir|Uçsuz bucaksız bir suç şehrinin duraklatma ekranı: koyu harita ızgarası, net beyaz sekmeler ve para yeşili vurgular.
-uk|Відкрите місто|Екран паузи величезного кримінального міста: темна сітка мапи, чіткі білі вкладки й зелень купюр.
-zh|开放都市|庞大犯罪都市的暂停画面：深色地图网格、利落的白色标签与钞票般的绿色点缀。
+en|Open City|A sprawling city at night across the river: lit towers, streaming freeway lights, a helicopter searchlight, white tabs and money green.
+ar|المدينة المفتوحة|مدينة مترامية ليلًا على الضفة الأخرى من النهر: أبراج مضيئة وأضواء طريق سريع وكشاف مروحية وألسنة بيضاء ولمسات خضراء.
+cs|Otevřené město|Rozlehlé noční město za řekou: rozsvícené věže, proudy světel na dálnici, reflektor vrtulníku, bílé karty a zelená barvy peněz.
+de|Offene Stadt|Eine riesige Stadt bei Nacht jenseits des Flusses: helle Türme, Lichterströme, ein Helikopter-Scheinwerfer, weiße Tabs und Geldgrün.
+es|Ciudad abierta|Una ciudad inmensa de noche al otro lado del río: torres iluminadas, luces de autopista, el foco de un helicóptero y verde dinero.
+fa|شهر باز|شهری پهناور در شب آن سوی رود: برج‌های روشن، جریان نور بزرگراه، نورافکن بالگرد، زبانه‌های سفید و سبزِ رنگ پول.
+fr|Ville ouverte|Une ville immense la nuit, de l'autre côté du fleuve : tours éclairées, flots de phares, projecteur d'hélicoptère et vert billet.
+hi|खुला शहर|नदी के उस पार रात में फैला शहर: जगमगाती इमारतें, हाईवे की बहती रोशनियाँ, हेलीकॉप्टर की सर्चलाइट, सफ़ेद टैब और हरा।
+id|Kota Terbuka|Kota luas di malam hari di seberang sungai: menara bercahaya, lampu jalan tol, lampu sorot helikopter, tab putih, dan hijau uang.
+it|Città aperta|Una metropoli notturna oltre il fiume: torri illuminate, fiumi di fari, il faro di un elicottero, schede bianche e verde banconota.
+ja|オープンシティ|川向こうに広がる夜の大都市。灯る高層ビル、流れるハイウェイの光、ヘリのサーチライト、白いタブとマネーグリーン。
+ko|오픈 시티|강 건너 펼쳐진 밤의 대도시. 불 켜진 빌딩, 흐르는 고속도로 불빛, 헬기 탐조등, 흰 탭과 돈다발 같은 초록.
+pl|Otwarte miasto|Rozległe miasto nocą za rzeką: oświetlone wieżowce, strumienie świateł autostrady, reflektor helikoptera, białe karty i zieleń.
+pt|Cidade aberta|Uma cidade imensa à noite do outro lado do rio: torres acesas, luzes da via expressa, holofote de helicóptero e verde-dinheiro.
+ru|Открытый город|Огромный ночной город за рекой: светящиеся башни, потоки фар, прожектор вертолёта, белые вкладки и зелёный цвет денег.
+tr|Açık Şehir|Nehrin karşısında gece uzanan dev şehir: ışıklı kuleler, otoyolda akan farlar, helikopter projektörü, beyaz sekmeler ve para yeşili.
+uk|Відкрите місто|Величезне нічне місто за річкою: освітлені вежі, потоки фар на естакаді, прожектор гелікоптера, білі вкладки й зелений колір грошей.
+zh|开放都市|河对岸铺展的夜色大都市：灯火通明的高楼、流动的车灯、直升机探照灯、白色标签和钞票绿。
 """)
 
 _t("open-city-pro", """
-en|Radio Sunset|A radio-station wheel over a palm-lined sunset: warm orange and pink, soft pills, gradient headers and aurora glow.
-ar|غروب الراديو|عجلة محطات راديو فوق غروب تحفه النخيل: برتقالي ووردي دافئان وأزرار ناعمة وعناوين متدرجة ووهج شفقي.
-cs|Rádio při západu|Kolo rádiových stanic nad západem slunce mezi palmami: teplá oranžová a růžová, měkké pilulky, přechodová záhlaví a záře.
-de|Radio-Abendrot|Ein Radiosender-Rad über einem Palmen-Sonnenuntergang: warmes Orange und Pink, weiche Pillen, Verlaufsköpfe und Polarlicht.
-es|Radio al atardecer|Una rueda de emisoras sobre un atardecer con palmeras: naranja y rosa cálidos, píldoras suaves, cabeceras en degradado y aurora.
-fa|غروب رادیو|چرخ ایستگاه‌های رادیو بر فراز غروبی با نخل‌ها: نارنجی و صورتی گرم، دکمه‌های نرم، سربرگ‌های گرادیانی و درخشش شفق.
-fr|Radio au couchant|Une roue de stations radio sur un couchant bordé de palmiers : orange et rose chauds, pilules douces, en-têtes en dégradé et aurore.
-hi|रेडियो सूर्यास्त|ताड़ों से घिरे सूर्यास्त पर रेडियो स्टेशनों का पहिया: गर्म नारंगी और गुलाबी, नरम पिल बटन, ग्रेडिएंट हेडर और ऑरोरा चमक।
-id|Radio Senja|Roda stasiun radio di atas senja berjajar palem: oranye dan merah muda hangat, pil lembut, header gradasi, dan cahaya aurora.
-it|Radio al tramonto|Una ruota di stazioni radio su un tramonto tra le palme: arancio e rosa caldi, pillole morbide, intestazioni sfumate e aurora.
-ja|レディオサンセット|ヤシ並木の夕焼けに浮かぶラジオ局ホイール。暖かなオレンジとピンク、柔らかなピル、グラデーションのヘッダー、オーロラの光。
-ko|라디오 선셋|야자수 늘어선 노을 위의 라디오 방송국 휠. 따뜻한 오렌지와 핑크, 부드러운 알약 버튼, 그라데이션 헤더, 오로라 빛.
-pl|Radio o zachodzie|Koło stacji radiowych nad zachodem słońca wśród palm: ciepły pomarańcz i róż, miękkie pigułki, gradientowe nagłówki i zorza.
-pt|Rádio ao pôr do sol|Uma roda de estações de rádio sobre um pôr do sol com palmeiras: laranja e rosa quentes, pílulas suaves, cabeçalhos em degradê e aurora.
-ru|Радио на закате|Колесо радиостанций над закатом среди пальм: тёплые оранжевый и розовый, мягкие пилюли, градиентные заголовки и сияние.
-tr|Radyo Gün Batımı|Palmiyeli bir gün batımında radyo istasyonu çarkı: sıcak turuncu ve pembe, yumuşak hap düğmeler, geçişli başlıklar ve kutup ışığı.
-uk|Радіо на заході сонця|Колесо радіостанцій над заходом сонця між пальмами: теплі помаранчевий і рожевий, м'які пігулки, градієнтні заголовки й сяйво.
-zh|电台日落|棕榈夕阳上的电台转盘：温暖的橙与粉、柔和的胶囊按钮、渐变标题栏与极光微光。
+en|Radio Sunset|A palm-lined promenade at sunset: a banded sun, glittering sea and neon, warm orange and pink, glowing buttons and gradient headers.
+ar|غروب الراديو|كورنيش تصطف عليه النخيل عند الغروب: شمس مخططة وبحر متلألئ ونيون، برتقالي ووردي دافئ، وأزرار متوهجة وعناوين متدرجة.
+cs|Rádio při západu|Promenáda s palmami při západu slunce: pruhované slunce, třpytivé moře a neony, teplá oranžová a růžová, zářící tlačítka.
+de|Radio-Abendrot|Eine Palmenpromenade bei Sonnenuntergang: gestreifte Sonne, glitzerndes Meer und Neon, warmes Orange und Pink, leuchtende Buttons.
+es|Radio al atardecer|Un paseo con palmeras al atardecer: sol a franjas, mar brillante y neón, naranja y rosa cálidos, botones luminosos y degradados.
+fa|غروب رادیو|گذرگاهی ساحلی با نخل‌ها در غروب: خورشید راه‌راه، دریای درخشان و نئون، نارنجی و صورتی گرم، دکمه‌های درخشان و سربرگ گرادیانی.
+fr|Radio au couchant|Une promenade bordée de palmiers au couchant : soleil rayé, mer scintillante et néons, orange et rose chauds, boutons lumineux.
+hi|रेडियो सूर्यास्त|सूर्यास्त में ताड़ से सजी सैरगाह: धारीदार सूरज, झिलमिलाता समुद्र और नियॉन, गर्म नारंगी और गुलाबी, चमकते बटन।
+id|Radio Senja|Promenade berjajar palem saat senja: matahari bergaris, laut berkilau dan neon, oranye dan merah muda hangat, tombol menyala.
+it|Radio al tramonto|Un lungomare di palme al tramonto: sole a fasce, mare scintillante e neon, arancio e rosa caldi, pulsanti luminosi e sfumature.
+ja|レディオサンセット|夕暮れのヤシ並木のプロムナード。縞模様の太陽、きらめく海とネオン、温かなオレンジとピンク、光るボタン。
+ko|라디오 선셋|노을 진 야자수 산책로. 줄무늬 태양, 반짝이는 바다와 네온, 따뜻한 오렌지와 핑크, 빛나는 버튼과 그라데이션 헤더.
+pl|Radio o zachodzie|Promenada z palmami o zachodzie: pasiaste słońce, lśniące morze i neony, ciepły pomarańcz i róż, świecące przyciski.
+pt|Rádio ao pôr do sol|Um calçadão de palmeiras ao pôr do sol: sol em faixas, mar cintilante e neon, laranja e rosa quentes, botões brilhantes.
+ru|Радио на закате|Набережная с пальмами на закате: полосатое солнце, сверкающее море и неон, тёплые оранжевый и розовый, светящиеся кнопки.
+tr|Radyo Gün Batımı|Gün batımında palmiyeli sahil yolu: çizgili güneş, parıldayan deniz ve neon, sıcak turuncu ve pembe, parlayan düğmeler.
+uk|Радіо на заході сонця|Набережна з пальмами на заході сонця: смугасте сонце, мерехтливе море й неон, теплі помаранчевий і рожевий, сяйні кнопки.
+zh|电台日落|日落时分的棕榈海滨大道：条纹太阳、波光粼粼的海与霓虹，温暖的橙与粉，发光按钮和渐变标题。
 """)
 
 _t("open-city-pause-map", """
@@ -761,24 +761,24 @@ zh|存档室|昏暗房间里，绿色台灯下的一台打字机，墙上是花�
 
 # ================================================================================================= voxel-world
 _t("voxel-world", """
-en|Dirt Block|A blocky options screen: dark dirt-tile backdrop, chunky grey buttons, pixel type and grass-green highlights.
-ar|كتلة التراب|شاشة إعدادات مكعبة: خلفية من بلاطات التراب الداكن وأزرار رمادية ممتلئة وخط بكسلي ولمسات بأخضر العشب.
-cs|Blok hlíny|Kostičková obrazovka nastavení: tmavé pozadí z dlaždic hlíny, masivní šedá tlačítka, pixelové písmo a trávově zelené akcenty.
-de|Erdblock|Ein klotziger Optionsbildschirm: dunkler Erdkachel-Hintergrund, wuchtige graue Buttons, Pixelschrift und grasgrüne Akzente.
-es|Bloque de tierra|Una pantalla de opciones a bloques: fondo de baldosas de tierra oscura, botones grises robustos, letra pixelada y verde hierba.
-fa|بلوک خاک|صفحه‌ی تنظیماتِ مکعبی: پس‌زمینه‌ی کاشی‌های خاک تیره، دکمه‌های خاکستری درشت، حروف پیکسلی و رنگ سبز چمن.
-fr|Bloc de terre|Un écran d'options tout en cubes : fond de dalles de terre sombre, gros boutons gris, typo pixel et touches vert herbe.
-hi|मिट्टी का ब्लॉक|ब्लॉकों वाली ऑप्शन स्क्रीन: गहरी मिट्टी की टाइलों वाली पृष्ठभूमि, भारी स्लेटी बटन, पिक्सेल अक्षर और घास-हरे हाइलाइट।
-id|Blok Tanah|Layar opsi serba balok: latar ubin tanah gelap, tombol abu-abu tebal, huruf piksel, dan sorotan hijau rumput.
-it|Blocco di terra|Una schermata opzioni a blocchi: sfondo di piastrelle di terra scura, grossi pulsanti grigi, caratteri pixel e verde erba.
-ja|土ブロック|ブロックでできた設定画面。暗い土タイルの背景、どっしりしたグレーのボタン、ピクセル文字、草色のハイライト。
-ko|흙 블록|블록으로 된 옵션 화면. 어두운 흙 타일 배경, 투박한 회색 버튼, 픽셀 글꼴, 풀빛 초록 포인트.
-pl|Blok ziemi|Klockowy ekran opcji: ciemne tło z płytek ziemi, masywne szare przyciski, pikselowy krój i trawiasta zieleń.
-pt|Bloco de terra|Uma tela de opções em blocos: fundo de ladrilhos de terra escura, botões cinza robustos, letras em pixel e verde-grama.
-ru|Блок земли|Кубический экран настроек: фон из тёмных плиток земли, массивные серые кнопки, пиксельный шрифт и травяная зелень.
-tr|Toprak Blok|Bloklu bir ayarlar ekranı: koyu toprak karo arka plan, iri gri düğmeler, piksel yazı ve çimen yeşili vurgular.
-uk|Блок землі|Кубічний екран налаштувань: тло з темних плиток землі, масивні сірі кнопки, піксельний шрифт і трав'яна зелень.
-zh|泥土方块|方块风格的设置画面：深色泥土砖背景、厚实的灰色按钮、像素字体与草绿色点缀。
+en|Dirt Block|A blocky world in the morning: grass-topped hills scroll by under square clouds, with chunky grey buttons, pixel type and grass green.
+ar|كتلة التراب|عالم من المكعبات في الصباح: تلال معشوشبة تنساب تحت غيوم مربعة، مع أزرار رمادية ممتلئة وخط بكسلي ولمسات خضراء.
+cs|Blok hlíny|Kostičkový svět po ránu: travnaté kopce ubíhají pod hranatými mraky, masivní šedá tlačítka, pixelové písmo a travní zeleň.
+de|Erdblock|Eine Blockwelt am Morgen: grasbedeckte Hügel ziehen unter eckigen Wolken vorbei, klobige graue Buttons, Pixelschrift und Grasgrün.
+es|Bloque de tierra|Un mundo de bloques por la mañana: colinas con césped bajo nubes cuadradas, botones grises robustos, letra pixelada y verde hierba.
+fa|بلوک خاک|دنیایی مکعبی در صبح: تپه‌های چمن‌پوش زیر ابرهای چهارگوش می‌گذرند، با دکمه‌های خاکستری تنومند، قلم پیکسلی و سبز چمنی.
+fr|Bloc de terre|Un monde en blocs au matin : collines herbeuses sous des nuages carrés, gros boutons gris, police pixel et vert prairie.
+hi|मिट्टी का ब्लॉक|सुबह की ब्लॉकी दुनिया: घास वाली पहाड़ियाँ चौकोर बादलों के नीचे सरकती हैं, मोटे ग्रे बटन, पिक्सेल अक्षर और घास-हरा।
+id|Blok Tanah|Dunia balok di pagi hari: bukit berumput bergeser di bawah awan persegi, tombol abu-abu tebal, huruf piksel, dan hijau rumput.
+it|Blocco di terra|Un mondo a blocchi al mattino: colline erbose sotto nuvole quadrate, grossi pulsanti grigi, caratteri pixel e verde prato.
+ja|土ブロック|朝のブロックの世界。四角い雲の下を草の丘が流れる。ごつい灰色のボタン、ピクセル文字、草色のアクセント。
+ko|흙 블록|아침의 블록 세상. 네모난 구름 아래로 풀 덮인 언덕이 지나가고, 두툼한 회색 버튼과 픽셀 글꼴, 풀빛 포인트.
+pl|Blok ziemi|Klockowy świat o poranku: trawiaste wzgórza suną pod kwadratowymi chmurami, masywne szare przyciski, pikselowa czcionka.
+pt|Bloco de terra|Um mundo de blocos pela manhã: colinas gramadas sob nuvens quadradas, botões cinza robustos, letra pixelada e verde-grama.
+ru|Блок земли|Блочный мир утром: травяные холмы плывут под квадратными облаками, массивные серые кнопки, пиксельный шрифт и зелень.
+tr|Toprak Blok|Sabah vakti bloklu dünya: çimenli tepeler kare bulutların altından kayıyor; tıknaz gri düğmeler, piksel yazı ve çimen yeşili.
+uk|Блок землі|Блоковий світ уранці: трав'янисті пагорби пливуть під квадратними хмарами, масивні сірі кнопки, піксельний шрифт і зелень.
+zh|泥土方块|清晨的方块世界：青草山丘在方形云朵下缓缓掠过，配上厚实的灰色按钮、像素字体和草绿色点缀。
 """)
 
 _t("voxel-world-pro", """
@@ -867,45 +867,45 @@ zh|草方块|16像素的草方块与泥土块，配石质十字键和木板肩�
 
 # ================================================================================================= kart-cup
 _t("kart-cup", """
-en|Race Day|Sunny race-day blue with red and gold, bubbly rounded cards, glowing buttons and a mystery box over the track.
-ar|يوم السباق|أزرق يوم سباق مشمس مع الأحمر والذهبي، وبطاقات مستديرة مرحة وأزرار متوهجة وصندوق غامض فوق الحلبة.
-cs|Závodní den|Slunečná modrá závodního dne s červenou a zlatou, bublinkové oblé karty, zářící tlačítka a tajemná krabice nad tratí.
-de|Renntag|Sonniges Renntag-Blau mit Rot und Gold, runde Bubble-Karten, leuchtende Buttons und eine Überraschungsbox über der Strecke.
-es|Día de carrera|Azul de día de carrera soleado con rojo y oro, tarjetas redondeadas, botones luminosos y una caja sorpresa sobre la pista.
-fa|روز مسابقه|آبیِ آفتابیِ روز مسابقه با قرمز و طلایی، کارت‌های گرد و شاد، دکمه‌های درخشان و جعبه‌ای اسرارآمیز بالای پیست.
-fr|Jour de course|Bleu ensoleillé de jour de course, rouge et or, cartes rondes pétillantes, boutons lumineux et boîte mystère au-dessus de la piste.
-hi|रेस का दिन|धूप भरे रेस-दिन का नीला, लाल और सुनहरे के साथ, गोल-मटोल कार्ड, चमकते बटन और ट्रैक के ऊपर रहस्यमयी बक्सा।
-id|Hari Balapan|Biru cerah hari balapan dengan merah dan emas, kartu bulat yang ceria, tombol menyala, dan kotak misteri di atas lintasan.
-it|Giorno di gara|Azzurro soleggiato da giorno di gara con rosso e oro, schede tonde e frizzanti, pulsanti luminosi e una scatola misteriosa sul circuito.
-ja|レースデイ|晴れたレース日和のブルーに赤と金。ぷっくり丸いカード、光るボタン、コースの上に浮かぶミステリーボックス。
-ko|레이스 데이|화창한 경주 날의 파랑에 빨강과 금색. 통통한 둥근 카드, 빛나는 버튼, 트랙 위에 뜬 미스터리 박스.
-pl|Dzień wyścigu|Słoneczny błękit dnia wyścigu z czerwienią i złotem, pękate zaokrąglone karty, świecące przyciski i tajemnicze pudełko nad torem.
-pt|Dia de corrida|Azul ensolarado de dia de corrida com vermelho e dourado, cartões arredondados, botões brilhantes e uma caixa surpresa sobre a pista.
-ru|День гонки|Солнечная синева гоночного дня с красным и золотом, пухлые круглые карточки, светящиеся кнопки и загадочная коробка над трассой.
-tr|Yarış Günü|Güneşli yarış günü mavisi, kırmızı ve altınla; tombul yuvarlak kartlar, parlayan düğmeler ve pistin üstünde gizemli bir kutu.
-uk|День перегонів|Сонячна блакить дня перегонів із червоним і золотим, пухкі округлі картки, сяйні кнопки й загадкова скринька над трасою.
-zh|比赛日|晴朗比赛日的蓝色配上红与金，圆润俏皮的卡片、发光按钮，以及赛道上空的神秘道具箱。
+en|Race Day|Sunny race-day blue with red and gold, bubbly cards and a live track: flags flap, a balloon drifts and the start arch rushes past.
+ar|يوم السباق|أزرق يوم سباق مشمس مع الأحمر والذهبي، وبطاقات مستديرة مرحة وحلبة حيّة: أعلام ترفرف ومنطاد يطفو وقوس الانطلاق يمرّ مسرعًا.
+cs|Závodní den|Slunečná modrá závodního dne s červenou a zlatou, bublinkové karty a živá trať: vlající vlajky, balón na nebi a startovní brána.
+de|Renntag|Sonniges Renntag-Blau mit Rot und Gold, runde Karten und eine lebendige Strecke: Fahnen flattern, ein Ballon treibt, der Startbogen rauscht vorbei.
+es|Día de carrera|Azul soleado de carrera con rojo y oro, tarjetas redondeadas y pista viva: banderas al viento, un globo a la deriva y el arco de salida.
+fa|روز مسابقه|آبیِ آفتابیِ روز مسابقه با قرمز و طلایی، کارت‌های گرد و پیستی زنده: پرچم‌ها در باد، بالنی شناور و طاق استارت که می‌گذرد.
+fr|Jour de course|Bleu ensoleillé de jour de course, rouge et or, cartes rondes et piste vivante : drapeaux au vent, montgolfière et arche de départ qui défile.
+hi|रेस का दिन|धूप भरे रेस-दिन का नीला, लाल और सुनहरे के साथ, गोल कार्ड और जीवंत ट्रैक: लहराते झंडे, तैरता गुब्बारा और गुज़रता स्टार्ट आर्च।
+id|Hari Balapan|Biru cerah hari balapan dengan merah dan emas, kartu bulat, dan lintasan hidup: bendera berkibar, balon melayang, gerbang start melesat.
+it|Giorno di gara|Azzurro da giorno di gara con rosso e oro, schede tonde e pista viva: bandiere al vento, una mongolfiera e l'arco di partenza che sfreccia.
+ja|レースデイ|晴れたレース日和のブルーに赤と金。丸いカードと動くコース：はためく旗、漂う気球、駆け抜けるスタートゲート。
+ko|레이스 데이|화창한 경주 날의 파랑에 빨강과 금색. 둥근 카드와 살아 있는 트랙: 펄럭이는 깃발, 떠가는 열기구, 스쳐 가는 출발 아치.
+pl|Dzień wyścigu|Słoneczny błękit dnia wyścigu z czerwienią i złotem, pękate karty i żywy tor: łopoczące flagi, dryfujący balon i brama startowa.
+pt|Dia de corrida|Azul ensolarado de corrida com vermelho e dourado, cartões redondos e pista viva: bandeiras ao vento, um balão no céu e o arco de largada.
+ru|День гонки|Солнечная синева гоночного дня с красным и золотом, пухлые карточки и живая трасса: флаги на ветру, воздушный шар и стартовая арка.
+tr|Yarış Günü|Güneşli yarış günü mavisi, kırmızı ve altınla; tombul kartlar ve canlı pist: dalgalanan bayraklar, süzülen balon ve başlangıç kemeri.
+uk|День перегонів|Сонячна блакить дня перегонів із червоним і золотим, пухкі картки й жива траса: майорять прапорці, пливе повітряна куля, пролітає стартова арка.
+zh|比赛日|晴朗比赛日的蓝色配上红与金，圆润的卡片和鲜活的赛道：旗帜飘扬、热气球漂浮、起点拱门呼啸而过。
 """)
 
 _t("kart-cup-pro", """
-en|Cosmic Cup|A rainbow track through a violet starfield: holographic cards, gel buttons, gold accents and shooting stars.
-ar|الكأس الكونية|حلبة بألوان قوس قزح عبر حقل نجوم بنفسجي: بطاقات هولوغرافية وأزرار جل ولمسات ذهبية وشهب.
-cs|Kosmický pohár|Duhová trať fialovým hvězdným polem: holografické karty, gelová tlačítka, zlaté akcenty a padající hvězdy.
-de|Kosmos-Cup|Eine Regenbogenstrecke durch ein violettes Sternenfeld: holografische Karten, Gel-Buttons, goldene Akzente und Sternschnuppen.
-es|Copa cósmica|Una pista arcoíris por un campo de estrellas violeta: tarjetas holográficas, botones de gel, toques dorados y estrellas fugaces.
-fa|جام کیهانی|پیستی رنگین‌کمانی در میدان ستارگان بنفش: کارت‌های هولوگرافیک، دکمه‌های ژله‌ای، نکات طلایی و شهاب‌ها.
-fr|Coupe cosmique|Une piste arc-en-ciel à travers un champ d'étoiles violet : cartes holographiques, boutons gel, touches dorées et étoiles filantes.
-hi|ब्रह्मांड कप|बैंगनी तारों के बीच इंद्रधनुषी ट्रैक: होलोग्राफ़िक कार्ड, जेल बटन, सुनहरे स्पर्श और टूटते तारे।
-id|Piala Kosmik|Lintasan pelangi menembus hamparan bintang ungu: kartu holografik, tombol gel, aksen emas, dan bintang jatuh.
-it|Coppa cosmica|Una pista arcobaleno in un campo stellato viola: schede olografiche, pulsanti in gel, tocchi dorati e stelle cadenti.
-ja|コズミックカップ|紫の星空を貫く虹色のコース。ホログラムのカード、ジェルボタン、金の差し色、流れ星。
-ko|코스믹 컵|보랏빛 별밭을 가르는 무지개 트랙. 홀로그램 카드, 젤 버튼, 금빛 포인트, 별똥별.
-pl|Kosmiczny puchar|Tęczowy tor przez fioletowe pole gwiazd: holograficzne karty, żelowe przyciski, złote akcenty i spadające gwiazdy.
-pt|Copa cósmica|Uma pista arco-íris por um campo de estrelas violeta: cartões holográficos, botões de gel, toques dourados e estrelas cadentes.
-ru|Космический кубок|Радужная трасса сквозь фиолетовое звёздное поле: голографические карточки, гелевые кнопки, золотые акценты и падающие звёзды.
-tr|Kozmik Kupa|Mor bir yıldız tarlasından geçen gökkuşağı pisti: holografik kartlar, jel düğmeler, altın vurgular ve kayan yıldızlar.
-uk|Космічний кубок|Райдужна траса крізь фіолетове зоряне поле: голографічні картки, гелеві кнопки, золоті акценти й падучі зорі.
-zh|星际杯|穿越紫色星海的彩虹赛道：全息卡片、果冻按钮、金色点缀与流星。
+en|Cosmic Cup|A rainbow track winding through deep space past a ringed planet, with streaking stars, gold accents, holographic cards and gel buttons.
+ar|الكأس الكونية|حلبة قوس قزح تتلوّى عبر الفضاء العميق بجوار كوكب ذي حلقات، مع نجوم مندفعة ولمسات ذهبية وبطاقات هولوغرافية وأزرار هلامية.
+cs|Kosmický pohár|Duhová trať se vine hlubokým vesmírem kolem planety s prstenci: ubíhající hvězdy, zlaté akcenty, holografické karty a gelová tlačítka.
+de|Kosmos-Cup|Eine Regenbogenstrecke windet sich durchs All an einem Ringplaneten vorbei: rasende Sterne, Gold, holografische Karten und Gel-Buttons.
+es|Copa cósmica|Una pista arcoíris serpentea por el espacio junto a un planeta anillado: estrellas fugaces, toques dorados, tarjetas holográficas y gel.
+fa|جام کیهانی|پیستی رنگین‌کمانی در دل فضا، کنار سیاره‌ای حلقه‌دار: ستاره‌های شتابان، رگه‌های طلایی، کارت‌های هولوگرافیک و دکمه‌های ژله‌ای.
+fr|Coupe cosmique|Une piste arc-en-ciel serpente dans l'espace près d'une planète à anneaux : étoiles filantes, or, cartes holographiques et boutons gel.
+hi|ब्रह्मांड कप|गहरे अंतरिक्ष में छल्लेदार ग्रह के पास से घूमता इंद्रधनुषी ट्रैक: भागते तारे, सुनहरे लहजे, होलोग्राफ़िक कार्ड और जेल बटन।
+id|Piala Kosmik|Lintasan pelangi berkelok di luar angkasa melewati planet bercincin: bintang melesat, aksen emas, kartu holografik, dan tombol gel.
+it|Coppa cosmica|Una pista arcobaleno serpeggia nello spazio accanto a un pianeta con anelli: stelle sfreccianti, oro, schede olografiche e pulsanti gel.
+ja|コズミックカップ|環のある惑星のそばを抜け、深宇宙をうねる虹色のコース。流れる星、金のアクセント、ホログラムカード、ジェルボタン。
+ko|코스믹 컵|고리 행성 곁을 지나 깊은 우주를 굽이치는 무지개 트랙. 스쳐 가는 별, 금빛 포인트, 홀로그램 카드와 젤 버튼.
+pl|Kosmiczny puchar|Tęczowy tor wije się przez kosmos obok planety z pierścieniami: pędzące gwiazdy, złote akcenty, holograficzne karty i żelowe przyciski.
+pt|Copa cósmica|Uma pista arco-íris serpenteia pelo espaço junto a um planeta com anéis: estrelas riscando, dourado, cartões holográficos e botões de gel.
+ru|Космический кубок|Радужная трасса петляет сквозь космос мимо планеты с кольцами: летящие звёзды, золото, голографические карточки и гелевые кнопки.
+tr|Kozmik Kupa|Halkalı bir gezegenin yanından uzayda kıvrılan gökkuşağı pisti: kayan yıldızlar, altın vurgular, holografik kartlar ve jel düğmeler.
+uk|Космічний кубок|Райдужна траса в'ється космосом повз планету з кільцями: стрімкі зорі, золоті акценти, голографічні картки й гелеві кнопки.
+zh|星际杯|彩虹赛道蜿蜒穿过深空，掠过一颗带环行星：飞驰的星光、金色点缀、全息卡片和果冻按钮。
 """)
 
 _t("kart-cup-item-box", """

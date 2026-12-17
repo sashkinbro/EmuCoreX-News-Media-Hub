@@ -1,0 +1,153 @@
+// Siren Amber: a highway chase at dusk. A smoggy amber sky over a far, hazy skyline; sodium lamps and
+// overhead sign gantries rush past, a rival's tail lights weave ahead, and a red-blue lightbar washes the
+// road from behind. Height units, so it frames the same in portrait and landscape.
+uniform float2 iResolution;
+uniform float iTime;
+uniform float iIntensity;
+uniform float iDim;
+
+float hash(float2 p) { return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+float hash1(float n) { return fract(sin(n * 91.7) * 43758.5453); }
+float noise(float2 p) {
+    float2 i = floor(p); float2 f = fract(p); float2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + float2(1, 0)), u.x), mix(hash(i + float2(0, 1)), hash(i + float2(1, 1)), u.x), u.y);
+}
+float fbm(float2 p) { float v = 0.0; float a = 0.5; for (int i = 0; i < 4; i++) { v += a * noise(p); p *= 2.1; a *= 0.5; } return v; }
+
+half4 main(float2 fc) {
+    float H = iResolution.y;
+    float2 p = float2((fc.x - 0.5 * iResolution.x) / H, 1.0 - fc.y / H);
+    float halfW = 0.5 * iResolution.x / H;
+    float t = iTime;
+    float aa = 1.5 / H;
+    float hz = 0.44;
+    float3 haze = float3(0.93, 0.58, 0.24);
+
+    // Sky: smog-amber at the horizon to a dark olive dusk overhead, with slow cloud banks.
+    float sy = clamp((p.y - hz) / (1.0 - hz), 0.0, 1.0);
+    float3 col = mix(haze, float3(0.11, 0.10, 0.07), pow(sy, 0.5));
+    float cl = fbm(float2(p.x * 1.4 + t * 0.012, p.y * 4.0));
+    col = mix(col, col * float3(0.55, 0.45, 0.35), smoothstep(0.45, 0.75, cl) * smoothstep(hz + 0.08, hz + 0.4, p.y) * 0.7);
+    float2 sun = float2(-halfW * 0.4, hz + 0.05);
+    float sd = length((p - sun) * float2(1.0, 1.7));
+    col += float3(1.0, 0.66, 0.28) * (0.8 * exp(-sd * 14.0) + 0.3 * exp(-sd * 3.0));
+
+    // Far skyline: three hazy layers of thin towers, tiny lit windows, blinking roof lights.
+    for (int layer = 0; layer < 3; layer++) {
+        float fl = float(layer);
+        float scale = 40.0 - fl * 11.0;
+        float x = p.x * scale + fl * 17.3;
+        float id = floor(x);
+        float r = hash1(id + fl * 31.0);
+        float hgt = hz + 0.008 + (0.03 + 0.11 * r * r) * (0.55 + 0.35 * fl);
+        float wdt = 0.28 + 0.18 * hash1(id * 1.7);
+        float inB = smoothstep(aa * scale, -aa * scale, abs(fract(x) - 0.5) - wdt);
+        float body = smoothstep(aa, -aa, p.y - hgt) * step(hz - 0.002, p.y) * inB;
+        float3 bc = mix(haze * 0.55, float3(0.06, 0.06, 0.05), (fl + 1.0) / 3.0);
+        float2 wg = float2(fract(x) * 9.0, (p.y - hz) * scale * 9.0);
+        float lit = step(0.7, hash(floor(wg) + id * 3.7)) * step(0.35, fract(wg.x)) * step(0.4, fract(wg.y));
+        bc += float3(1.0, 0.78, 0.42) * lit * 0.35 * fl;
+        float beacon = step(r, 0.25) * exp(-length((p - float2((id + 0.5) / scale - fl * 17.3 / scale, hgt + 0.004)) * H) * 0.35);
+        bc += float3(1.0, 0.15, 0.1) * beacon * step(0.0, sin(t * 2.5 + id)) * 2.0;
+        col = mix(col, bc, body);
+    }
+
+    if (p.y < hz) {
+        float d = hz - p.y;
+        float z = 0.22 / d;
+        float row = z - t * 3.0;
+        float roadW = 0.95 * d;
+        float ax = abs(p.x);
+        // Verge: dark dry grass with texture, fading into haze.
+        float3 ground = mix(float3(0.06, 0.06, 0.04), float3(0.12, 0.10, 0.06), noise(float2(p.x / d * 4.0, row * 1.5)));
+        // Asphalt with grain and a warm wet sheen from the sky near the horizon.
+        float grain = noise(float2(p.x / d * 90.0, row * 10.0));
+        float3 road = float3(0.09, 0.09, 0.085) + 0.035 * grain;
+        road += haze * 0.45 * exp(-d * 10.0);
+        // Scattered lights of the suburbs beyond the verge.
+        float2 lg = float2(p.x / d * 3.0, row * 0.6);
+        float2 lc = floor(lg);
+        float2 lf = fract(lg) - 0.5 - (float2(hash(lc), hash(lc + 5.3)) - 0.5) * 0.7;
+        float lon = step(0.72, hash(lc + 11.0)) * step(roadW * 1.25, ax);
+        ground += mix(float3(1.0, 0.70, 0.35), float3(0.95, 0.95, 0.85), hash(lc + 2.0)) * lon * exp(-dot(lf, lf) * 900.0 * (0.3 + d * 4.0)) * 1.2;
+        col = mix(ground, road, smoothstep(aa, -aa, ax - roadW));
+        // Concrete median barrier in the centre.
+        float med = smoothstep(aa, -aa, ax - 0.03 * d);
+        col = mix(col, float3(0.45, 0.42, 0.36) * (0.7 + 0.3 * step(0.5, fract(row * 6.0))), med);
+        // Lane dashes (two per side) and solid yellow edge.
+        float lane = roadW / 2.0;
+        float lx = abs(ax - lane * 1.0);
+        float dash = step(0.5, fract(row * 0.9));
+        col = mix(col, float3(0.92, 0.88, 0.76), smoothstep(aa, -aa, lx - 0.010 * d) * dash);
+        col = mix(col, float3(0.95, 0.78, 0.30), smoothstep(aa, -aa, abs(ax - roadW * 0.97) - 0.008 * d));
+        // Reflective guardrail with posts.
+        float rail = smoothstep(aa, -aa, abs(ax - roadW * 1.08) - 0.007 * d);
+        col = mix(col, float3(0.60, 0.55, 0.45) * (0.65 + 0.35 * step(0.6, fract(row * 4.0))), rail);
+        col = mix(col, haze * 0.85, exp(-d * 18.0) * 0.85);
+    }
+
+    // Overhead sign gantries: a green sign board on a steel truss spanning the road.
+    for (int i = 0; i < 2; i++) {
+        float zz = fract(float(i) * 0.5 - t * 0.09) * 6.0 + 0.4;
+        float d = 0.22 / zz;
+        float beamY = hz + 0.75 * d;
+        float beam = smoothstep(aa, -aa, abs(p.y - beamY) - 0.035 * d) * step(abs(p.x), 1.12 * d);
+        float leg = smoothstep(aa, -aa, abs(abs(p.x) - 1.12 * d) - 0.012 * d) * step(hz - d, p.y) * step(p.y, beamY);
+        float3 steel = float3(0.16, 0.16, 0.14);
+        col = mix(col, steel, max(beam, leg));
+        float2 sp = float2(p.x - 0.45 * d, p.y - (beamY - 0.13 * d));
+        float sign = smoothstep(aa, -aa, max(abs(sp.x) - 0.32 * d, abs(sp.y) - 0.10 * d));
+        float3 sc = float3(0.05, 0.36, 0.20);
+        float stripes = step(0.55, fract((sp.y / d) * 14.0)) * step(abs(sp.x), 0.24 * d) * step(abs(sp.y), 0.06 * d);
+        sc = mix(sc, float3(0.85, 0.90, 0.85), stripes * 0.8);
+        col = mix(col, sc, sign * smoothstep(0.02, 0.06, d));
+    }
+
+    // Sodium lamps along both edges.
+    for (int i = 0; i < 8; i++) {
+        float fi = float(i);
+        float zz = fract(fi / 8.0 - t * 0.22) * 8.0 + 0.3;
+        float d = 0.22 / zz;
+        float side = (i - (i / 2) * 2) == 0 ? 1.0 : -1.0;
+        float px = side * 1.22 * d;
+        float baseY = hz - d;
+        float topY = hz + 0.9 * d;
+        float w = 0.012 * d + 0.0008;
+        float pole = smoothstep(aa, -aa, abs(p.x - px) - w) * step(baseY, p.y) * step(p.y, topY);
+        float arm = smoothstep(aa, -aa, abs(p.y - topY) - w) * step(min(px, px - side * 0.25 * d), p.x) * step(p.x, max(px, px - side * 0.25 * d));
+        col = mix(col, float3(0.05, 0.05, 0.04), max(pole, arm));
+        float2 head = float2(px - side * 0.25 * d, topY - 0.01 * d);
+        float hd = length((p - head) * float2(1.0, 2.0));
+        col += float3(1.0, 0.64, 0.24) * exp(-hd / (0.004 + 0.06 * d)) * 0.9;
+        float2 pool = float2(head.x * 0.85, hz - d * 0.9);
+        float pd = length((p - pool) / float2(0.6 * d + 0.002, 0.25 * d + 0.002));
+        col += float3(0.9, 0.52, 0.18) * 0.22 * exp(-pd * pd) * step(p.y, hz);
+    }
+
+    // Rival tail lights weaving ahead.
+    float wv = sin(t * 0.7) * 0.25 + sin(t * 1.9) * 0.06;
+    float cd = 0.075 + 0.01 * sin(t * 0.9);
+    float2 car = float2(wv * 0.95 * cd, hz - cd);
+    float body = smoothstep(aa, -aa, max(abs(p.x - car.x) - 0.17 * cd, abs(p.y - car.y - 0.07 * cd) - 0.07 * cd));
+    col = mix(col, float3(0.03, 0.03, 0.035), body);
+    for (int s = 0; s < 2; s++) {
+        float2 tl = car + float2((float(s) * 2.0 - 1.0) * 0.13 * cd, 0.06 * cd);
+        float td = length((p - tl) * float2(0.8, 1.6));
+        col += float3(1.0, 0.08, 0.05) * (exp(-td / (0.006)) * 1.4 + exp(-td / 0.03) * 0.25);
+    }
+
+    // Lightbar from behind: alternating red and blue wash on the lower corners and the road.
+    float ph = t * 3.4;
+    float redL = pow(max(0.0, sin(ph)), 6.0) + 0.6 * pow(max(0.0, sin(ph * 2.0 + 0.5)), 12.0);
+    float blueL = pow(max(0.0, -sin(ph)), 6.0) + 0.6 * pow(max(0.0, -sin(ph * 2.0 + 0.5)), 12.0);
+    float low = exp(-p.y * 2.6);
+    col += float3(1.0, 0.10, 0.08) * redL * low * 0.5 * exp(-pow((p.x + halfW) * 1.2, 2.0));
+    col += float3(0.10, 0.35, 1.0) * blueL * low * 0.6 * exp(-pow((p.x - halfW) * 1.2, 2.0));
+
+    // Grain and vignette, then fold toward black by the theme's dim so the library stays readable.
+    col += (hash(fc + fract(t) * 91.0) - 0.5) * 0.03;
+    float2 vq = float2(p.x / (halfW + 0.001), (p.y - 0.5) * 2.0);
+    col *= 1.0 - 0.18 * dot(vq, vq);
+    col *= 1.0 - clamp(iDim * 0.75 * (1.25 - iIntensity), 0.0, 0.85);
+    return half4(half3(max(col, 0.0)), 1.0);
+}

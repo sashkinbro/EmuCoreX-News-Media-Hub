@@ -1,0 +1,83 @@
+// Backbox Amber: the dot-matrix display of a pinball backbox. A grid of round amber dots plays a loop of
+// attract-mode animations: a bouncing ball with a trail, expanding jackpot rings and a sweeping plasma,
+// with ghost-dim unlit dots, a glass glare and a soft bloom.
+uniform float2 iResolution;
+uniform float iTime;
+uniform float iIntensity;
+uniform float iDim;
+uniform half4 cPrimary;
+
+float hash(float2 p) { return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+float noise(float2 p) {
+    float2 i = floor(p); float2 f = fract(p); float2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + float2(1, 0)), u.x), mix(hash(i + float2(0, 1)), hash(i + float2(1, 1)), u.x), u.y);
+}
+
+// Brightness of the animation at dot position d (dot units, origin at the centre).
+float frame(float2 d, float2 grid, float t) {
+    float scene = mod(floor(t / 6.0), 3.0);
+    float lt = mod(t, 6.0);
+    float v = 0.0;
+    if (scene < 0.5) {
+        // Bouncing ball with a fading trail.
+        for (int i = 0; i < 10; i++) {
+            float tt = lt - float(i) * 0.06;
+            float2 b = float2(sin(tt * 1.7) * grid.x * 0.42, abs(sin(tt * 2.6)) * grid.y * 0.8 - grid.y * 0.4);
+            float r = 2.2 - float(i) * 0.12;
+            v = max(v, smoothstep(r + 0.5, r - 0.5, length(d - b)) * (1.0 - float(i) * 0.09));
+        }
+        v = max(v, step(d.y, -grid.y * 0.45) * 0.6);   // floor line
+    } else if (scene < 1.5) {
+        // Jackpot: rings bursting from the centre.
+        float r = length(d * float2(0.7, 1.0));
+        for (int i = 0; i < 3; i++) {
+            float rr = mod(lt * 14.0 - float(i) * 9.0, 40.0);
+            v = max(v, smoothstep(1.5, 0.0, abs(r - rr)) * (1.0 - rr / 40.0));
+        }
+        float ang = atan(d.y, d.x);
+        v = max(v, step(0.85, fract(ang * 8.0 / 6.2832 + lt * 0.3)) * step(r, 30.0) * 0.5 * step(8.0, r));
+    } else {
+        // Star burst: sparks fly out from the centre and fade.
+        for (int i = 0; i < 12; i++) {
+            float fi = float(i);
+            float ang = fi * 0.5236 + floor(lt / 1.5) * 0.26;
+            float r = mod(lt * 22.0 + fi * 3.0, 33.0);
+            float2 sp = float2(cos(ang), sin(ang)) * r * float2(1.3, 0.75);
+            v = max(v, smoothstep(1.6, 0.4, length(d - sp)) * (1.0 - r / 33.0));
+        }
+    }
+    return clamp(v, 0.0, 1.0);
+}
+
+half4 main(float2 fc) {
+    float H = iResolution.y;
+    float2 R = iResolution;
+    float t = iTime;
+    float3 amber = float3(cPrimary.rgb);
+    // Dot pitch in pixels: about 128 dots across a landscape screen, fewer rows in portrait.
+    float pitch = max(R.x, R.y) / 128.0;
+    float2 grid = floor(R / pitch);
+    float2 cellF = fc / pitch;
+    float2 cell = floor(cellF);
+    float2 inCell = fract(cellF) - 0.5;
+    float2 d = cell - grid * 0.5 + 0.5;
+    float v = frame(d, grid, t);
+    // Four brightness levels, plus a faint ghost on unlit dots.
+    v = floor(v * 3.0 + 0.5) / 3.0;
+    float dotMask = smoothstep(0.42, 0.30, length(inCell));
+    float lit = mix(0.035, 0.75, v);
+    float3 col = amber * dotMask * lit;
+    // Bloom from neighbouring lit dots (cheap: sample the frame at the pixel itself, blurred by distance).
+    float vb = frame(fc / pitch - grid * 0.5, grid, t);
+    col += amber * 0.08 * vb;
+    // Glass: diagonal glare and a little dust.
+    float2 uv = fc / R;
+    col += float3(1.0, 0.95, 0.85) * 0.04 * smoothstep(0.2, 0.0, abs(uv.x - uv.y * 0.6 - 0.25));
+    col += float3(1.0) * 0.015 * step(0.995, hash(floor(fc / 3.0)));
+    // Dark backbox around the edges.
+    float2 e = abs(uv - 0.5) * 2.0;
+    col *= smoothstep(1.0, 0.94, max(e.x, e.y));
+    col *= 1.0 - 0.25 * dot(e, e) * 0.5;
+    col *= 1.0 - clamp(iDim * 0.65 * (1.25 - iIntensity), 0.0, 0.85);
+    return half4(half3(max(col, 0.0)), 1.0);
+}

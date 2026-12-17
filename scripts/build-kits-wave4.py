@@ -1466,7 +1466,7 @@ THEMES = [
          accents=["#FF9A3C", "#FF4F8B", "#3DD6C6"], shape={"style": "rounded", "scale": 1.6},
          typography={"font": "rubik"},
          effects={"style": "aero"},
-         components={"card": "gradient", "button": "soft", "chip": "pill", "switch": "track", "header": "gradient"},
+         components={"card": "gradient", "button": "glow", "chip": "pill", "switch": "track", "header": "gradient"},
          icons={"container": "circle"},
          background={"dim": 0.45, "motion": {"type": "aurora", "speed": 0.5, "density": 0.6, "intensity": 0.6}}),
     dict(id="command-window", kit="command-window", pro=False, dark=True, bg=("command", "battle"),

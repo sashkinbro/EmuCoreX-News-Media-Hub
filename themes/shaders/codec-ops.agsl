@@ -1,0 +1,130 @@
+// Covert Green: a field radio call on a curved green CRT. Two portrait frames flank a frequency readout
+// in seven-segment digits, a voice meter bounces with the call, static bursts roll through, and the tube
+// glows with scanlines, phosphor bloom and a vignette.
+uniform float2 iResolution;
+uniform float iTime;
+uniform float iIntensity;
+uniform float iDim;
+uniform half4 cPrimary;
+
+float hash(float2 p) { return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+float hash1(float n) { return fract(sin(n * 91.7) * 43758.5453); }
+float noise(float2 p) {
+    float2 i = floor(p); float2 f = fract(p); float2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + float2(1, 0)), u.x), mix(hash(i + float2(0, 1)), hash(i + float2(1, 1)), u.x), u.y);
+}
+float box(float2 q, float2 b) { float2 d = abs(q) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+
+// One seven-segment digit (0-9) in a 1 x 2 cell centred at the origin; returns coverage.
+float segDigit(float2 q, float n, float aa) {
+    // Segment bit masks a b c d e f g for 0..9.
+    float m = 0.0;
+    if (n < 0.5) m = 63.0; else if (n < 1.5) m = 6.0; else if (n < 2.5) m = 91.0; else if (n < 3.5) m = 79.0;
+    else if (n < 4.5) m = 102.0; else if (n < 5.5) m = 109.0; else if (n < 6.5) m = 125.0; else if (n < 7.5) m = 7.0;
+    else if (n < 8.5) m = 127.0; else m = 111.0;
+    float c = 0.0;
+    float w = 0.14;
+    for (int i = 0; i < 7; i++) {
+        float bit = mod(floor(m / exp2(float(i))), 2.0);
+        float2 cen; float2 sz;
+        if (i == 0) { cen = float2(0.0, 0.9); sz = float2(0.36, w); }
+        else if (i == 1) { cen = float2(0.45, 0.45); sz = float2(w, 0.36); }
+        else if (i == 2) { cen = float2(0.45, -0.45); sz = float2(w, 0.36); }
+        else if (i == 3) { cen = float2(0.0, -0.9); sz = float2(0.36, w); }
+        else if (i == 4) { cen = float2(-0.45, -0.45); sz = float2(w, 0.36); }
+        else if (i == 5) { cen = float2(-0.45, 0.45); sz = float2(w, 0.36); }
+        else { cen = float2(0.0, 0.0); sz = float2(0.36, w); }
+        float s = smoothstep(aa, -aa, box(q - cen, sz));
+        c = max(c, s * (bit > 0.5 ? 1.0 : 0.10));   // unlit segments show as faint ghosts
+    }
+    return c;
+}
+
+half4 main(float2 fc) {
+    float2 R = iResolution;
+    float H = R.y;
+    float t = iTime;
+    // CRT curvature: bulge the coordinates a little.
+    float2 uv = fc / R * 2.0 - 1.0;
+    uv *= 1.0 + 0.045 * dot(uv, uv);
+    float2 p = float2(uv.x * 0.5 * R.x / H, -uv.y * 0.5);   // height units, y up, centred
+    float halfW = 0.5 * R.x / H;
+    float aa = 2.0 / H;
+    float3 g = float3(cPrimary.rgb);
+
+    float ink = 0.0;           // phosphor intensity drawn by the UI
+    // Background grid of the tube.
+    float2 grid = abs(fract(p * 9.0) - 0.5);
+    ink += 0.05 * smoothstep(0.02, 0.0, min(grid.x, grid.y) - 0.005);
+
+    // Layout scales with the screen: frames side by side in landscape, stacked in portrait.
+    bool wide = halfW > 0.6;
+    float frameS = wide ? 0.30 : 0.19;
+    float2 fL = wide ? float2(-halfW * 0.64, 0.05) : float2(0.0, 0.31);
+    float2 fR = wide ? float2(halfW * 0.64, 0.05) : float2(0.0, -0.31);
+    // Portrait frames: double border, a scanning silhouette inside.
+    for (int i = 0; i < 2; i++) {
+        float2 c = i == 0 ? fL : fR;
+        float2 q = (p - c) / frameS;
+        float outer = smoothstep(aa / frameS * 1.5, 0.0, abs(box(q, float2(0.62, 0.78))) - 0.012);
+        float inner = smoothstep(aa / frameS * 1.5, 0.0, abs(box(q, float2(0.56, 0.72))) - 0.006);
+        ink += outer * 0.9 + inner * 0.5;
+        // Head and shoulders silhouette, filled with noisy video.
+        float head = length((q - float2(0.0, 0.18)) / float2(0.26, 0.32)) - 1.0;
+        float body = box(q - float2(0.0, -0.55), float2(0.48, 0.25)) - 0.12;
+        float sil = smoothstep(0.02, -0.02, min(head * 0.25, body));
+        float talking = i == 0 ? step(0.5, fract(t * 0.25)) : 1.0 - step(0.5, fract(t * 0.25));
+        float video = 0.35 + 0.25 * noise(q * 30.0 + t * 6.0) + 0.15 * talking * sin(t * 18.0);
+        ink += sil * video * step(abs(q.x), 0.56) * step(abs(q.y), 0.72) * 0.6;
+        // Mouth flicker when talking.
+        ink += talking * smoothstep(0.04, 0.0, box(q - float2(0.0, 0.03), float2(0.08, 0.02 + 0.02 * abs(sin(t * 14.0))))) * 0.8;
+    }
+
+    // Frequency readout between the frames: "140.85" style digits.
+    float2 dc = wide ? float2(0.0, 0.20) : float2(0.0, 0.06);
+    float ds = wide ? 0.055 : 0.042;
+    float2 dq = (p - dc) / ds;
+    float tuneD = floor(mod(t * 0.6, 10.0));
+    for (int k = 0; k < 5; k++) {
+        float x0 = (float(k) - 2.0) * 1.35 + (k >= 3 ? 0.35 : 0.0);
+        float n = k == 0 ? 1.0 : (k == 1 ? 4.0 : (k == 2 ? 0.0 : (k == 3 ? 8.0 : tuneD)));
+        ink += segDigit((dq - float2(x0, 0.0)) * float2(1.0, 1.0) / float2(0.55, 0.55), n, aa / ds / 0.55) * 0.95;
+    }
+    ink += smoothstep(0.12, 0.05, length(dq - float2(0.75, -0.95))) * 0.95;   // decimal point
+    // Tuning arrows left and right of the digits.
+    float2 aq = abs(dq - float2(0.0, -2.4));
+    float arrow = smoothstep(0.08, 0.0, abs(aq.y - (3.7 - aq.x) * 0.45) - 0.0) * step(3.0, aq.x) * step(aq.x, 3.7);
+    ink += arrow * (0.6 + 0.4 * sin(t * 4.0));
+
+    // Voice meter: bars that bounce with the conversation.
+    float2 mc = wide ? float2(0.0, -0.06) : float2(0.0, -0.075);
+    float2 mq = (p - mc) / (wide ? 0.042 : 0.030);
+    float bi = floor(mq.x + 6.0);
+    if (bi >= 0.0 && bi < 12.0 && abs(mq.y) < 2.2) {
+        float lvl = 0.25 + 0.75 * pow(noise(float2(bi * 0.7, t * 7.0)), 1.5) * (0.6 + 0.4 * sin(t * 3.0));
+        float bar = step(abs(fract(mq.x) - 0.5), 0.32) * step(-2.0, mq.y) * step(mq.y, -2.0 + 4.0 * lvl);
+        float seg = step(0.3, fract(mq.y * 2.0));
+        ink += bar * seg * 0.9;
+    }
+
+    // Static: rolling bands and occasional full bursts.
+    float burst = smoothstep(0.92, 1.0, noise(float2(t * 0.9, 3.0)));
+    float roll = smoothstep(0.0, 0.04, abs(fract(p.y * 0.8 - t * 0.15) - 0.5) - 0.44);
+    float snow = hash(floor(fc / 2.0) + floor(t * 30.0));
+    ink = mix(ink, snow * 0.7, burst * 0.85);
+    ink += (1.0 - roll) * 0.10 * snow;
+
+    // Phosphor colour, bloom-ish lift, scanlines, vignette and the tube edge.
+    float3 col = g * ink * 1.05 + g * 0.035;
+    col += g * 0.08 * smoothstep(0.0, 1.0, ink) ;
+    float scan = 0.78 + 0.22 * sin(fc.y * 3.14159 * 0.5);
+    col *= scan;
+    float vig = 1.0 - 0.55 * pow(dot(uv * float2(0.9, 1.0), uv * float2(0.9, 1.0)) * 0.5, 1.2);
+    col *= vig;
+    float edge = smoothstep(1.0, 0.985, max(abs(uv.x), abs(uv.y)));
+    col *= edge;
+    col += (hash(fc + fract(t) * 91.0) - 0.5) * 0.02;
+    col *= 1.0 - clamp(iDim * 1.3 * (1.25 - iIntensity), 0.0, 0.8);
+    col *= 1.0 - 0.35 * smoothstep(0.55, 0.85, 1.0 - fc.y / iResolution.y);   // calmer under the header
+    return half4(half3(max(col, 0.0)), 1.0);
+}

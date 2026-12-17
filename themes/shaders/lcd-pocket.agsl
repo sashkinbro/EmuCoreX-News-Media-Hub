@@ -1,0 +1,116 @@
+// Pocket LCD: the reflective screen of a pocket game. Grey-green liquid crystal with faint ghost segments,
+// a juggler whose balls step between fixed positions along arcs, a segment score that ticks up, and the
+// soft shading of the reflector behind the glass.
+uniform float2 iResolution;
+uniform float iTime;
+uniform float iIntensity;
+uniform float iDim;
+
+float hash(float2 p) { return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+float noise(float2 p) {
+    float2 i = floor(p); float2 f = fract(p); float2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + float2(1, 0)), u.x), mix(hash(i + float2(0, 1)), hash(i + float2(1, 1)), u.x), u.y);
+}
+float box(float2 q, float2 b) { float2 d = abs(q) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+
+float segDigit(float2 q, float n, float aa) {
+    float m = 0.0;
+    if (n < 0.5) m = 63.0; else if (n < 1.5) m = 6.0; else if (n < 2.5) m = 91.0; else if (n < 3.5) m = 79.0;
+    else if (n < 4.5) m = 102.0; else if (n < 5.5) m = 109.0; else if (n < 6.5) m = 125.0; else if (n < 7.5) m = 7.0;
+    else if (n < 8.5) m = 127.0; else m = 111.0;
+    float c = 0.0;
+    for (int i = 0; i < 7; i++) {
+        float bit = mod(floor(m / exp2(float(i))), 2.0);
+        float2 cen; float2 sz; float w = 0.13;
+        if (i == 0) { cen = float2(0.0, 0.9); sz = float2(0.34, w); }
+        else if (i == 1) { cen = float2(0.45, 0.45); sz = float2(w, 0.34); }
+        else if (i == 2) { cen = float2(0.45, -0.45); sz = float2(w, 0.34); }
+        else if (i == 3) { cen = float2(0.0, -0.9); sz = float2(0.34, w); }
+        else if (i == 4) { cen = float2(-0.45, -0.45); sz = float2(w, 0.34); }
+        else if (i == 5) { cen = float2(-0.45, 0.45); sz = float2(w, 0.34); }
+        else { cen = float2(0.0, 0.0); sz = float2(0.34, w); }
+        c = max(c, smoothstep(aa, -aa, box(q - cen, sz)) * (bit > 0.5 ? 1.0 : 0.07));
+    }
+    return c;
+}
+
+float sdCap(float2 p, float2 a, float2 b, float r) { float2 pa = p - a; float2 ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h) - r; }
+
+// Juggler figure in the chunky LCD style: round head with a cap, rounded limbs, arms in one of two poses.
+float juggler(float2 q, float pose, float aa) {
+    float d = length(q - float2(0.0, 0.30)) - 0.065;                            // head
+    d = min(d, sdCap(q, float2(-0.07, 0.355), float2(0.08, 0.37), 0.02));      // cap brim
+    d = min(d, sdCap(q, float2(0.0, 0.20), float2(0.0, 0.02), 0.045));         // torso
+    d = min(d, sdCap(q, float2(-0.025, 0.0), float2(-0.07, -0.22), 0.026));    // legs
+    d = min(d, sdCap(q, float2(0.025, 0.0), float2(0.07, -0.22), 0.026));
+    d = min(d, sdCap(q, float2(-0.10, -0.24), float2(-0.035, -0.24), 0.02));   // shoes
+    d = min(d, sdCap(q, float2(0.035, -0.24), float2(0.10, -0.24), 0.02));
+    float lUp = pose;
+    float rUp = 1.0 - pose;
+    d = min(d, sdCap(q, float2(-0.04, 0.16), float2(-0.17, 0.10 + 0.12 * lUp), 0.022));
+    d = min(d, sdCap(q, float2(0.04, 0.16), float2(0.17, 0.10 + 0.12 * rUp), 0.022));
+    return smoothstep(aa, -aa, d);
+}
+
+half4 main(float2 fc) {
+    float H = iResolution.y;
+    float2 p = float2((fc.x - 0.5 * iResolution.x) / H, 1.0 - fc.y / H);
+    float halfW = 0.5 * iResolution.x / H;
+    float t = iTime;
+    float aa = 1.5 / H;
+
+    // Reflective LCD: warm grey-green with a gentle diagonal sheen and fine grain.
+    float3 base = float3(0.71, 0.73, 0.62);
+    float3 col = base * (0.93 + 0.07 * (p.x * 0.3 + p.y * 0.4)) + (noise(fc * 0.7) - 0.5) * 0.02;
+    float3 inkC = float3(0.16, 0.18, 0.15);
+    float ink = 0.0;
+
+    // Stepped motion: the LCD updates in ticks.
+    float tick = floor(t * 2.5);
+    float s = clamp(halfW * 1.4, 0.6, 1.0);
+    // Ball positions: 5 fixed spots on an arc for each of three balls; ghosts show every spot faintly.
+    for (int b = 0; b < 3; b++) {
+        float fb = float(b);
+        float r = (0.22 + fb * 0.10) * s;
+        for (int k = 0; k < 5; k++) {
+            float fk = float(k);
+            float a = 3.14159 * (0.15 + fk * 0.175);
+            float2 c = float2(cos(a) * r, 0.42 + sin(a) * r * 0.9) * float2(1.0, 1.0);
+            float pos = mod(tick + fb * 2.0, 8.0);
+            float at = pos < 5.0 ? pos : 8.0 - pos;
+            float here = step(abs(at - fk), 0.1);
+            float ball = smoothstep(0.03 * s + aa, 0.03 * s - aa, length(p - c));
+            ink = max(ink, ball * mix(0.06, 1.0, here));
+        }
+    }
+    float pose = mod(tick, 2.0);
+    ink = max(ink, juggler((p - float2(0.0, 0.31 * s)) / (0.75 * s), pose, aa / (0.75 * s)));
+    // Ghost of the other pose.
+    ink = max(ink, juggler((p - float2(0.0, 0.31 * s)) / (0.75 * s), 1.0 - pose, aa / (0.75 * s)) * 0.07);
+    // Floor line and little bricks.
+    ink = max(ink, smoothstep(aa, -aa, abs(p.y - 0.12 * s) - 0.004) * step(abs(p.x), 0.45 * s));
+
+    // Score counter at the top right of the play area.
+    float score = floor(t * 1.7);
+    float2 sc = float2(min(0.26 * s, halfW - 0.20 * s), 0.84);
+    for (int k = 0; k < 4; k++) {
+        float div = exp2(0.0) * pow(10.0, float(3 - k));
+        float dgt = mod(floor(score / div), 10.0);
+        float2 q = (p - sc - float2(float(k) * 0.055 * s, 0.0)) / (0.022 * s);
+        ink = max(ink, segDigit(q, dgt, aa / (0.022 * s)));
+    }
+    // "GAME A" style indicator: two small blocks, one lit.
+    ink = max(ink, smoothstep(aa, -aa, box(p - float2(-0.30 * s, 0.86), float2(0.035, 0.012))));
+    ink = max(ink, 0.07 * smoothstep(aa, -aa, box(p - float2(-0.30 * s, 0.82), float2(0.035, 0.012))));
+
+    // Liquid crystal shadow: ink casts a faint offset shadow on the reflector.
+    col = mix(col, inkC, ink * 0.92);
+    float2 vq = float2(p.x / (halfW + 0.001), (p.y - 0.5) * 2.0);
+    col *= 1.0 - 0.12 * dot(vq, vq);
+    // Bezel shadow at the very edge.
+    float2 uv = fc / iResolution;
+    float2 e = abs(uv - 0.5) * 2.0;
+    col *= 0.85 + 0.15 * smoothstep(1.0, 0.92, max(e.x, e.y));
+    col = mix(col, col * 0.85, clamp(iDim * 0.3 * (1.25 - iIntensity), 0.0, 0.5));
+    return half4(half3(max(col, 0.0)), 1.0);
+}

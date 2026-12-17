@@ -1,0 +1,82 @@
+// Command Window: night over a fantasy world map, as seen from an airship. A sea of clouds slides below,
+// a big moon lights it, stars twinkle, and a faint menu-blue gradient frames it all.
+uniform float2 iResolution;
+uniform float iTime;
+uniform float iIntensity;
+uniform float iDim;
+uniform half4 cSecondary;
+
+float hash(float2 p) { return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+float noise(float2 p) {
+    float2 i = floor(p); float2 f = fract(p); float2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + float2(1, 0)), u.x), mix(hash(i + float2(0, 1)), hash(i + float2(1, 1)), u.x), u.y);
+}
+float fbm(float2 p) { float v = 0.0; float a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + 7.0; a *= 0.5; } return v; }
+
+half4 main(float2 fc) {
+    float H = iResolution.y;
+    float2 p = float2((fc.x - 0.5 * iResolution.x) / H, 1.0 - fc.y / H);
+    float halfW = 0.5 * iResolution.x / H;
+    float t = iTime;
+    float aa = 1.5 / H;
+    float hz = 0.40;
+    float3 gold = float3(cSecondary.rgb);
+
+    // Sky: the classic window blue, deep at the top, softer near the cloud sea.
+    float sy = clamp((p.y - hz) / (1.0 - hz), 0.0, 1.0);
+    float3 col = mix(float3(0.10, 0.16, 0.42), float3(0.02, 0.03, 0.12), pow(sy, 0.7));
+    // Stars with a gentle twinkle, a few brighter four-point ones.
+    float2 sg = p * 70.0;
+    float2 si = floor(sg);
+    float2 sf = fract(sg) - 0.5;
+    float star = step(0.975, hash(si)) * exp(-dot(sf, sf) * 60.0) * (0.5 + 0.5 * sin(t * 1.5 + hash(si) * 40.0));
+    col += float3(0.85, 0.9, 1.0) * star * smoothstep(hz + 0.05, hz + 0.3, p.y);
+    float2 bg = p * 9.0;
+    float2 bi = floor(bg);
+    float2 bf = abs(fract(bg) - 0.5 - (float2(hash(bi + 2.0), hash(bi + 5.0)) - 0.5) * 0.6);
+    float big = step(0.93, hash(bi + 11.0)) * (smoothstep(0.02, 0.0, bf.x) * smoothstep(0.15, 0.0, bf.y) + smoothstep(0.02, 0.0, bf.y) * smoothstep(0.15, 0.0, bf.x));
+    col += float3(0.9, 0.95, 1.0) * big * (0.5 + 0.5 * sin(t * 2.0 + hash(bi) * 30.0)) * smoothstep(hz + 0.1, hz + 0.3, p.y);
+
+    // Moon with craters and a soft halo.
+    float2 mc = float2(halfW * 0.45, 0.80);
+    float md = length(p - mc);
+    col += float3(0.55, 0.65, 0.95) * 0.35 * exp(-md * 5.0);
+    float moon = smoothstep(0.085 + aa, 0.085 - aa, md);
+    float crater = fbm((p - mc) * 30.0);
+    float3 moonCol = mix(float3(0.95, 0.94, 0.85), float3(0.72, 0.74, 0.78), smoothstep(0.45, 0.7, crater));
+    moonCol *= 0.85 + 0.15 * smoothstep(0.085, 0.0, length(p - mc - float2(-0.03, 0.03)));
+    col = mix(col, moonCol, moon);
+
+    // Sea of clouds: layered fbm sliding toward the viewer, lit by the moon from above.
+    if (p.y < hz + 0.06) {
+        float d = max(hz + 0.06 - p.y, 0.002);
+        float z = 0.25 / d;
+        float2 cp = float2(p.x * z * 0.6, z * 0.5 - t * 0.12);
+        float dens = fbm(cp);
+        float dens2 = fbm(cp * 2.1 + 3.0);
+        float top = smoothstep(0.30, 0.58, dens);
+        float3 shade = mix(float3(0.16, 0.20, 0.42), float3(0.78, 0.84, 1.0), smoothstep(0.35, 0.75, dens2) * 0.75 + 0.25 * smoothstep(0.5, 0.8, dens));
+        // Moon glint on the cloud tops near the moon column.
+        shade += float3(0.6, 0.7, 1.0) * 0.25 * exp(-pow((p.x - mc.x) / (0.1 + d * 0.8), 2.0)) * top;
+        float3 cloud = mix(float3(0.05, 0.07, 0.20), shade, top);
+        float fadeIn = smoothstep(0.0, 0.06, d);
+        col = mix(col, cloud, fadeIn);
+        col = mix(col, float3(0.30, 0.36, 0.62), exp(-d * 30.0) * 0.6);
+    }
+
+    // A tiny airship drifting across, with a warm cabin light.
+    float sx = mod(t * 0.025, 2.0 * halfW + 0.4) - halfW - 0.2;
+    float2 sp = p - float2(sx, 0.62 + 0.01 * sin(t * 0.8));
+    float hull = smoothstep(aa, -aa, length(sp / float2(0.05, 0.016)) - 1.0);
+    float gondola = smoothstep(aa, -aa, max(abs(sp.x + 0.004) - 0.016, abs(sp.y + 0.024) - 0.006));
+    col = mix(col, float3(0.04, 0.05, 0.12), max(hull, gondola));
+    col += gold * exp(-length(sp - float2(-0.004, -0.024)) * 300.0) * 1.2;
+
+    // Window frame glow along the edges in menu-blue.
+    float2 vq = float2(p.x / (halfW + 0.001), (p.y - 0.5) * 2.0);
+    col += float3(0.2, 0.3, 0.8) * 0.10 * pow(max(abs(vq.x), abs(vq.y)), 8.0);
+    col *= 1.0 - 0.18 * dot(vq, vq);
+    col += (hash(fc + fract(t) * 91.0) - 0.5) * 0.015;
+    col *= 1.0 - clamp(iDim * 0.6 * (1.25 - iIntensity), 0.0, 0.8);
+    return half4(half3(max(col, 0.0)), 1.0);
+}

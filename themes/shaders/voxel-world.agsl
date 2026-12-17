@@ -1,0 +1,103 @@
+// Dirt Block: a blocky world in side view at morning. Layers of grass-topped block hills scroll past
+// in parallax, square trees, chunky clouds drift, a square sun climbs, and the nearest layer shows the
+// dirt and stone strata under the grass.
+uniform float2 iResolution;
+uniform float iTime;
+uniform float iIntensity;
+uniform float iDim;
+
+float hash1(float n) { return fract(sin(n * 91.7) * 43758.5453); }
+float hash(float2 p) { return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+float vnoise(float x) { float i = floor(x); float f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(hash1(i), hash1(i + 1.0), f); }
+
+// Column height (in blocks) of a layer at block column c.
+float colHeight(float c, float seed, float base, float amp) {
+    return floor(base + amp * (vnoise(c * 0.11 + seed) * 0.7 + vnoise(c * 0.37 + seed * 2.0) * 0.3));
+}
+
+half4 main(float2 fc) {
+    float H = iResolution.y;
+    float2 p = float2((fc.x - 0.5 * iResolution.x) / H, 1.0 - fc.y / H);
+    float halfW = 0.5 * iResolution.x / H;
+    float t = iTime;
+
+    // Sky: clean blue gradient, a square sun with a halo of squares.
+    float3 col = mix(float3(0.62, 0.80, 1.0), float3(0.33, 0.55, 0.95), p.y);
+    float2 sunC = float2(halfW * 0.55, 0.82);
+    float2 sq = abs(p - sunC);
+    float sunD = max(sq.x, sq.y);
+    col = mix(col, float3(1.0, 0.98, 0.80), step(sunD, 0.055));
+    col = mix(col, float3(1.0, 0.93, 0.60), step(sunD, 0.075) * step(0.055, sunD) * 0.6);
+    // Blocky clouds: big pixels in a slow-moving grid.
+    float cs = 0.035;
+    float2 cg = floor(float2(p.x + t * 0.012, p.y) / cs);
+    float cloudRow = step(0.62 / cs, cg.y) * step(cg.y, 0.80 / cs);
+    float cl = step(0.62, vnoise(cg.x * 0.18 + floor(cg.y * 0.5) * 7.0)) * step(0.35, hash(float2(floor(cg.x / 3.0), floor(cg.y / 2.0))));
+    col = mix(col, float3(1.0), cl * cloudRow * 0.92);
+
+    // Three parallax layers of block hills, far to near.
+    for (int layer = 0; layer < 3; layer++) {
+        float fl = float(layer);
+        float bs = 0.022 + fl * 0.018;                    // block size on screen
+        float speed = 0.015 + fl * 0.03;
+        float x = (p.x + t * speed) / bs;
+        float c = floor(x);
+        float base = (0.18 + 0.10 * (2.0 - fl)) / bs;
+        float hgt = colHeight(c, fl * 13.0, base, (0.10 + 0.05 * fl) / bs);
+        float by = p.y / bs;
+        if (by < hgt) {
+            float depth = hgt - by;                        // blocks below the surface
+            float2 cell = float2(c, floor(by));
+            float2 inC = float2(fract(x), fract(by));
+            float n = hash(cell + fl * 31.0);
+            float3 blk;
+            if (depth < 1.0) {
+                // Grass block: green top with a few dark pixels, dirt below inside the same block.
+                float topPx = step(0.70, inC.y);
+                blk = mix(float3(0.45, 0.30, 0.18), float3(0.36, 0.66, 0.24), topPx);
+                blk *= 0.88 + 0.12 * hash(floor(inC * 8.0) + cell);
+            } else if (depth < 4.0) {
+                blk = float3(0.47, 0.32, 0.20) * (0.85 + 0.15 * hash(floor(inC * 8.0) + cell));
+            } else {
+                blk = float3(0.45, 0.45, 0.47) * (0.8 + 0.2 * hash(floor(inC * 8.0) + cell));
+                // Ore specks.
+                blk = mix(blk, float3(0.95, 0.80, 0.30), step(0.97, n) * step(0.6, hash(floor(inC * 4.0) + cell)));
+            }
+            // Block edges.
+            float edge = step(0.92, max(inC.x, inC.y)) + step(max(inC.x, inC.y), 0.04);
+            blk *= 1.0 - 0.18 * edge;
+            // Atmospheric perspective on far layers.
+            blk = mix(blk, float3(0.62, 0.78, 0.98), (2.0 - fl) * 0.28);
+            col = blk;
+        } else {
+            // Trees standing on the grass every so often.
+            float treeCol = step(0.86, hash1(c * 1.3 + fl * 7.0));
+            float above = by - hgt;
+            if (treeCol > 0.5 && above < 4.0) {
+                float2 inC = float2(fract(x), fract(by));
+                float trunk = step(above, 2.0) * step(abs(inC.x - 0.5), 0.22);
+                float3 tc = float3(0.40, 0.27, 0.15) * (0.85 + 0.15 * hash(floor(inC * 6.0)));
+                tc = mix(tc, float3(0.62, 0.78, 0.98), (2.0 - fl) * 0.28);
+                col = mix(col, tc, trunk);
+            }
+            // Leaves: a 3x2 block canopy around the trunk top.
+            float leafC = 0.0;
+            for (int k = -1; k <= 1; k++) {
+                float cc = c + float(k);
+                if (hash1(cc * 1.3 + fl * 7.0) > 0.86) {
+                    float hh = colHeight(cc, fl * 13.0, base, (0.10 + 0.05 * fl) / bs);
+                    float a2 = by - hh;
+                    leafC = max(leafC, step(2.0, a2) * step(a2, 4.0));
+                }
+            }
+            float3 lc = float3(0.22, 0.52, 0.18) * (0.8 + 0.2 * hash(floor(float2(x, by) * 4.0)));
+            lc = mix(lc, float3(0.62, 0.78, 0.98), (2.0 - fl) * 0.28);
+            col = mix(col, lc, leafC);
+        }
+    }
+
+    float2 vq = float2(p.x / (halfW + 0.001), (p.y - 0.5) * 2.0);
+    col *= 1.0 - 0.12 * dot(vq, vq);
+    col *= 1.0 - clamp(iDim * 0.6 * (1.25 - iIntensity), 0.0, 0.8);
+    return half4(half3(max(col, 0.0)), 1.0);
+}
