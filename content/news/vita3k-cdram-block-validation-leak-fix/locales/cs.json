@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-cdram-block-validation-leak-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K opravuje validaci bloků CDRAM tak, aby odpovídala chování úniku hardwaru",
+  "summary": "Alokace CDRAM, které neprojdou validací, nyní si ponechají své rezervované jednotky, což odpovídá chování PlayStation Vita, kde aplikace pozorují snížený volný prostor i u odmítnutých bloků.",
+  "heroAlt": "Rukojmí konzol PlayStation Vita zobrazující jeho charakteristickou OLED obrazovku a dvojité analogové hůlky na neutrálním pozadí",
+  "searchKeywords": [
+    "Vita3K",
+    "CDRAM",
+    "memory management",
+    "správa paměti",
+    "sysmem",
+    "emulation accuracy",
+    "přesnost emulace",
+    "PlayStation Vita"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "core": "Jádro"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4672",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Únik validace, který hry mohly pozorovat"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na skutečné PlayStation Vita, když aplikace požaduje blok paměti CDRAM s neplatnými volbami — například sdílené fyzické stránky bez základního bloku, příznaky omezení otevření bez atributu enable-open, nebo nepodporovanou velikost zaokrouhlovací jednotky — jádro stále rezervuje jednotky CDRAM před odmítnutím požadavku. Čítač volného CDRAM proto trvale klesá a aplikace může pozorovat snížený prostor. Vita3K dříve uvolňoval tyto jednotky okamžitě při selhání, takže volná velikost zůstávala vyšší než na hardwaru a jakýkoli software, který zjišťoval dostupné CDRAM, se choval jinak."
+    },
+    {
+      "type": "heading",
+      "text": "Přesun kontrol do alokátoru"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request přesouvá tři podmínky odmítnutí z vstupního bodu syscallu do centrální rutiny `alloc_block`. Alokátor nyní nejprve zabere jednotky CDRAM, pak vyhodnotí masku voleb: pokud je nastaven `SHARE_PHYPAGE` bez `HAS_BASE`, pokud se objeví slova omezení otevření bez `ENABLE_OPEN`, nebo pokud zaokrouhlovací jednotka není jednou z 4 KiB, 64 KiB, 1 MiB nebo 16 MiB, alokace selže, ale jednotky zůstanou označeny jako obsazené. Ostatní typy bloků paměti nadále jsou odmítnuty před jakoukoli rezervací, čímž se zachovává jejich původní chování."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na homebrew a komerční tituly"
+    },
+    {
+      "type": "paragraph",
+      "text": "Aplikace, které záměrně nebo omylem spustí cesty s neplatnými volbami, nyní uvidí stejnou dostupnost CDRAM po selhání jako na skutečné Vita. To je důležité pro tituly, které dotazují volné CDRAM po neúspěšné alokaci, aby rozhodly o záložních strategiích, a pro jakékoli testovací sady, které ověřují účetnictví paměti. Stávající autotest `memblock_cdram_failed_validation` se změnil z `fail` na `pass`, což potvrzuje, že emulátor nyní odpovídá hardwarovému úniku."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a zbývající rozsah"
+    },
+    {
+      "type": "paragraph",
+      "text": "Změna je omezena na zpracování bloků CDRAM v `kernel/src/memory.cpp` a wrapper syscallu v `modules/SceSysmem/SceSysmem.cpp`. Žádné další typy paměti nebo podsystémy nejsou ovlivněny. Vývojáři mohou opravu ověřit spuštěním aktualizované autotestové sady nebo vytvořením homebrew modulu, který požaduje blok CDRAM s neplatnou zaokrouhlovací jednotkou a poté přečte velikost volného CDRAM přes `sceKernelGetMemBlockInfo` nebo podobná API."
+    }
+  ]
+}

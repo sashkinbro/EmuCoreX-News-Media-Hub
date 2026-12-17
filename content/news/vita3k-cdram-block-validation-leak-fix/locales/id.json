@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-cdram-block-validation-leak-fix",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Memperbaiki Validasi Blok CDRAM agar Sesuai dengan Perilaku Kebocoran Perangkat Keras",
+  "summary": "Alokasi CDRAM yang gagal validasi kini mempertahankan unit yang dicadangkannya, sesuai dengan perilaku PlayStation Vita di mana aplikasi mengamati ruang bebas yang berkurang bahkan untuk blok yang ditolak.",
+  "heroAlt": "Konsol genggam PlayStation Vita yang menampilkan layar OLED khas dan dual analog stick pada latar netral",
+  "searchKeywords": [
+    "Vita3K",
+    "CDRAM",
+    "memory management",
+    "manajemen memori",
+    "sysmem",
+    "emulation accuracy",
+    "akurasi emulasi",
+    "PlayStation Vita"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "core": "Inti"
+  },
+  "sourceLabels": {
+    "change": "Permintaan tarik Vita3K #4672",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Kebocoran validasi yang dapat dilihat game"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pada PlayStation Vita asli, ketika sebuah aplikasi meminta blok memori CDRAM dengan opsi tidak valid — seperti halaman fisik bersama tanpa blok dasar, bendera batasan terbuka tanpa atribut enable-open, atau ukuran unit pembulatan yang tidak didukung — kernel tetap mencadangkan unit CDRAM sebelum menolak permintaan. Oleh karena itu, penghitung CDRAM bebas turun secara permanen, dan aplikasi dapat mengamati ruang yang berkurang. Vita3K sebelumnya melepaskan unit-unit tersebut segera saat kegagalan, sehingga ukuran bebas tetap lebih tinggi dibandingkan perangkat keras dan perangkat lunak apa pun yang mengecek CDRAM yang tersedia akan berperilaku berbeda."
+    },
+    {
+      "type": "heading",
+      "text": "Memindahkan pemeriksaan ke dalam alokator"
+    },
+    {
+      "type": "paragraph",
+      "text": "Permintaan tarik memindahkan tiga kondisi penolakan dari titik masuk syscall ke rutinitas `alloc_block` sentral. Alokator kini mengklaim unit CDRAM terlebih dahulu, lalu mengevaluasi masker opsi: jika `SHARE_PHYPAGE` disetel tanpa `HAS_BASE`, jika kata-kata batasan terbuka muncul tanpa `ENABLE_OPEN`, atau jika unit pembulatan bukan salah satu dari 4 KiB, 64 KiB, 1 MiB, atau 16 MiB, alokasi gagal tetapi unit tetap ditandai sebagai digunakan. Tipe blok memori lain terus ditolak sebelum ada reservasi apa pun, mempertahankan perilaku aslinya."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada judul homebrew dan komersial"
+    },
+    {
+      "type": "paragraph",
+      "text": "Aplikasi yang sengaja atau tidak sengaja memicu jalur opsi tidak valid kini akan melihat ketersediaan CDRAM pasca-kegagalan yang sama seperti pada Vita asli. Hal ini penting untuk judul yang meminta CDRAM bebas setelah alokasi gagal untuk menentukan strategi cadangan, dan untuk rangkaian pengujian apa pun yang memvalidasi perhitungan memori. Autotest `memblock_cdram_failed_validation` yang sudah ada berubah dari `fail` menjadi `pass`, mengonfirmasi emulator kini sesuai dengan kebocoran perangkat keras."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan cakupan tersisa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perubahan ini terbatas pada penanganan blok CDRAM di `kernel/src/memory.cpp` dan wrapper syscall di `modules/SceSysmem/SceSysmem.cpp`. Tipe memori atau subsistem lain tidak terpengaruh. Pengembang dapat memverifikasi perbaikan dengan menjalankan rangkaian autotest yang diperbarui atau dengan membuat modul homebrew yang meminta blok CDRAM dengan unit pembulatan tidak valid lalu membaca ukuran CDRAM bebas melalui `sceKernelGetMemBlockInfo` atau API serupa."
+    }
+  ]
+}

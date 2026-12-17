@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-cdram-block-validation-leak-fix",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K, 하드웨어 누수 동작과 일치하도록 CDRAM 블록 검증 수정",
+  "summary": "검증에 실패한 CDRAM 할당이 이제 예약된 유닛을 유지하며, 이는 요청이 거부된 경우에도 애플리케이션이 줄어든 여유 공간을 관찰하는 PlayStation Vita의 동작과 일치합니다.",
+  "heroAlt": "중립적인 배경에 독특한 OLED 화면과 듀얼 아날로그 스틱을 보여주는 PlayStation Vita 휴대용 콘솔",
+  "searchKeywords": [
+    "Vita3K",
+    "CDRAM",
+    "메모리 관리",
+    "sysmem",
+    "에뮬레이션 정확도",
+    "PlayStation Vita",
+    "비타3K",
+    "시디램",
+    "시스템 메모리"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "core": "코어"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 풀 리퀘스트 #4672",
+    "implementation": "패치 및 리뷰"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "게임이 볼 수 있었던 검증 누수"
+    },
+    {
+      "type": "paragraph",
+      "text": "실제 PlayStation Vita에서, 애플리케이션이 잘못된 옵션(예: 기본 블록 없이 공유 물리 페이지, enable-open 속성 없이 열린 제한 플래그, 지원되지 않는 라운드업 유닛 크기)으로 CDRAM 메모리 블록을 요청하면, 커널은 요청을 거부하기 전에 여전히 CDRAM 유닛을 예약합니다. 따라서 여유 CDRAM 카운터가 영구적으로 감소하며, 애플리케이션은 줄어든 공간을 관찰할 수 있습니다. Vita3K는 이전에 실패 시 해당 유닛을 즉시 해제했기 때문에, 여유 크기가 하드웨어보다 높게 유지되었고, 사용 가능한 CDRAM을 탐색하는 소프트웨어는 다르게 동작했습니다."
+    },
+    {
+      "type": "heading",
+      "text": "검사를 할당자로 이동"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 풀 리퀘스트는 세 가지 거부 조건을 시스템 콜 진입점에서 중앙 `alloc_block` 루틴으로 이동시킵니다. 이제 할당자는 먼저 CDRAM 유닛을 확보한 다음 옵션 마스크를 평가합니다: `SHARE_PHYPAGE`가 `HAS_BASE` 없이 설정되었거나, 열린 제한 워드가 `ENABLE_OPEN` 없이 나타나거나, 라운드업 유닛이 4 KiB, 64 KiB, 1 MiB 또는 16 MiB 중 하나가 아닌 경우 할당이 실패하지만 유닛은 사용 중으로 표시된 상태로 유지됩니다. 다른 메모리 블록 유형은 예약 전에 계속 거부되어 기존 동작을 보존합니다."
+    },
+    {
+      "type": "heading",
+      "text": "홈브루 및 상용 타이틀에 미치는 영향"
+    },
+    {
+      "type": "paragraph",
+      "text": "의도적으로 또는 실수로 잘못된 옵션 경로를 트리거하는 애플리케이션은 이제 실제 Vita에서와 동일한 할당 실패 후 CDRAM 가용성을 보게 됩니다. 이는 실패한 할당 후 여유 CDRAM을 쿼리하여 폴백 전략을 결정하는 타이틀과 메모리 계산을 검증하는 테스트 스위트에 중요합니다. 기존 자동 테스트 `memblock_cdram_failed_validation`이 `fail`에서 `pass`로 변경되어, 에뮬레이터가 이제 하드웨어 누수와 일치함을 확인했습니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 남은 범위"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 변경은 `kernel/src/memory.cpp`의 CDRAM 블록 처리와 `modules/SceSysmem/SceSysmem.cpp`의 시스템 콜 래퍼에 국한됩니다. 다른 메모리 유형이나 하위 시스템은 영향을 받지 않습니다. 개발자는 업데이트된 자동 테스트 스위트를 실행하거나, 잘못된 라운드업 유닛으로 CDRAM 블록을 요청한 다음 `sceKernelGetMemBlockInfo` 또는 유사한 API를 통해 여유 CDRAM 크기를 읽는 홈브루 모듈을 만들어 수정 사항을 확인할 수 있습니다."
+    }
+  ]
+}

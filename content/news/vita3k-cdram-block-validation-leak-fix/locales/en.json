@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-cdram-block-validation-leak-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Fixes CDRAM Block Validation to Match Hardware Leak Behavior",
+  "summary": "CDRAM allocations that fail validation now retain their reserved units, matching the PlayStation Vita's behavior where applications observe the reduced free space even for rejected blocks.",
+  "heroAlt": "PlayStation Vita handheld console showing its distinctive OLED screen and dual analog sticks on a neutral background",
+  "searchKeywords": [
+    "Vita3K",
+    "CDRAM",
+    "memory management",
+    "sysmem",
+    "emulation accuracy",
+    "PlayStation Vita"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4672",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "The validation leak that games could see"
+    },
+    {
+      "type": "paragraph",
+      "text": "On the real PlayStation Vita, when an application requests a CDRAM memory block with invalid options — such as shared physical pages without a base block, open restriction flags without the enable-open attribute, or an unsupported roundup unit size — the kernel still reserves the CDRAM units before rejecting the request. The free CDRAM counter therefore drops permanently, and the application can observe the reduced space. Vita3K previously released those units immediately on failure, so the free size stayed higher than on hardware and any software that probes the available CDRAM would behave differently."
+    },
+    {
+      "type": "heading",
+      "text": "Moving the checks into the allocator"
+    },
+    {
+      "type": "paragraph",
+      "text": "The pull request moves the three rejection conditions from the syscall entry point into the central `alloc_block` routine. The allocator now claims the CDRAM units first, then evaluates the option mask: if `SHARE_PHYPAGE` is set without `HAS_BASE`, if the open restriction words appear without `ENABLE_OPEN`, or if the roundup unit is not one of 4 KiB, 64 KiB, 1 MiB, or 16 MiB, the allocation fails but the units remain marked as taken. Other memory block types continue to be rejected before any reservation, preserving their original behavior."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on homebrew and commercial titles"
+    },
+    {
+      "type": "paragraph",
+      "text": "Applications that intentionally or accidentally trigger the invalid-option paths will now see the same post-failure CDRAM availability as on a real Vita. This matters for titles that query free CDRAM after a failed allocation to decide fallback strategies, and for any test suites that validate memory accounting. The existing autotest `memblock_cdram_failed_validation` flipped from `fail` to `pass`, confirming the emulator now matches the hardware leak."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and remaining scope"
+    },
+    {
+      "type": "paragraph",
+      "text": "The change is confined to CDRAM block handling in `kernel/src/memory.cpp` and the syscall wrapper in `modules/SceSysmem/SceSysmem.cpp`. No other memory types or subsystems are affected. Developers can verify the fix by running the updated autotest suite or by crafting a homebrew module that requests a CDRAM block with an invalid roundup unit and then reads the free CDRAM size via `sceKernelGetMemBlockInfo` or similar APIs."
+    }
+  ]
+}

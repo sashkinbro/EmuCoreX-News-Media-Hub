@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-cdram-block-validation-leak-fix",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K corrige la validation des blocs CDRAM pour correspondre au comportement de fuite matériel",
+  "summary": "Les allocations CDRAM qui échouent à la validation conservent désormais leurs unités réservées, correspondant au comportement de la PlayStation Vita où les applications observent l'espace libre réduit même pour les blocs rejetés.",
+  "heroAlt": "Console portable PlayStation Vita montrant son écran OLED distinctif et ses deux sticks analogiques sur un fond neutre",
+  "searchKeywords": [
+    "Vita3K",
+    "CDRAM",
+    "memory management",
+    "gestion de mémoire",
+    "sysmem",
+    "emulation accuracy",
+    "précision d'émulation",
+    "PlayStation Vita"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "core": "Cœur"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4672",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La fuite de validation que les jeux pouvaient observer"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sur la véritable PlayStation Vita, lorsqu'une application demande un bloc de mémoire CDRAM avec des options invalides — telles que des pages physiques partagées sans bloc de base, des indicateurs de restriction d'ouverture sans l'attribut enable-open, ou une taille d'unité d'arrondi non prise en charge — le noyau réserve tout de même les unités CDRAM avant de rejeter la demande. Le compteur de CDRAM libre diminue donc de façon permanente, et l'application peut observer l'espace réduit. Vita3K libérait auparavant ces unités immédiatement en cas d'échec, si bien que la taille libre restait plus élevée que sur le matériel et tout logiciel sondant le CDRAM disponible se comporterait différemment."
+    },
+    {
+      "type": "heading",
+      "text": "Déplacement des vérifications dans l'allocateur"
+    },
+    {
+      "type": "paragraph",
+      "text": "La pull request déplace les trois conditions de rejet du point d'entrée du syscall vers la routine centrale `alloc_block`. L'allocateur revendique désormais d'abord les unités CDRAM, puis évalue le masque d'options : si `SHARE_PHYPAGE` est défini sans `HAS_BASE`, si les mots de restriction d'ouverture apparaissent sans `ENABLE_OPEN`, ou si l'unité d'arrondi n'est pas l'une de 4 Kio, 64 Kio, 1 Mio ou 16 Mio, l'allocation échoue mais les unités restent marquées comme prises. Les autres types de blocs de mémoire continuent d'être rejetés avant toute réservation, préservant leur comportement d'origine."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur les homebrews et les titres commerciaux"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les applications qui déclenchent intentionnellement ou accidentellement les chemins d'options invalides verront désormais la même disponibilité CDRAM après échec que sur une vraie Vita. Cela importe pour les titres qui interrogent le CDRAM libre après un échec d'allocation pour décider des stratégies de repli, et pour toute suite de tests validant la comptabilité mémoire. L'autotest existant `memblock_cdram_failed_validation` est passé de `fail` à `pass`, confirmant que l'émulateur correspond maintenant à la fuite matérielle."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et portée restante"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le changement est limité à la gestion des blocs CDRAM dans `kernel/src/memory.cpp` et au wrapper syscall dans `modules/SceSysmem/SceSysmem.cpp`. Aucun autre type de mémoire ou sous-système n'est affecté. Les développeurs peuvent vérifier le correctif en exécutant la suite d'autotests mise à jour ou en créant un module homebrew qui demande un bloc CDRAM avec une unité d'arrondi invalide, puis lit la taille du CDRAM libre via `sceKernelGetMemBlockInfo` ou des API similaires."
+    }
+  ]
+}

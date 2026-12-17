@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-cdram-block-validation-leak-fix",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K korrigiert CDRAM-Block-Validierung, um Hardware-Leck-Verhalten nachzubilden",
+  "summary": "CDRAM-Zuweisungen, die die Validierung nicht bestehen, behalten nun ihre reservierten Einheiten bei, was dem Verhalten der PlayStation Vita entspricht, bei dem Anwendungen den reduzierten freien Speicherplatz auch für abgelehnte Blöcke beobachten.",
+  "heroAlt": "PlayStation Vita Handheld-Konsole mit ihrem charakteristischen OLED-Bildschirm und den dualen Analogsticks auf neutralem Hintergrund",
+  "searchKeywords": [
+    "Vita3K",
+    "CDRAM",
+    "Speicherverwaltung",
+    "sysmem",
+    "Emulationsgenauigkeit",
+    "PlayStation Vita"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Kern"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4672",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Das Validierungsleck, das Spiele beobachten konnten"
+    },
+    {
+      "type": "paragraph",
+      "text": "Auf der echten PlayStation Vita reserviert der Kernel noch die CDRAM-Einheiten, bevor er die Anfrage ablehnt, wenn eine Anwendung einen CDRAM-Speicherblock mit ungültigen Optionen anfordert — wie gemeinsame physische Seiten ohne Basisblock, offene Restriktions-Flags ohne das enable-open-Attribut oder eine nicht unterstützte Roundup-Einheitengröße. Der freie CDRAM-Zähler sinkt daher dauerhaft, und die Anwendung kann den reduzierten Speicherplatz beobachten. Vita3K gab diese Einheiten zuvor bei einem Fehler sofort frei, sodass die freie Größe höher blieb als auf der Hardware und jede Software, die den verfügbaren CDRAM abfragt, sich anders verhalten würde."
+    },
+    {
+      "type": "heading",
+      "text": "Verschieben der Prüfungen in den Allokator"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Pull Request verschiebt die drei Ablehnungsbedingungen vom Syscall-Einstiegspunkt in die zentrale `alloc_block`-Routine. Der Allokator beansprucht nun zuerst die CDRAM-Einheiten und wertet dann die Optionsmaske aus: Wenn `SHARE_PHYPAGE` ohne `HAS_BASE` gesetzt ist, wenn die offenen Restriktionswörter ohne `ENABLE_OPEN` auftreten oder wenn die Roundup-Einheit nicht eine von 4 KiB, 64 KiB, 1 MiB oder 16 MiB ist, schlägt die Zuweisung fehl, aber die Einheiten bleiben als belegt markiert. Andere Speicherblocktypen werden weiterhin vor jeder Reservierung abgelehnt, wodurch ihr ursprüngliches Verhalten beibehalten wird."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Homebrew- und kommerzielle Titel"
+    },
+    {
+      "type": "paragraph",
+      "text": "Anwendungen, die die ungültigen Optionspfade absichtlich oder versehentlich auslösen, sehen nun die gleiche CDRAM-Verfügbarkeit nach dem Fehlschlag wie auf einer echten Vita. Dies ist relevant für Titel, die nach einer fehlgeschlagenen Zuweisung den freien CDRAM abfragen, um Fallback-Strategien zu entscheiden, und für alle Test-Suites, die die Speicherbuchhaltung validieren. Der bestehende Autotest `memblock_cdram_failed_validation` wechselte von `fail` zu `pass`, was bestätigt, dass der Emulator nun dem Hardware-Leck entspricht."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikation und verbleibender Umfang"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Änderung beschränkt sich auf die CDRAM-Blockbehandlung in `kernel/src/memory.cpp` und den Syscall-Wrapper in `modules/SceSysmem/SceSysmem.cpp`. Keine anderen Speichertypen oder Subsysteme sind betroffen. Entwickler können den Fix verifizieren, indem sie die aktualisierte Autotest-Suite ausführen oder ein Homebrew-Modul erstellen, das einen CDRAM-Block mit einer ungültigen Roundup-Einheit anfordert und dann die freie CDRAM-Größe über `sceKernelGetMemBlockInfo` oder ähnliche APIs ausliest."
+    }
+  ]
+}

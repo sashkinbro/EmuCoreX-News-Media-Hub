@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-cdram-block-validation-leak-fix",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Corrige Validação de Bloco CDRAM para Correspondente ao Comportamento de Vazamento do Hardware",
+  "summary": "Alocações de CDRAM que falham na validação agora mantêm suas unidades reservadas, correspondendo ao comportamento do PlayStation Vita, onde os aplicativos observam o espaço livre reduzido mesmo para blocos rejeitados.",
+  "heroAlt": "Console portátil PlayStation Vita mostrando sua tela OLED distinta e dois analógicos duplos em um fundo neutro",
+  "searchKeywords": [
+    "Vita3K",
+    "CDRAM",
+    "gerenciamento de memória",
+    "sysmem",
+    "precisão da emulação",
+    "PlayStation Vita"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "core": "Núcleo"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4672",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "O vazamento de validação que os jogos podiam observar"
+    },
+    {
+      "type": "paragraph",
+      "text": "No PlayStation Vita real, quando um aplicativo solicita um bloco de memória CDRAM com opções inválidas — como páginas físicas compartilhadas sem um bloco base, sinalizadores de restrição de abertura sem o atributo enable-open ou um tamanho de unidade de arredondamento não suportado — o kernel ainda reserva as unidades de CDRAM antes de rejeitar a solicitação. O contador de CDRAM livre, portanto, cai permanentemente, e o aplicativo pode observar o espaço reduzido. O Vita3K anteriormente liberava essas unidades imediatamente na falha, de modo que o tamanho livre permanecia maior do que no hardware e qualquer software que sondasse o CDRAM disponível se comportaria de forma diferente."
+    },
+    {
+      "type": "heading",
+      "text": "Movendo as verificações para o alocador"
+    },
+    {
+      "type": "paragraph",
+      "text": "A solicitação de pull move as três condições de rejeição do ponto de entrada da syscall para a rotina central `alloc_block`. O alocador agora reivindica as unidades de CDRAM primeiro e, em seguida, avalia a máscara de opções: se `SHARE_PHYPAGE` estiver definido sem `HAS_BASE`, se as palavras de restrição de abertura aparecerem sem `ENABLE_OPEN` ou se a unidade de arredondamento não for uma entre 4 KiB, 64 KiB, 1 MiB ou 16 MiB, a alocação falha, mas as unidades permanecem marcadas como ocupadas. Outros tipos de blocos de memória continuam a ser rejeitados antes de qualquer reserva, preservando seu comportamento original."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto em homebrew e títulos comerciais"
+    },
+    {
+      "type": "paragraph",
+      "text": "Aplicativos que intencional ou acidentalmente acionam os caminhos de opções inválidas agora verão a mesma disponibilidade de CDRAM após a falha que em um Vita real. Isso é importante para títulos que consultam o CDRAM livre após uma alocação falhada para decidir estratégias de fallback, e para quaisquer suítes de teste que validem a contabilidade de memória. O autoteste existente `memblock_cdram_failed_validation` mudou de `fail` para `pass`, confirmando que o emulador agora corresponde ao vazamento do hardware."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e escopo restante"
+    },
+    {
+      "type": "paragraph",
+      "text": "A alteração está restrita ao tratamento de blocos CDRAM em `kernel/src/memory.cpp` e ao wrapper da syscall em `modules/SceSysmem/SceSysmem.cpp`. Nenhum outro tipo de memória ou subsistema é afetado. Os desenvolvedores podem verificar a correção executando a suíte de autoteste atualizada ou criando um módulo homebrew que solicite um bloco CDRAM com uma unidade de arredondamento inválida e, em seguida, leia o tamanho do CDRAM livre via `sceKernelGetMemBlockInfo` ou APIs semelhantes."
+    }
+  ]
+}

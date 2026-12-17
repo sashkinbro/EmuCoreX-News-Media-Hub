@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-cdram-block-validation-leak-fix",
+  "locale": "ja",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K、CDRAMブロック検証を修正しハードウェアのリーク動作と一致",
+  "summary": "検証に失敗したCDRAM割り当てが予約済みユニットを保持するようになり、PlayStation Vitaの実機動作と一致しました。実機では、拒否されたブロックであってもアプリケーションからは空き容量の減少が観測されます。",
+  "heroAlt": "中立的な背景に、特徴的な有機EL画面とデュアルアナログスティックを備えたPlayStation Vita携帯ゲーム機を表示",
+  "searchKeywords": [
+    "Vita3K",
+    "CDRAM",
+    "メモリ管理",
+    "sysmem",
+    "エミュレーション精度",
+    "PlayStation Vita",
+    "メモリ管理",
+    "エミュレーション精度"
+  ],
+  "categoryLabels": {
+    "emulation": "エミュレーション",
+    "core": "コア"
+  },
+  "sourceLabels": {
+    "change": "Vita3K プルリクエスト #4672",
+    "implementation": "パッチとレビュー"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "ゲームが観測できた検証リーク"
+    },
+    {
+      "type": "paragraph",
+      "text": "実機のPlayStation Vitaでは、アプリケーションが無効なオプションでCDRAMメモリブロックを要求した場合（ベースブロックなしで共有物理ページ、ENABLE_OPEN属性なしでオープン制限フラグ、サポートされていないラウンドアップユニットサイズなど）、カーネルはリクエストを拒否する前にCDRAMユニットを予約します。したがって、空きCDRAMカウンタは永続的に減少し、アプリケーションは空き容量の減少を観測できます。Vita3Kは以前、失敗時にこれらのユニットを即座に解放していたため、空きサイズが実機より高くなり、利用可能なCDRAMをプローブするソフトウェアの動作が異なっていました。"
+    },
+    {
+      "type": "heading",
+      "text": "チェックをアロケータに移動"
+    },
+    {
+      "type": "paragraph",
+      "text": "このプルリクエストでは、3つの拒否条件をシステムコールのエントリーポイントから中央の `alloc_block` ルーチンに移動しました。アロケータはまずCDRAMユニットを確保し、その後オプションマスクを評価します：`SHARE_PHYPAGE` が `HAS_BASE` なしで設定されている場合、オープン制限ワードが `ENABLE_OPEN` なしで出現する場合、またはラウンドアップユニットが 4 KiB、64 KiB、1 MiB、16 MiB のいずれでもない場合、割り当ては失敗しますが、ユニットは確保済みとしてマークされたままになります。他のメモリブロックタイプは引き続き予約前に拒否され、元の動作が維持されます。"
+    },
+    {
+      "type": "heading",
+      "text": "自作ソフトと市販タイトルへの影響"
+    },
+    {
+      "type": "paragraph",
+      "text": "意図的または偶発的に無効なオプションパスをトリガーするアプリケーションは、失敗後のCDRAM可用性が実機のVitaと同じになります。これは、失敗した割り当て後に空きCDRAMを問い合わせてフォールバック戦略を決定するタイトルや、メモリ会計を検証するテストスイートにとって重要です。既存の自動テスト `memblock_cdram_failed_validation` が `fail` から `pass` に変わり、エミュレータが実機のリーク動作と一致することを確認しました。"
+    },
+    {
+      "type": "heading",
+      "text": "検証と残作業範囲"
+    },
+    {
+      "type": "paragraph",
+      "text": "この変更は、`kernel/src/memory.cpp` のCDRAMブロック処理と `modules/SceSysmem/SceSysmem.cpp` のシステムコールラッパーに限定されます。他のメモリタイプやサブシステムには影響しません。開発者は、更新された自動テストスイートを実行するか、無効なラウンドアップユニットでCDRAMブロックを要求し、その後 `sceKernelGetMemBlockInfo` などのAPIで空きCDRAMサイズを読み取る自作モジュールを作成することで、この修正を検証できます。"
+    }
+  ]
+}

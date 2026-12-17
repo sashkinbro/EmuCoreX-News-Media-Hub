@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-cdram-block-validation-leak-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K 修复 CDRAM 块验证以匹配硬件泄漏行为",
+  "summary": "验证失败的 CDRAM 分配现在会保留其预留单元，匹配 PlayStation Vita 的行为，即应用程序即使对于被拒绝的块也能观察到可用空间减少。",
+  "heroAlt": "中性背景下显示其独特 OLED 屏幕和双模拟摇杆的 PlayStation Vita 掌上游戏机",
+  "searchKeywords": [
+    "Vita3K",
+    "CDRAM",
+    "内存管理",
+    "sysmem",
+    "模拟准确性",
+    "PlayStation Vita"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "core": "核心"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 拉取请求 #4672",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "游戏可观测到的验证泄漏"
+    },
+    {
+      "type": "paragraph",
+      "text": "在真实的 PlayStation Vita 上，当应用程序使用无效选项请求 CDRAM 内存块时 —— 例如没有基础块的共享物理页面、没有启用打开属性的打开限制标志，或不支持的舍入单元大小 —— 内核会在拒绝请求前仍然预留 CDRAM 单元。因此，空闲 CDRAM 计数器会永久下降，应用程序可以观察到可用空间减少。Vita3K 之前在失败时会立即释放这些单元，导致空闲大小高于硬件，任何探测可用 CDRAM 的软件行为都会不同。"
+    },
+    {
+      "type": "heading",
+      "text": "将检查移入分配器"
+    },
+    {
+      "type": "paragraph",
+      "text": "该拉取请求将三个拒绝条件从系统调用入口点移至中央 `alloc_block` 例程。分配器现在首先占用 CDRAM 单元，然后评估选项掩码：如果设置了 `SHARE_PHYPAGE` 但未设置 `HAS_BASE`，如果出现打开限制字但未设置 `ENABLE_OPEN`，或舍入单元不是 4 KiB、64 KiB、1 MiB 或 16 MiB 之一，则分配失败但单元保持标记为已占用。其他内存块类型继续在任何预留之前被拒绝，保持其原有行为。"
+    },
+    {
+      "type": "heading",
+      "text": "对自制软件和商业标题的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "故意或意外触发无效选项路径的应用程序现在将看到与真实 Vita 相同的失败后 CDRAM 可用性。这对在分配失败后查询空闲 CDRAM 以决定回退策略的标题，以及验证内存核算的任何测试套件都很重要。现有的自动测试 `memblock_cdram_failed_validation` 从 `fail` 变为 `pass`，确认模拟器现在匹配硬件泄漏。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与剩余范围"
+    },
+    {
+      "type": "paragraph",
+      "text": "该更改仅限于 `kernel/src/memory.cpp` 中的 CDRAM 块处理和 `modules/SceSysmem/SceSysmem.cpp` 中的系统调用包装器。其他内存类型或子系统均不受影响。开发者可以通过运行更新后的自动测试套件，或编写一个请求具有无效舍入单元的 CDRAM 块的自制模块，然后通过 `sceKernelGetMemBlockInfo` 或类似 API 读取空闲 CDRAM 大小来验证修复。"
+    }
+  ]
+}
