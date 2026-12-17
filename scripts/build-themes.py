@@ -81,6 +81,9 @@ def build_package(theme_dir):
 # ---------------------------------------------------------------- preview rendering
 
 UI_STYLES = ("standard", "neon", "classic", "luna", "s60", "aero", "metro", "osd", "pixel", "terminal", "paper", "bubble")
+# background.motion types the app animates; previews show one still frame of each.
+MOTION_TYPES = ("aurora", "starfield", "rain", "snow", "fireflies", "synthgrid", "waves", "bokeh", "coderain", "embers")
+
 WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
 
@@ -386,8 +389,10 @@ class Painter:
             return n if n in valid else None
 
         comp = theme.get("components", {})
-        self.v_card = pick(comp.get("card"), {"elevated", "outlined", "flat", "glass", "inset", "notched", "double"})
-        self.v_btn = pick(comp.get("button"), {"filled", "outline", "soft", "gel", "raised3d", "underline", "bracket"})
+        self.v_card = pick(comp.get("card"), {"elevated", "outlined", "flat", "glass", "inset", "notched", "double",
+                                               "brutal", "holo", "ticket", "blueprint", "neumorph", "gradient"})
+        self.v_btn = pick(comp.get("button"), {"filled", "outline", "soft", "gel", "raised3d", "underline", "bracket",
+                                               "brutal", "pixel", "glow"})
         self.v_chip = pick(comp.get("chip"), {"pill", "square", "tag"})
         self.v_sw = pick(comp.get("switch"), {"track", "checkbox", "led"})
         self.v_hdr = pick(comp.get("header"), {"solid", "gradient", "underline", "outlined", "glass", "large-title"})
@@ -396,6 +401,11 @@ class Painter:
         self.bw = None if bw is None else max(0.0, min(3.0, float(bw)))
         edge = norm(borders.get("accentEdge"))
         self.edge = edge if edge in ("left", "top", "bottom") else "none"
+        motion = theme.get("background", {}).get("motion") or {}
+        mt = norm(motion.get("type"))
+        self.motion = mt if mt in MOTION_TYPES else None
+        self.motion_density = max(0.0, min(1.0, float(motion.get("density", 0.5))))
+        self.motion_intensity = max(0.0, min(1.0, float(motion.get("intensity", 0.6))))
         pat = norm(theme.get("background", {}).get("pattern"))
         self.pattern = pat if pat in ("dots", "grid", "diagonal", "waves", "noise", "circuit", "hex") else "none"
         typo = theme.get("typography", {})
@@ -538,6 +548,73 @@ class Painter:
                 m = Image.new("L", (el[2], el[3]), 0)
                 ImageDraw.Draw(m).polygon([(el[2] - n, 0), (el[2], 0), (el[2], n)], fill=255)
                 self._paste(el, self.accents[0], ImageChops.multiply(m, self._mask(el)))
+        elif v == "brutal":
+            off = self.px(5 if self._big(w, h) else 2)
+            self._fill((el[0] + off, el[1] + off, el[2], el[3], el[4]), self.accents[0])
+            self._fill(el, fill)
+            self._stroke(el, self.c["onSurface"], max(2.0, bw or 2.0))
+        elif v == "holo":
+            self._fill(el, fill, bg_a)
+            mw, mh = el[2], el[3]
+            sheen = Image.new("L", (mw, mh), 0)
+            sd = ImageDraw.Draw(sheen)
+            for k in range(-mh, mw, 2):
+                t = (k + mh) / (mw + mh)
+                a = max(0.0, 1 - abs(t - 0.5) / 0.09)
+                if a > 0:
+                    sd.line((k, 0, k + mh, mh), fill=int(26 * a), width=2)
+            self._paste(el, self.accents[2], ImageChops.multiply(sheen, self._mask(el)))
+            lw = max(1, self.px(max(1.5, bw or 1.5)))
+            ring = ImageChops.subtract(self._mask(el), self._mask(el, lw))
+            rim = Image.new("RGB", (mw, mh))
+            rd = ImageDraw.Draw(rim)
+            a0, a1, a2 = self.accents
+            for i in range(mw):
+                t = i / max(1, mw - 1)
+                col = mix(a0, a1, t * 2) if t < 0.5 else mix(a1, a2, (t - 0.5) * 2)
+                rd.line((i, 0, i, mh), fill=col)
+            self._paste(el, rim, ring)
+        elif v == "ticket":
+            self._fill(el, fill, bg_a)
+            if self._big(w, h):
+                rr = self.px(9)
+                cy = el[1] + el[3] // 2
+                for cx in (el[0], el[0] + el[2]):
+                    self.d.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), fill=self.bg)
+                self._stroke(self._inset(el, self.px(5)), oc, 1.0, 0.6, dashed=True)
+        elif v == "blueprint":
+            self._fill(el, fill, 0.45)
+            self._stroke(el, self.accents[0], max(1.2, bw or 1.2), 0.8, dashed=True)
+            if self._big(w, h):
+                t, m, sw = self.px(10), self.px(3), max(1, self.px(2))
+                x0, y0, x1, y1 = el[0] + m, el[1] + m, el[0] + el[2] - m, el[1] + el[3] - m
+                for (cx, cy, dx, dy) in ((x0, y0, 1, 1), (x1, y0, -1, 1), (x0, y1, 1, -1), (x1, y1, -1, -1)):
+                    self.d.line((cx, cy, cx + dx * t, cy), fill=self.accents[0], width=sw)
+                    self.d.line((cx, cy, cx, cy + dy * t), fill=self.accents[0], width=sw)
+        elif v == "neumorph":
+            light_page = sum(self.bg) > 382
+            light = mix(self.bg, WHITE, 0.9 if light_page else 0.16)
+            dark = mix(self.bg, BLACK, 0.18 if light_page else 0.7)
+            st = self.px(1.5)
+            for i in range(4, 0, -1):
+                a = 0.10 + 0.06 * (4 - i)
+                self._fill((el[0] - st * i, el[1] - st * i, el[2], el[3], el[4]), light, a)
+                self._fill((el[0] + st * i, el[1] + st * i, el[2], el[3], el[4]), dark, a)
+            self._fill(el, mix(fill, self.bg, 0.0))
+        elif v == "gradient":
+            self._fill(el, fill, bg_a)
+            if self._big(w, h):
+                mw, mh = el[2], el[3]
+                g = Image.new("RGB", (mw, mh))
+                a = Image.new("L", (mw, mh), 0)
+                gd, ad = ImageDraw.Draw(g), ImageDraw.Draw(a)
+                for k in range(-mh, mw, 2):
+                    t = (k + mh) / (mw + mh)
+                    col = self.accents[0] if t < 0.5 else self.accents[1]
+                    alpha = (0.13 * (1 - t / 0.5)) if t < 0.5 else (0.09 * ((t - 0.5) / 0.5))
+                    gd.line((k, 0, k + mh, mh), fill=col, width=2)
+                    ad.line((k, 0, k + mh, mh), fill=int(255 * alpha), width=2)
+                self._paste(el, g, ImageChops.multiply(a, self._mask(el)))
         else:  # double
             self._fill(el, fill, bg_a)
             self._stroke(el, oc, max(bw, 1.2) if bw is not None else 1.4)
@@ -554,7 +631,7 @@ class Painter:
     def btn_color(self, f):
         """Label colour for a button painted with fill f in the current button variant."""
         v = self.v_btn
-        filled = v in ("filled", "gel", "raised3d")
+        filled = v in ("filled", "gel", "raised3d", "brutal", "pixel", "glow")
         if not v:
             filled = True
         if f == self.primary or f == self.accents[0]:
@@ -581,6 +658,27 @@ class Painter:
         elif v == "raised3d":
             ledge = (el[0], el[1] + self.px(3), el[2], el[3], el[4])
             self._fill(ledge, mix(base, BLACK, 0.45))
+            self._fill(el, base)
+        elif v == "brutal":
+            off = self.px(3)
+            body = (el[0], el[1], el[2] - off, el[3] - off, el[4])
+            self._fill((el[0] + off, el[1] + off, el[2] - off, el[3] - off, el[4]), self.c["onSurface"])
+            self._fill(body, base)
+            self._stroke(body, self.c["onSurface"], 2)
+        elif v == "pixel":
+            st = self.px(3)
+            x0, y0, x1, y1 = el[0], el[1], el[0] + el[2], el[1] + el[3]
+            pts = [(x0 + 2 * st, y0), (x1 - 2 * st, y0), (x1 - 2 * st, y0 + st), (x1 - st, y0 + st), (x1 - st, y0 + 2 * st), (x1, y0 + 2 * st),
+                   (x1, y1 - 2 * st), (x1 - st, y1 - 2 * st), (x1 - st, y1 - st), (x1 - 2 * st, y1 - st), (x1 - 2 * st, y1),
+                   (x0 + 2 * st, y1), (x0 + 2 * st, y1 - st), (x0 + st, y1 - st), (x0 + st, y1 - 2 * st), (x0, y1 - 2 * st),
+                   (x0, y0 + 2 * st), (x0 + st, y0 + 2 * st), (x0 + st, y0 + st), (x0 + 2 * st, y0 + st)]
+            self.d.polygon(pts, fill=base)
+            self.d.rectangle((x0 + 2 * st, y0 + st, x1 - 2 * st, y0 + 2 * st), fill=mix(base, WHITE, 0.18))
+            self.d.rectangle((x0 + 2 * st, y1 - 2 * st, x1 - 2 * st, y1 - st), fill=mix(base, BLACK, 0.22))
+        elif v == "glow":
+            for i in range(4, 0, -1):
+                g = self.px(1.6) * i
+                self._fill((el[0] - g, el[1] - g, el[2] + 2 * g, el[3] + 2 * g, el[4] + g), base, 0.05 + 0.05 * (4 - i))
             self._fill(el, base)
         elif v == "underline":
             m = (el[0], el[1] + el[3] - self.px(3), el[2], self.px(3), 0)
@@ -743,6 +841,8 @@ class Painter:
             for y in range(H * SCALE):
                 t = y / (H * SCALE)
                 self.d.line((0, y, W * SCALE, y), fill=mix(top, self.bg, min(1, t * 1.6)))
+        if self.motion:
+            self._motion_frame()
         self._palette()
         self.bottom = H - 16 - self.nav_h - (10 if self.nav_h else 0)
 
@@ -789,6 +889,100 @@ class Painter:
                 ld.line((0, y, self.img.width, y), fill=(255, 255, 255, 22), width=SCALE)
             self.img = Image.alpha_composite(self.img.convert("RGBA"), layer).convert("RGB")
         return self.img.resize(PREVIEW_SIZE, Image.LANCZOS)
+
+    def _motion_frame(self):
+        """A still frame of the theme's live background (background.motion), drawn over the page fill."""
+        W, H = self.img.size
+        kind, dens, inten = self.motion, self.motion_density, self.motion_intensity
+        a0, a1, a2 = self.accents
+        ink = self.on_bg
+        rnd = random.Random(hash(kind) & 0xFFFF)
+        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        ld = ImageDraw.Draw(layer)
+        blur = 0
+        p = self.px
+        def col(c, a):
+            return (c[0], c[1], c[2], max(0, min(255, int(a * 255))))
+        if kind == "aurora":
+            for i, c in enumerate((a0, a1, a2)):
+                pts = []
+                base = H * (0.18 + 0.12 * i)
+                for x in range(0, W + p(20), p(20)):
+                    pts.append((x, base + math.sin(x / p(70) + i * 1.7) * p(40)))
+                for k in range(p(70)):
+                    ld.line([(x, y + k) for x, y in pts], fill=col(c, 0.20 * inten * (1 - k / p(70))), width=SCALE)
+            blur = p(14)
+        elif kind == "starfield":
+            for _ in range(int(80 + 220 * dens)):
+                x, y, r = rnd.uniform(0, W), rnd.uniform(0, H), rnd.choice((0.8, 1.0, 1.4, 2.0))
+                ld.ellipse((x - p(r), y - p(r), x + p(r), y + p(r)), fill=col(ink, (0.35 + 0.5 * rnd.random()) * inten))
+        elif kind == "rain":
+            for _ in range(int(60 + 160 * dens)):
+                x, y, ln = rnd.uniform(0, W), rnd.uniform(0, H), p(rnd.uniform(10, 22))
+                ld.line((x, y, x - ln * 0.25, y + ln), fill=col(mix(ink, a1, 0.4), 0.30 * inten + 0.1), width=SCALE)
+        elif kind == "snow":
+            for _ in range(int(60 + 160 * dens)):
+                x, y, r = rnd.uniform(0, W), rnd.uniform(0, H), rnd.uniform(1.2, 3.2)
+                ld.ellipse((x - p(r), y - p(r), x + p(r), y + p(r)), fill=col(WHITE, (0.35 + 0.4 * rnd.random()) * inten + 0.1))
+        elif kind == "fireflies":
+            for _ in range(int(14 + 30 * dens)):
+                x, y, c = rnd.uniform(0, W), rnd.uniform(H * 0.25, H), rnd.choice((a0, a1))
+                for k, (r, a) in enumerate(((10, 0.10), (6, 0.22), (2.4, 0.95))):
+                    ld.ellipse((x - p(r), y - p(r), x + p(r), y + p(r)), fill=col(c, a * (0.5 + 0.5 * inten)))
+        elif kind == "synthgrid":
+            horizon = H * 0.55
+            sun_r = p(70)
+            cx = W / 2
+            for k in range(sun_r * 2):
+                y = horizon - sun_r * 2 + k
+                half = math.sqrt(max(0, sun_r * sun_r - (k - sun_r) ** 2))
+                if (k // p(6)) % 3 == 2 and k > sun_r:
+                    continue
+                ld.line((cx - half, y, cx + half, y), fill=col(mix(a0, a1, k / (sun_r * 2)), 0.55 * inten + 0.15))
+            gc = col(a2, 0.45 * inten + 0.1)
+            for i in range(-12, 13):
+                ld.line((cx + i * p(14), horizon, cx + i * p(90), H), fill=gc, width=SCALE)
+            y, step = horizon, p(6)
+            while y < H:
+                ld.line((0, y, W, y), fill=gc, width=SCALE)
+                step *= 1.28
+                y += step
+        elif kind == "waves":
+            for i, c in enumerate((a0, a1, a2)):
+                base = H * (0.70 + 0.08 * i)
+                pts = [(x, base + math.sin(x / p(60) + i * 2.1) * p(14)) for x in range(0, W + p(10), p(10))]
+                ld.polygon(pts + [(W, H), (0, H)], fill=col(c, 0.12 * inten + 0.05))
+        elif kind == "bokeh":
+            for _ in range(int(10 + 18 * dens)):
+                x, y, r, c = rnd.uniform(0, W), rnd.uniform(0, H), p(rnd.uniform(18, 60)), rnd.choice((a0, a1, a2))
+                ld.ellipse((x - r, y - r, x + r, y + r), fill=col(c, 0.10 * inten + 0.04))
+            blur = p(5)
+        elif kind == "coderain":
+            cw = p(14)
+            for x in range(0, W, cw):
+                if rnd.random() > 0.35 + 0.5 * dens:
+                    continue
+                head = rnd.uniform(0, H)
+                length = rnd.randint(6, 18)
+                for k in range(length):
+                    y = head - k * p(16)
+                    if y < 0:
+                        break
+                    a = (1 - k / length) * (0.5 * inten + 0.2)
+                    c = mix(WHITE, a0, 0.3) if k == 0 else a0
+                    ld.rectangle((x + p(3), y, x + cw - p(4), y + p(10)), fill=col(c, a))
+        else:  # embers
+            for _ in range(int(30 + 70 * dens)):
+                x = rnd.uniform(0, W)
+                y = H - rnd.random() ** 1.6 * H * 0.8
+                r = rnd.uniform(1.2, 3.0)
+                c = mix(a0, (255, 120, 40), 0.5)
+                ld.ellipse((x - p(r * 2.5), y - p(r * 2.5), x + p(r * 2.5), y + p(r * 2.5)), fill=col(c, 0.12 * inten))
+                ld.ellipse((x - p(r), y - p(r), x + p(r), y + p(r)), fill=col(c, 0.6 * inten + 0.2))
+        if blur:
+            layer = layer.filter(ImageFilter.GaussianBlur(blur))
+        self.img = Image.alpha_composite(self.img.convert("RGBA"), layer).convert("RGB")
+        self.d = ImageDraw.Draw(self.img, "RGBA") if self.background_path else ImageDraw.Draw(self.img)
 
     def _pattern(self):
         W, H = self.img.size

@@ -19,6 +19,9 @@ const requiredColors = [
 const shapeStyles = new Set(["rounded", "cut", "cutDiagonal", "square"]);
 const fonts = new Set(["system", "rubik", "exo2", "monospace", "serif", "package", "pixel", "spacemono", "lora", "oswald"]);
 const decors = new Set(["none", "neon"]);
+// background.motion: live backgrounds the apps animate (older apps ignore the field).
+const motionTypes = new Set(["aurora", "starfield", "rain", "snow", "fireflies", "synthgrid", "waves", "bokeh", "coderain", "embers"]);
+const motionRanges = { speed: [0.25, 3], density: [0, 1], intensity: [0, 1] };
 const maxPackageBytes = 4 * 1024 * 1024;
 const maxImageBytes = 600 * 1024;
 const screenOrder = ["hub", "settings", "game", "ingame", "store"];
@@ -126,6 +129,18 @@ function validateTheme(theme, id, location, errors) {
   if (theme.shape?.scale !== undefined && !(theme.shape.scale >= 0 && theme.shape.scale <= 2)) errors.push(`${location}: shape.scale must be 0..2`);
   if (theme.typography?.font && !fonts.has(theme.typography.font)) errors.push(`${location}: unknown typography.font`);
   if (theme.effects?.decor && !decors.has(theme.effects.decor)) errors.push(`${location}: unknown effects.decor`);
+  const motion = theme.background?.motion;
+  if (motion !== undefined) {
+    if (typeof motion !== "object" || motion === null || Array.isArray(motion)) errors.push(`${location}: background.motion must be an object`);
+    else {
+      if (!motionTypes.has(motion.type)) errors.push(`${location}: unknown background.motion.type ${motion.type}`);
+      for (const [key, [min, max]] of Object.entries(motionRanges)) {
+        const value = motion[key];
+        if (value !== undefined && !(typeof value === "number" && value >= min && value <= max)) errors.push(`${location}: background.motion.${key} must be ${min}..${max}`);
+      }
+      for (const key of Object.keys(motion)) if (key !== "type" && !(key in motionRanges)) errors.push(`${location}: unknown background.motion.${key}`);
+    }
+  }
   const hasFont = fs.existsSync(path.join(sourceRoot, id, "font.ttf")) || fs.existsSync(path.join(sourceRoot, id, "font.otf"));
   if (theme.typography?.font === "package" && !hasFont) errors.push(`${location}: typography.font is "package" but no font file`);
 }
