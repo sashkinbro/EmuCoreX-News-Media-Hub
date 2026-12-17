@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-synchronization-order-fixes",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K 修复内核同步检查顺序和信号量验证",
+  "summary": "一个已合并的拉取请求重新排序了条件变量信号、信号量创建、读写锁初始化和线程退出状态获取中的验证检查，以更贴近 PlayStation Vita 内核的行为。",
+  "heroAlt": "具有独特椭圆形状、双模拟摇杆和后触控板的 PlayStation Vita 掌机，置于中性背景上",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "kernel",
+    "synchronization",
+    "semaphore",
+    "rwlock",
+    "condition variable",
+    "模拟器",
+    "内核"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "core": "核心"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 拉取请求 #4668",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "原始检查顺序的问题"
+    },
+    {
+      "type": "paragraph",
+      "text": "当系统调用操作同步对象时，Vita 内核会按特定顺序执行验证。在 Vita3K 中，有几个函数检查参数的顺序与真实硬件不同，导致错误代码出现分歧。例如，`sceKernelSignalCondTo` 以前会先验证条件变量的类，再拒绝线程 UID 0，而实际内核会优先拒绝线程 0。同样，`sceKernelGetThreadExitStatus` 会先验证 UID 是否指向线程对象，再检查输出指针是否有效，而硬件会在 UID 解析到任意对象后立即验证指针。这些不匹配意味着自制软件和商业标题可能会收到意外的错误代码，导致游戏在依赖精确错误处理时崩溃或出现未定义行为。"
+    },
+    {
+      "type": "heading",
+      "text": "变更如何重构验证"
+    },
+    {
+      "type": "paragraph",
+      "text": "该拉取请求重新排序了四个内核入口点中的检查。`sceKernelSignalCondTo` 现在会立即拒绝线程 0，然后将两个 UID 作为通用对象解析，接着拒绝调用线程，最后才验证对象是否为条件变量。`_sceKernelCreateSema_16XX` 获得了专用实现，接受 `0x8000` 属性标志（允许挂起请求结束内核模式等待）和最大计数为零，在检查初始计数和最大计数前先验证选项结构的大小。读写锁创建路径为 `RWLock::check_create` 添加了 `opt_size` 参数，当选项块超过四字节时返回 `SCE_KERNEL_ERROR_ILLEGAL_SIZE`。最后，`sceKernelGetThreadExitStatus` 在 UID 查找成功后立即测试状态指针，然后再确认对象是否为线程。"
+    },
+    {
+      "type": "heading",
+      "text": "对游戏兼容性和自制软件的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "测试套件反映了实际效果：两个以前失败的条件变量测试现在通过。`cond_errors` 覆盖向线程发送信号时的错误返回，`cond_signal_to_bad_thread_with_bad_cond` 验证目标线程和条件变量均无效的情况。经过修正的顺序后，通过探测错误代码来检测无效句柄或实现回退同步逻辑的游戏将表现得如同在真实硬件上一样。信号量变更确保使用 `16XX` 变体（具有独特属性语义的遗留创建路径）的标题获得与原始内核相同的验证序列，防止虚假成功或错误的错误代码。读写锁大小检查关闭了一个可能静默接受过大选项结构的路径。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与剩余考量"
+    },
+    {
+      "type": "paragraph",
+      "text": "合并的差异更新了自动测试期望文件，将两个条件变量测试从 `fail` 改为 `pass`，作为回归防护。开发者可以运行内核自动测试套件以确认新行为。拉取请求中未包含性能测量，因此任何运行时影响仍未量化；然而，这些变更仅限于早期退出验证路径，不太可能影响热路径。未来工作可能涉及审计其他同步原语是否存在类似的顺序差异，特别是互斥锁和事件标志，它们共享相同的 UID 查找基础设施。"
+    }
+  ]
+}

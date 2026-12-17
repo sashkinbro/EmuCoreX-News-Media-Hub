@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-synchronization-order-fixes",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K corregge l'ordinamento dei controlli di sincronizzazione del kernel e la validazione dei semafori",
+  "summary": "Una pull request unita riordina i controlli di validazione nella segnalazione delle variabili di condizione, nella creazione dei semafori, nell'inizializzazione dei lock di lettura-scrittura e nel recupero dello stato di uscita dei thread per adattarsi più fedelmente al comportamento del kernel di PlayStation Vita.",
+  "heroAlt": "Console portatile PlayStation Vita con la sua caratteristica forma ovale, doppio stick analogico e touchpad posteriore visibili su sfondo neutro",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulatore",
+    "kernel",
+    "sincronizzazione",
+    "semaforo",
+    "rwlock",
+    "variabile di condizione"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "Pull request Vita3K #4668",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Cosa non andava nell'ordinamento originale dei controlli"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il kernel Vita esegue la validazione in una sequenza specifica quando le chiamate di sistema manipolano oggetti di sincronizzazione. In Vita3K, diverse funzioni controllavano gli argomenti in un ordine diverso rispetto all'hardware reale, causando la divergenza dei codici di errore. Ad esempio, `sceKernelSignalCondTo` in precedenza validava la classe della variabile di condizione prima di respingere l'UID del thread 0, mentre il kernel reale rifiuta prima il thread 0. Analogamente, `sceKernelGetThreadExitStatus` verificava che un UID si riferisse a un oggetto thread prima di controllare se il puntatore di output fosse valido, mentre l'hardware valida il puntatore non appena l'UID risolve a qualsiasi oggetto. Questi disallineamenti significavano che titoli homebrew e commerciali potevano ricevere codici di errore inaspettati, portando a crash o comportamenti indefiniti quando i giochi si basavano su una gestione precisa degli errori."
+    },
+    {
+      "type": "heading",
+      "text": "Come le modifiche ristrutturano la validazione"
+    },
+    {
+      "type": "paragraph",
+      "text": "La pull request riordina i controlli in quattro punti di ingresso del kernel. `sceKernelSignalCondTo` ora respinge immediatamente il thread 0, poi risolve entrambi gli UID come oggetti generici, poi rifiuta il thread chiamante, e solo infine verifica che gli oggetti siano variabili di condizione. `_sceKernelCreateSema_16XX` ottiene un'implementazione dedicata che accetta il flag di attributo `0x8000` (che consente alle richieste di sospensione di terminare le attese in modalità kernel) e un conteggio massimo di zero, validando la dimensione della struttura delle opzioni prima di esaminare i conteggi iniziale e massimo. Il percorso di creazione del lock di lettura-scrittura aggiunge un parametro `opt_size` a `RWLock::check_create` e restituisce `SCE_KERNEL_ERROR_ILLEGAL_SIZE` quando il blocco delle opzioni supera i quattro byte. Infine, `sceKernelGetThreadExitStatus` verifica il puntatore di stato subito dopo che la ricerca dell'UID ha successo, prima di confermare che l'oggetto sia un thread."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto sulla compatibilità dei giochi e sull'homebrew"
+    },
+    {
+      "type": "paragraph",
+      "text": "La suite di test riflette l'effetto pratico: due test sulle variabili di condizione che in precedenza fallivano ora passano. `cond_errors` copre i ritorni di errore quando si segnala un thread, e `cond_signal_to_bad_thread_with_bad_cond` esercita il caso in cui sia il thread di destinazione che la variabile di condizione sono invalidi. Con l'ordinamento corretto, i giochi che sondano i codici di errore per rilevare handle invalidi o per implementare logiche di sincronizzazione di fallback si comporteranno come sull'hardware reale. La modifica al semaforo garantisce che i titoli che usano la variante `16XX` — un percorso di creazione legacy con semantiche di attributo distinte — ricevano la stessa sequenza di validazione del kernel originale, prevenendo successi spurii o codici di errore errati. Il controllo della dimensione del lock di lettura-scrittura chiude un percorso in cui strutture di opzioni sovradimensionate potevano essere accettate silenziosamente."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e considerazioni rimanenti"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il diff unito aggiorna il file delle aspettative degli autotest, invertendo i due test sulle variabili di condizione da `fail` a `pass`, fungendo da protezione contro le regressioni. Gli sviluppatori possono eseguire la suite di autotest del kernel per confermare il nuovo comportamento. Nessuna misurazione delle prestazioni è inclusa nella pull request, quindi qualsiasi impatto in fase di esecuzione rimane non quantificato; tuttavia, le modifiche sono limitate ai percorsi di validazione con uscita anticipata e difficilmente influenzeranno i percorsi critici. Lavori futuri potrebbero coinvolgere l'audit di altre primitive di sincronizzazione per discrepanze di ordinamento simili, in particolare mutex e flag di evento, che condividono la stessa infrastruttura di ricerca UID."
+    }
+  ]
+}

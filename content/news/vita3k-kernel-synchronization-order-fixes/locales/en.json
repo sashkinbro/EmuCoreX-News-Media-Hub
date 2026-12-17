@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-synchronization-order-fixes",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Fixes Kernel Synchronization Check Ordering and Semaphore Validation",
+  "summary": "A merged pull request reorders validation checks in condition variable signaling, semaphore creation, read-write lock initialization, and thread exit status retrieval to match PlayStation Vita kernel behavior more closely.",
+  "heroAlt": "PlayStation Vita handheld console with its distinctive oval shape, dual analog sticks, and rear touchpad visible on a neutral background",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "kernel",
+    "synchronization",
+    "semaphore",
+    "rwlock",
+    "condition variable"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4668",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "What was wrong with the original check ordering"
+    },
+    {
+      "type": "paragraph",
+      "text": "The Vita kernel performs validation in a specific sequence when system calls manipulate synchronization objects. In Vita3K, several functions checked arguments in a different order than the real hardware, causing error codes to diverge. For example, `sceKernelSignalCondTo` previously validated the condition variable's class before rejecting thread UID 0, while the actual kernel refuses thread 0 first. Similarly, `sceKernelGetThreadExitStatus` verified that a UID referred to a thread object before checking whether the output pointer was valid, whereas the hardware validates the pointer as soon as the UID resolves to any object. These mismatches meant homebrew and commercial titles could receive unexpected error codes, leading to crashes or undefined behavior when games relied on precise error handling."
+    },
+    {
+      "type": "heading",
+      "text": "How the changes restructure validation"
+    },
+    {
+      "type": "paragraph",
+      "text": "The pull request reorders checks in four kernel entry points. `sceKernelSignalCondTo` now rejects thread 0 immediately, then resolves both UIDs as generic objects, then refuses the calling thread, and only finally verifies that the objects are condition variables. `_sceKernelCreateSema_16XX` gains a dedicated implementation that accepts the `0x8000` attribute flag (which allows suspend requests to end kernel-mode waits) and a maximum count of zero, validating the option structure's size before examining initial and maximum counts. The read-write lock creation path adds an `opt_size` parameter to `RWLock::check_create` and returns `SCE_KERNEL_ERROR_ILLEGAL_SIZE` when the option block exceeds four bytes. Finally, `sceKernelGetThreadExitStatus` tests the status pointer right after the UID lookup succeeds, before confirming the object is a thread."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on game compatibility and homebrew"
+    },
+    {
+      "type": "paragraph",
+      "text": "The test suite reflects the practical effect: two condition-variable tests that previously failed now pass. `cond_errors` covers error returns when signaling a thread, and `cond_signal_to_bad_thread_with_bad_cond` exercises the case where both the target thread and the condition variable are invalid. With the corrected ordering, games that probe error codes to detect invalid handles or to implement fallback synchronization logic will behave as they do on real hardware. The semaphore change ensures that titles using the `16XX` variant — a legacy creation path with distinct attribute semantics — receive the same validation sequence as the original kernel, preventing spurious successes or wrong error codes. The read-write lock size check closes a path where oversized option structures could be accepted silently."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and remaining considerations"
+    },
+    {
+      "type": "paragraph",
+      "text": "The merged diff updates the autotest expectations file, flipping the two condition-variable tests from `fail` to `pass`, which serves as a regression guard. Developers can run the kernel autotest suite to confirm the new behavior. No performance measurements are included in the pull request, so any runtime impact remains unquantified; however, the changes are limited to early-exit validation paths and are unlikely to affect hot paths. Future work may involve auditing other synchronization primitives for similar ordering discrepancies, especially mutexes and event flags, which share the same UID lookup infrastructure."
+    }
+  ]
+}

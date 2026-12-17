@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-memory-layout-timer-block-guard-pages",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K añade un bloque de temporizador en una dirección fija y páginas de protección alrededor del código de la aplicación",
+  "summary": "El emulador ahora coloca un bloque SceUserIOTimer de 128 KiB en 0x80000000 y añade páginas de protección alrededor de los bloques de código de aplicaciones reubicables, acercándose más al diseño de memoria del hardware.",
+  "heroAlt": "Consola PlayStation Vita sobre una mesa con la pantalla apagada, mostrando su forma ovalada característica y el área del panel táctil trasero",
+  "searchKeywords": [
+    "Vita3K",
+    "gestión de memoria",
+    "bloque de temporizador",
+    "páginas de protección",
+    "espacio de direcciones",
+    "precisión de emulación",
+    "kernel"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "core": "Núcleo"
+  },
+  "sourceLabels": {
+    "change": "Solicitud de extracción #4665 de Vita3K",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Estructuras de memoria de hardware faltantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "En el hardware real de PlayStation Vita, el espacio de direcciones de cada aplicación comienza con una región dedicada de 128 KiB llamada SceUserIOTimer en la dirección virtual fija 0x80000000. Este bloque utiliza el tipo de memoria USER_IO_DEVICE_R y contiene una única página mapeada que libkernel lee para obtener el tiempo del proceso. Vita3K no asignaba previamente este bloque, dejando la dirección sin mapear. Además, los ejecutables reubicables en la consola reciben una página de protección sin mapear inmediatamente debajo y otra encima de su segmento de código. El emulador mapeaba el segmento de código directamente en la base de su bloque de memoria sin estos huecos de protección, lo que hacía que las consultas de rango de memoria utilizadas por los juegos devolvieran el bloque completo en lugar de solo la región de código."
+    },
+    {
+      "type": "heading",
+      "text": "Asignación del bloque de temporizador y lógica de páginas de protección"
+    },
+    {
+      "type": "paragraph",
+      "text": "La solicitud de extracción introduce una nueva constante de tipo de bloque de memoria, SCE_KERNEL_MEMBLOCK_TYPE_USER_IO_DEVICE_R (0x0B100840), y asigna el bloque de temporizador durante la inicialización de la aplicación. El bloque se crea con los atributos MEMBLOCK_TYPE_ATTR_NO_CLEAR, una bandera desconocida 0x02000000, MEMBLOCK_TYPE_ATTR_UNCHECKED y MEMBLOCK_TYPE_ATTR_PADDR_KERNEL, utilizando la partición USER_IO (índice 11) y sin partición de memoria física. Para los módulos principales reubicables, el cargador ahora reserva una página (MEMBLOCK_UNIT, 4 KiB) debajo y otra encima del segmento de código cuando el ELF no tiene establecido el indicador EF_SCE_NO_CODE_EXTRAS (bit 0x1000) y el título no es PCSG00307. La estructura MemBlock gana un campo extra_high para rastrear la página de protección superior."
+    },
+    {
+      "type": "heading",
+      "text": "Efectos en la compatibilidad de juegos y consultas de memoria"
+    },
+    {
+      "type": "paragraph",
+      "text": "Con el bloque de temporizador presente en 0x80000000, libkernel puede leer el tiempo del proceso desde su ubicación esperada, eliminando una posible fuente de errores relacionados con el tiempo. Las páginas de protección hacen que sceKernelGetMemBlockInfo y consultas relacionadas informen el rango de código con precisión en lugar de devolver el bloque contenedor completo. Esto corrige las pruebas automáticas app_memory_ranges y memblock_find_node_sizes, que ahora pasan. Los juegos que inspeccionan su propio diseño de memoria o dependen de la dirección fija del bloque de temporizador se comportarán más como en el hardware. La exclusión de caso especial para PCSG00307 y la bandera EF_SCE_NO_CODE_EXTRAS garantizan que los títulos que no esperan páginas de protección sigan funcionando."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y brechas restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "Los cambios fusionados se validan mediante las dos pruebas automáticas que antes fallaban y ahora pasan, confirmando que las consultas de rango de memoria devuelven los límites correctos del segmento de código. La única página mapeada del bloque de temporizador se deja actualmente en cero; una mejora futura la poblaría con un valor de tiempo de proceso monótonamente creciente para que las lecturas de libkernel coincidan con el comportamiento del hardware real. Los desarrolladores pueden verificar el diseño comprobando que el primer bloque de memoria de usuario comienza en 0x80000000 con tipo USER_IO_DEVICE_R y que las aplicaciones reubicables muestran un hueco de 4 KiB antes y después de su segmento de texto en los volcados de memoria."
+    }
+  ]
+}

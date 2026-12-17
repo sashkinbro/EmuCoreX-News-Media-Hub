@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-synchronization-order-fixes",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Memperbaiki Urutan Pemeriksaan Sinkronisasi Kernel dan Validasi Semaphore",
+  "summary": "Sebuah pull request yang digabungkan mengurutkan ulang pemeriksaan validasi pada sinyal variabel kondisi, pembuatan semaphore, inisialisasi kunci baca-tulis, dan pengambilan status keluar thread untuk lebih mendekati perilaku kernel PlayStation Vita.",
+  "heroAlt": "Konsol genggam PlayStation Vita dengan bentuk oval khasnya, dual analog stick, dan touchpad belakang terlihat pada latar netral",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "kernel",
+    "sinkronisasi",
+    "semaphore",
+    "rwlock",
+    "variabel kondisi"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "core": "Inti"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4668",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Apa yang salah dengan urutan pemeriksaan asli"
+    },
+    {
+      "type": "paragraph",
+      "text": "Kernel Vita melakukan validasi dalam urutan tertentu ketika panggilan sistem memanipulasi objek sinkronisasi. Di Vita3K, beberapa fungsi memeriksa argumen dalam urutan yang berbeda dari perangkat keras asli, menyebabkan kode kesalahan berubah. Misalnya, `sceKernelSignalCondTo` sebelumnya memvalidasi kelas variabel kondisi sebelum menolak UID thread 0, sedangkan kernel asli menolak thread 0 terlebih dahulu. Demikian pula, `sceKernelGetThreadExitStatus` memverifikasi bahwa UID merujuk ke objek thread sebelum memeriksa apakah pointer keluaran valid, sedangkan perangkat keras memvalidasi pointer begitu UID terpecahkan ke objek apa pun. Ketidakcocokan ini berarti homebrew dan judul komersial bisa menerima kode kesalahan yang tidak terduga, menyebabkan crash atau perilaku tidak terdefinisi ketika game mengandalkan penanganan kesalahan yang presisi."
+    },
+    {
+      "type": "heading",
+      "text": "Bagaimana perubahan mengatur ulang validasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request mengurutkan ulang pemeriksaan di empat titik masuk kernel. `sceKernelSignalCondTo` sekarang menolak thread 0 segera, lalu memecahkan kedua UID sebagai objek generik, lalu menolak thread pemanggil, dan baru akhirnya memverifikasi bahwa objek-objek tersebut adalah variabel kondisi. `_sceKernelCreateSema_16XX` mendapatkan implementasi khusus yang menerima flag atribut `0x8000` (yang memungkinkan permintaan suspend mengakhiri tunggu mode kernel) dan jumlah maksimum nol, memvalidasi ukuran struktur opsi sebelum memeriksa jumlah awal dan maksimum. Jalur pembuatan kunci baca-tulis menambahkan parameter `opt_size` ke `RWLock::check_create` dan mengembalikan `SCE_KERNEL_ERROR_ILLEGAL_SIZE` ketika blok opsi melebihi empat byte. Akhirnya, `sceKernelGetThreadExitStatus` menguji pointer status tepat setelah pencarian UID berhasil, sebelum mengonfirmasi bahwa objek adalah thread."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada kompatibilitas game dan homebrew"
+    },
+    {
+      "type": "paragraph",
+      "text": "Suite pengujian mencerminkan efek praktis: dua pengujian variabel kondisi yang sebelumnya gagal sekarang lolos. `cond_errors` mencakup pengembalian kesalahan saat menyalurkan sinyal ke thread, dan `cond_signal_to_bad_thread_with_bad_cond` menguji kasus di mana thread target dan variabel kondisi keduanya tidak valid. Dengan urutan yang diperbaiki, game yang mengecek kode kesalahan untuk mendeteksi handle tidak valid atau mengimplementasikan logika sinkronisasi cadangan akan berperilaku seperti pada perangkat keras asli. Perubahan semaphore memastikan judul yang menggunakan varian `16XX` — jalur pembuatan warisan dengan semantik atribut yang berbeda — menerima urutan validasi yang sama dengan kernel asli, mencegah keberhasilan palsu atau kode kesalahan yang salah. Pemeriksaan ukuran kunci baca-tulis menutup jalur di mana struktur opsi berukuran besar bisa diterima secara diam-diam."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan pertimbangan tersisa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Diff yang digabungkan memperbarui file ekspektasi autotest, mengubah dua pengujian variabel kondisi dari `fail` menjadi `pass`, yang berfungsi sebagai penjaga regresi. Pengembang dapat menjalankan suite autotest kernel untuk mengonfirmasi perilaku baru. Tidak ada pengukuran performa yang disertakan dalam pull request, sehingga dampak runtime tetap tidak terukur; namun, perubahan dibatasi pada jalur validasi keluar-dini dan tidak likely mempengaruhi jalur panas. Pekerjaan masa depan mungkin melibatkan audit primitif sinkronisasi lain untuk ketidakcocokan urutan serupa, terutama mutex dan event flag, yang berbagi infrastruktur pencarian UID yang sama."
+    }
+  ]
+}

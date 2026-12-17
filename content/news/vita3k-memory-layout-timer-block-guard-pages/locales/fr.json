@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-memory-layout-timer-block-guard-pages",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K ajoute un bloc timer à adresse fixe et des pages de garde autour du code d'application",
+  "summary": "L'émulateur place désormais un bloc SceUserIOTimer de 128 Kio à l'adresse 0x80000000 et ajoute des pages de garde autour des blocs de code d'application relogeables, correspondant davantage à la disposition mémoire du matériel.",
+  "heroAlt": "Console PlayStation Vita posée sur une table avec son écran éteint, montrant sa forme ovale distinctive et la zone du pavé tactile arrière",
+  "searchKeywords": [
+    "Vita3K",
+    "memory management",
+    "gestion de mémoire",
+    "timer block",
+    "bloc timer",
+    "guard pages",
+    "pages de garde",
+    "address space",
+    "espace d'adressage",
+    "emulation accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "core": "Cœur"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4665",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Structures mémoire matérielles manquantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sur le matériel PlayStation Vita réel, l'espace d'adressage de chaque application commence par une région dédiée de 128 Kio appelée SceUserIOTimer à l'adresse virtuelle fixe 0x80000000. Ce bloc utilise le type de mémoire USER_IO_DEVICE_R et contient une seule page mappée que libkernel lit pour obtenir le temps de processus. Vita3K n'allouait pas auparavant ce bloc, laissant l'adresse non mappée. De plus, les exécutables relogeables sur la console reçoivent une page de garde non mappée immédiatement en dessous et une au-dessus de leur segment de code. L'émulateur mappait le segment de code directement à la base de son bloc mémoire sans ces espaces de protection, ce qui faisait que les requêtes de plage mémoire utilisées par les jeux retournaient le bloc entier au lieu de la seule région de code."
+    },
+    {
+      "type": "heading",
+      "text": "Allocation du bloc timer et logique des pages de garde"
+    },
+    {
+      "type": "paragraph",
+      "text": "La pull request introduit une nouvelle constante de type de bloc mémoire, SCE_KERNEL_MEMBLOCK_TYPE_USER_IO_DEVICE_R (0x0B100840), et alloue le bloc timer lors de l'initialisation de l'application. Le bloc est créé avec les attributs MEMBLOCK_TYPE_ATTR_NO_CLEAR, un drapeau inconnu 0x02000000, MEMBLOCK_TYPE_ATTR_UNCHECKED et MEMBLOCK_TYPE_ATTR_PADDR_KERNEL, en utilisant la partition USER_IO (index 11) et aucune partition de mémoire physique. Pour les modules principaux relogeables, le chargeur réserve désormais une page (MEMBLOCK_UNIT, 4 Kio) en dessous et au-dessus du segment de code lorsque l'ELF ne possède pas le drapeau EF_SCE_NO_CODE_EXTRAS (bit 0x1000) défini et que le titre n'est pas PCSG00307. La structure MemBlock gagne un champ extra_high pour suivre la page de garde supérieure."
+    },
+    {
+      "type": "heading",
+      "text": "Effets sur la compatibilité des jeux et les requêtes mémoire"
+    },
+    {
+      "type": "paragraph",
+      "text": "Avec le bloc timer présent à 0x80000000, libkernel peut lire le temps de processus depuis son emplacement attendu, éliminant une source potentielle de bogues liés au timing. Les pages de garde font en sorte que sceKernelGetMemBlockInfo et les requêtes associées rapportent la plage de code avec précision au lieu de retourner le bloc conteneur entier. Cela corrige les autotests app_memory_ranges et memblock_find_node_sizes, qui passent désormais. Les jeux qui inspectent leur propre disposition mémoire ou s'appuient sur l'adresse fixe du bloc timer se comporteront davantage comme sur le matériel. L'exclusion de cas particulier pour PCSG00307 et le drapeau EF_SCE_NO_CODE_EXTRAS garantissent que les titres qui ne s'attendent pas à des pages de garde continuent de fonctionner."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et lacunes restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les modifications fusionnées sont validées par les deux autotests précédemment en échec qui passent désormais, confirmant que les requêtes de plage mémoire retournent les bonnes limites du segment de code. La seule page mappée du bloc timer est actuellement laissée à zéro ; une amélioration future consisterait à la peupler avec une valeur de temps de processus monotone croissante afin que les lectures de libkernel correspondent au comportement du matériel réel. Les développeurs peuvent vérifier la disposition en contrôlant que le premier bloc mémoire utilisateur commence à 0x80000000 avec le type USER_IO_DEVICE_R et que les applications relogeables affichent un espace de 4 Kio avant et après leur segment de texte dans les vidages mémoire."
+    }
+  ]
+}

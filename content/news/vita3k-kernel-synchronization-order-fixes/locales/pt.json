@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-synchronization-order-fixes",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Corrige Ordenação de Verificações de Sincronização do Kernel e Validação de Semáforo",
+  "summary": "Um pull request mesclado reordena verificações de validação em sinalização de variável de condição, criação de semáforo, inicialização de lock de leitura-escrita e recuperação de status de saída de thread para corresponder mais de perto ao comportamento do kernel do PlayStation Vita.",
+  "heroAlt": "Console portátil PlayStation Vita com seu formato oval distinto, dois analógicos duplos e touchpad traseiro visíveis em um fundo neutro",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulador",
+    "kernel",
+    "sincronização",
+    "semáforo",
+    "rwlock",
+    "variável de condição"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "core": "Núcleo"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4668",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "O que estava errado com a ordenação original das verificações"
+    },
+    {
+      "type": "paragraph",
+      "text": "O kernel do Vita realiza validações em uma sequência específica quando chamadas de sistema manipulam objetos de sincronização. No Vita3K, várias funções verificavam os argumentos em uma ordem diferente do hardware real, fazendo com que os códigos de erro divergissem. Por exemplo, `sceKernelSignalCondTo` validava anteriormente a classe da variável de condição antes de rejeitar o UID de thread 0, enquanto o kernel real recusa primeiro a thread 0. Da mesma forma, `sceKernelGetThreadExitStatus` verificava se um UID se referia a um objeto de thread antes de checar se o ponteiro de saída era válido, enquanto o hardware valida o ponteiro assim que o UID é resolvido para qualquer objeto. Essas discrepâncias faziam com que títulos homebrew e comerciais recebessem códigos de erro inesperados, levando a falhas ou comportamento indefinido quando os jogos dependiam de tratamento preciso de erros."
+    },
+    {
+      "type": "heading",
+      "text": "Como as mudanças reestruturam a validação"
+    },
+    {
+      "type": "paragraph",
+      "text": "O pull request reordena verificações em quatro pontos de entrada do kernel. `sceKernelSignalCondTo` agora rejeita a thread 0 imediatamente, depois resolve ambos os UIDs como objetos genéricos, depois recusa a thread chamadora e, por fim, verifica se os objetos são variáveis de condição. `_sceKernelCreateSema_16XX` ganha uma implementação dedicada que aceita a flag de atributo `0x8000` (que permite que solicitações de suspensão encerrem esperas em modo kernel) e uma contagem máxima de zero, validando o tamanho da estrutura de opções antes de examinar as contagens inicial e máxima. O caminho de criação de lock de leitura-escrita adiciona um parâmetro `opt_size` a `RWLock::check_create` e retorna `SCE_KERNEL_ERROR_ILLEGAL_SIZE` quando o bloco de opções excede quatro bytes. Por fim, `sceKernelGetThreadExitStatus` testa o ponteiro de status logo após a busca do UID ter sucesso, antes de confirmar que o objeto é uma thread."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto na compatibilidade de jogos e homebrew"
+    },
+    {
+      "type": "paragraph",
+      "text": "O conjunto de testes reflete o efeito prático: dois testes de variável de condição que antes falhavam agora passam. `cond_errors` abrange retornos de erro ao sinalizar uma thread, e `cond_signal_to_bad_thread_with_bad_cond` exercita o caso em que tanto a thread alvo quanto a variável de condição são inválidas. Com a ordenação corrigida, jogos que sondam códigos de erro para detectar handles inválidos ou implementar lógica de sincronização de fallback se comportarão como no hardware real. A mudança no semáforo garante que títulos que usam a variante `16XX` — um caminho de criação legado com semântica de atributos distinta — recebam a mesma sequência de validação do kernel original, evitando sucessos espúrios ou códigos de erro incorretos. A verificação de tamanho do lock de leitura-escrita fecha um caminho onde estruturas de opções sobredimensionadas poderiam ser aceitas silenciosamente."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e considerações restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "O diff mesclado atualiza o arquivo de expectativas do autoteste, alterando os dois testes de variável de condição de `fail` para `pass`, o que serve como proteção contra regressão. Desenvolvedores podem executar a suíte de autoteste do kernel para confirmar o novo comportamento. Nenhuma medição de desempenho está incluída no pull request, portanto, qualquer impacto em tempo de execução permanece não quantificado; no entanto, as mudanças se limitam a caminhos de validação de saída antecipada e é improvável que afetem caminhos críticos. Trabalhos futuros podem envolver auditoria de outros primitivos de sincronização para discrepâncias de ordenação semelhantes, especialmente mutexes e event flags, que compartilham a mesma infraestrutura de busca por UID."
+    }
+  ]
+}

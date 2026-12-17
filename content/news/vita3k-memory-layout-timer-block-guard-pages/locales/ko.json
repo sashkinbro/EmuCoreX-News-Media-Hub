@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-memory-layout-timer-block-guard-pages",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K, 고정 주소에 타이머 블록 추가 및 앱 코드 주변에 가드 페이지 배치",
+  "summary": "이제 에뮬레이터는 0x80000000 고정 가상 주소에 128 KiB SceUserIOTimer 블록을 배치하고, 재배치 가능한 애플리케이션 코드 블록 주변에 가드 페이지를 추가하여 하드웨어 메모리 레이아웃과 더 가깝게 일치시킵니다.",
+  "heroAlt": "화면이 꺼진 채로 테이블 위에 놓여 있는 PlayStation Vita 콘솔, 독특한 타원형 모양과 후면 터치패드 영역이 보임",
+  "searchKeywords": [
+    "Vita3K",
+    "메모리 관리",
+    "타이머 블록",
+    "가드 페이지",
+    "주소 공간",
+    "에뮬레이션 정확도",
+    "커널"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "core": "코어"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 풀 리퀘스트 #4665",
+    "implementation": "패치 및 리뷰"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "누락된 하드웨어 메모리 구조"
+    },
+    {
+      "type": "paragraph",
+      "text": "실제 PlayStation Vita 하드웨어에서 각 애플리케이션의 주소 공간은 고정 가상 주소 0x80000000에 SceUserIOTimer라고 불리는 전용 128 KiB 영역으로 시작합니다. 이 블록은 USER_IO_DEVICE_R 메모리 타입을 사용하며, libkernel이 프로세스 시간을 얻기 위해 읽는 단일 매핑된 페이지를 포함합니다. Vita3K는 이전에 이 블록을 할당하지 않아 주소가 매핑되지 않은 상태로 남아 있었습니다. 또한, 콘솔에서 재배치 가능한 실행 파일은 코드 세그먼트 바로 아래와 위에 각각 하나의 매핑되지 않은 가드 페이지를 받습니다. 에뮬레이터는 이러한 보호 간격 없이 코드 세그먼트를 메모리 블록의 베이스에 직접 매핑하고 있었고, 이로 인해 게임에서 사용하는 메모리 범위 쿼리가 코드 영역만 반환하는 대신 전체 블록을 반환하게 되었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "타이머 블록 할당 및 가드 페이지 로직"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 풀 리퀘스트는 새로운 메모리 블록 타입 상수인 SCE_KERNEL_MEMBLOCK_TYPE_USER_IO_DEVICE_R (0x0B100840)을 도입하고, 애플리케이션 초기화 중에 타이머 블록을 할당합니다. 이 블록은 MEMBLOCK_TYPE_ATTR_NO_CLEAR, 알 수 없는 0x02000000 플래그, MEMBLOCK_TYPE_ATTR_UNCHECKED, MEMBLOCK_TYPE_ATTR_PADDR_KERNEL 속성으로 생성되며, USER_IO 파티션(인덱스 11)과 물리 메모리 파티션 없음을 사용합니다. 재배치 가능한 메인 모듈의 경우, ELF에 EF_SCE_NO_CODE_EXTRAS 플래그(비트 0x1000)가 설정되어 있지 않고 타이틀이 PCSG00307이 아닌 경우, 로더는 이제 코드 세그먼트 아래와 위에 각각 한 페이지(MEMBLOCK_UNIT, 4 KiB)를 예약합니다. MemBlock 구조체는 상위 가드 페이지를 추적하기 위해 extra_high 필드를 추가로 갖게 되었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "게임 호환성 및 메모리 쿼리에 미치는 영향"
+    },
+    {
+      "type": "paragraph",
+      "text": "타이머 블록이 0x80000000에 존재함으로써, libkernel이 예상 위치에서 프로세스 시간을 읽을 수 있게 되어 타이밍 관련 버그의 잠재적 원인이 제거되었습니다. 가드 페이지로 인해 sceKernelGetMemBlockInfo 및 관련 쿼리가 전체 포함 블록을 반환하는 대신 코드 범위를 정확하게 보고하게 되었습니다. 이로 인해 autotests 앱인 app_memory_ranges와 memblock_find_node_sizes가 이제 통과합니다. 자체 메모리 레이아웃을 검사하거나 타이머 블록의 고정 주소에 의존하는 게임들은 하드웨어에서와 더 유사하게 동작하게 됩니다. PCSG00307에 대한 특수 케이스 제외와 EF_SCE_NO_CODE_EXTRAS 플래그는 가드 페이지를 기대하지 않는 타이틀들이 계속 작동하도록 보장합니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 남은 격차"
+    },
+    {
+      "type": "paragraph",
+      "text": "병합된 변경 사항은 이전에 실패하던 두 autotest가 이제 통과함으로써 검증되었으며, 이는 메모리 범위 쿼리가 올바른 코드 세그먼트 경계를 반환함을 확인시켜 줍니다. 타이머 블록의 단일 매핑된 페이지는 현재 제로 상태로 남아 있습니다. 향후 개선 사항으로는 단조롭게 증가하는 프로세스 시간 값으로 채워서 libkernel 읽기가 실제 하드웨어 동작과 일치하도록 하는 것이 있습니다. 개발자는 첫 번째 사용자 메모리 블록이 0x80000000에서 USER_IO_DEVICE_R 타입으로 시작하는지, 그리고 재배치 가능한 애플리케이션이 메모리 덤프에서 텍스트 세그먼트 앞뒤로 4 KiB 간격을 보이는지 확인함으로써 레이아웃을 검증할 수 있습니다."
+    }
+  ]
+}

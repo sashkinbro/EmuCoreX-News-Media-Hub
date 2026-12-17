@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-synchronization-order-fixes",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Çekirdek Senkronizasyon Kontrol Sıralamasını ve Semaphore Doğrulamasını Düzeltiyor",
+  "summary": "Birleştirilen bir pull request, koşul değişkeni sinyal gönderimi, semaphore oluşturma, okuma-yazma kilidi başlatma ve iş parçacığı çıkış durumu alma işlemlerindeki doğrulama kontrollerini, PlayStation Vita çekirdeğinin davranışına daha yakından eşleşecek şekilde yeniden sıralıyor.",
+  "heroAlt": "Nötr bir arka planda belirgin oval şekli, çift analog kolu ve arka dokunmatik paneli görünür PlayStation Vita el konsolu",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emülatör",
+    "çekirdek",
+    "senkronizasyon",
+    "semaphore",
+    "rwlock",
+    "koşul değişkeni"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "core": "Çekirdek"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4668",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Orijinal kontrol sıralamasındaki sorun neydi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita çekirdeği, sistem çağrıları senkronizasyon nesnelerini manipüle ederken doğrulamayı belirli bir sırayla gerçekleştirir. Vita3K'da birkaç fonksiyon, argümanları gerçek donanımdan farklı bir sırada kontrol ediyordu, bu da hata kodlarının farklılaşmasına neden oluyordu. Örneğin, `sceKernelSignalCondTo` daha önce koşul değişkeninin sınıfını doğruluyordu ve ardından iş parçacığı UID 0'ı reddediyordu, halbuki gerçek çekirdek önce iş parçacığı 0'ı reddediyor. Benzer şekilde, `sceKernelGetThreadExitStatus` bir UID'nin bir iş parçacığı nesnesine atıfta bulunduğunu doğruluyordu ve ardından çıkış işaretçisinin geçerli olup olmadığını kontrol ediyordu, oysa donanım UID herhangi bir nesneye çözümlendiği anda işaretçiyi doğruluyordu. Bu uyumsuzluklar, homebrew ve ticari oyunların beklenmeyen hata kodları almasına, bu da oyunlar hassas hata işleme güveniyorsa çökmelere veya tanımsız davranışa yol açabiliyordu."
+    },
+    {
+      "type": "heading",
+      "text": "Değişiklikler doğrulamayı nasıl yeniden yapılandırıyor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request, dört çekirdek giriş noktasındaki kontrolleri yeniden sıralıyor. `sceKernelSignalCondTo` artık iş parçacığı 0'ı hemen reddediyor, ardından her iki UID'yi de genel nesneler olarak çözümlüyor, sonra çağıran iş parçacığını reddediyor ve en son nesnelerin koşul değişkenleri olup olmadığını doğruluyor. `_sceKernelCreateSema_16XX`, `0x8000` öznitelik bayrağını (çekirdek modu beklemelerini sonlandırmak için askıya alma isteklerine izin veren) ve sıfır maksimum sayımı kabul eden özel bir uygulamaya kavuşuyor, seçenek yapısının boyutunu başlangıç ve maksimum sayımları incelemeden önce doğruluyor. Okuma-yazma kilidi oluşturma yolu, `RWLock::check_create` işlevine bir `opt_size` parametresi ekliyor ve seçenek bloğu dört baytı aştığında `SCE_KERNEL_ERROR_ILLEGAL_SIZE` döndürüyor. Son olarak, `sceKernelGetThreadExitStatus` UID araması başarılı olduktan hemen sonra durum işaretçisini test ediyor, nesnenin bir iş parçacığı olduğunu onaylamadan önce."
+    },
+    {
+      "type": "heading",
+      "text": "Oyun uyumluluğu ve homebrew üzerindeki etkisi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Test paketi pratik etkiyi yansıtıyor: daha önce başarısız olan iki koşul değişkeni testi artık geçiyor. `cond_errors`, bir iş parçacığına sinyal gönderirken hata dönüşlerini kapsıyor ve `cond_signal_to_bad_thread_with_bad_cond`, hem hedef iş parçacığının hem de koşul değişkeninin geçersiz olduğu durumu test ediyor. Düzeltilen sıralama sayesinde, geçersiz tanıtıcıları tespit etmek veya yedek senkronizasyon mantığını uygulamak için hata kodlarını sorgulayan oyunlar, gerçek donanımda olduğu gibi davranıyor. Semaphore değişikliği, farklı öznitelik semantiğine sahip eski bir oluşturma yolu olan `16XX` varyantını kullanan oyunların, orijinal çekirdekle aynı doğrulama sırasını almasını sağlıyor, bu da yanlış başarıları veya yanlış hata kodlarını önlüyor. Okuma-yazma kilidi boyut kontrolü, aşırı büyük seçenek yapılarının sessizce kabul edilebildiği bir yolu kapatıyor."
+    },
+    {
+      "type": "heading",
+      "text": "Doğrulama ve kalan hususlar"
+    },
+    {
+      "type": "paragraph",
+      "text": "Birleştirilen diff, otomatik test beklentileri dosyasını güncelliyor, iki koşul değişkeni testini `fail` durumundan `pass` durumuna çeviriyor, bu da bir regresyon koruması olarak hizmet ediyor. Geliştirçiler yeni davranışı onaylamak için çekirdek otomatik test paketini çalıştırabilir. Pull request'te performans ölçümleri yer almadığı için, çalışma zamanı etkisi nicellenmemiş; ancak değişiklikler erken çıkış doğrulama yollarına sınırlı olduğu için kritik yolları etkilemesi muhtemel değil. Gelecek çalışma, özellikle aynı UID arama altyapısını paylaşan mutexler ve olay bayrakları gibi diğer senkronizasyon primitiflerinin benzer sıralama uyumsuzlukları için denetlenmesini içerebilir."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-memory-layout-timer-block-guard-pages",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Menambahkan Blok Timer di Alamat Tetap dan Halaman Penjaga di Sekitar Kode Aplikasi",
+  "summary": "Emulator kini menempatkan blok SceUserIOTimer sebesar 128 KiB di 0x80000000 dan menambahkan halaman penjaga di sekitar blok kode aplikasi yang dapat direlokasi, lebih dekat dengan tata letak memori perangkat keras.",
+  "heroAlt": "Konsol PlayStation Vita tergeletak di meja dengan layar mati, menampilkan bentuk oval khas dan area touchpad belakang",
+  "searchKeywords": [
+    "Vita3K",
+    "manajemen memori",
+    "blok timer",
+    "halaman penjaga",
+    "ruang alamat",
+    "akurasi emulasi",
+    "kernel"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "core": "Inti"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4665",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Struktur Memori Perangkat Keras yang Hilang"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pada perangkat keras PlayStation Vita asli, ruang alamat setiap aplikasi dimulai dengan region khusus 128 KiB bernama SceUserIOTimer di alamat virtual tetap 0x80000000. Blok ini menggunakan tipe memori USER_IO_DEVICE_R dan berisi satu halaman yang dipetakan yang dibaca libkernel untuk mendapatkan waktu proses. Vita3K sebelumnya tidak mengalokasikan blok ini, meninggalkan alamat tidak dipetakan. Selain itu, file executable yang dapat direlokasi di konsol menerima satu halaman penjaga tidak dipetakan tepat di bawah dan satu di atas segmen kode mereka. Emulator memetakan segmen kode langsung di dasar blok memorinya tanpa celah pelindung ini, menyebabkan kueri rentang memori yang digunakan game mengembalikan seluruh blok, bukan hanya region kode."
+    },
+    {
+      "type": "heading",
+      "text": "Alokasi Blok Timer dan Logika Halaman Penjaga"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request ini memperkenalkan konstanta tipe blok memori baru, SCE_KERNEL_MEMBLOCK_TYPE_USER_IO_DEVICE_R (0x0B100840), dan mengalokasikan blok timer selama inisialisasi aplikasi. Blok dibuat dengan atribut MEMBLOCK_TYPE_ATTR_NO_CLEAR, flag 0x02000000 tidak diketahui, MEMBLOCK_TYPE_ATTR_UNCHECKED, dan MEMBLOCK_TYPE_ATTR_PADDR_KERNEL, menggunakan partisi USER_IO (indeks 11) dan tanpa partisi memori fisik. Untuk modul utama yang dapat direlokasi, loader kini mencadangkan satu halaman (MEMBLOCK_UNIT, 4 KiB) di bawah dan di atas segmen kode ketika ELF tidak memiliki flag EF_SCE_NO_CODE_EXTRAS (bit 0x1000) disetel dan judul bukan PCSG00307. Struktur MemBlock mendapatkan field extra_high untuk melacak halaman penjaga atas."
+    },
+    {
+      "type": "heading",
+      "text": "Efek pada Kompatibilitas Game dan Kueri Memori"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dengan adanya blok timer di 0x80000000, libkernel dapat membaca waktu proses dari lokasi yang diharapkan, menghilangkan sumber potensial bug terkait timing. Halaman penjaga menyebabkan sceKernelGetMemBlockInfo dan kueri terkait melaporkan rentang kode secara akurat, bukan mengembalikan seluruh blok yang berisi. Ini memperbaiki autotests app_memory_ranges dan memblock_find_node_sizes, yang kini lolos. Game yang memeriksa tata letak memori mereka sendiri atau bergantung pada alamat tetap blok timer akan berperilaku lebih seperti di perangkat keras. Pengecualian khusus untuk PCSG00307 dan flag EF_SCE_NO_CODE_EXTRAS memastikan judul yang tidak mengharapkan halaman penjaga tetap berfungsi."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Kesenjangan yang Tersisa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perubahan yang digabungkan divalidasi oleh dua autotest yang sebelumnya gagal kini lolos, mengonfirmasi bahwa kueri rentang memori mengembalikan batas segmen kode yang benar. Halaman yang dipetakan tunggal blok timer saat ini dibiarkan bernilai nol; perbaikan masa depan akan mengisinya dengan nilai waktu proses yang meningkat monotonik sehingga pembacaan libkernel cocok dengan perilaku perangkat keras asli. Pengembang dapat memverifikasi tata letak dengan memeriksa bahwa blok memori pengguna pertama dimulai di 0x80000000 dengan tipe USER_IO_DEVICE_R dan bahwa aplikasi yang dapat direlokasi menunjukkan celah 4 KiB sebelum dan sesudah segmen teks mereka dalam dump memori."
+    }
+  ]
+}

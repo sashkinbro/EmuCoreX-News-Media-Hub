@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-synchronization-order-fixes",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K corrige l'ordre des vérifications de synchronisation du noyau et la validation des sémaphores",
+  "summary": "Une pull request fusionnée réordonne les vérifications de validation dans la signalisation de variables de condition, la création de sémaphores, l'initialisation de verrous en lecture-écriture et la récupération du statut de sortie de thread pour correspondre plus étroitement au comportement du noyau PlayStation Vita.",
+  "heroAlt": "Console portable PlayStation Vita avec sa forme ovale distinctive, ses deux sticks analogiques et son pavé tactile arrière visibles sur un fond neutre",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "émulateur",
+    "noyau",
+    "synchronisation",
+    "sémaphore",
+    "rwlock",
+    "variable de condition"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "core": "Cœur"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4668",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Ce qui n'allait pas avec l'ordre des vérifications d'origine"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le noyau Vita effectue la validation dans une séquence spécifique lorsque les appels système manipulent des objets de synchronisation. Dans Vita3K, plusieurs fonctions vérifiaient les arguments dans un ordre différent de celui du matériel réel, ce qui entraînait une divergence des codes d'erreur. Par exemple, `sceKernelSignalCondTo` validait auparavant la classe de la variable de condition avant de rejeter l'UID de thread 0, alors que le noyau réel refuse d'abord le thread 0. De même, `sceKernelGetThreadExitStatus` vérifiait qu'un UID faisait référence à un objet thread avant de contrôler la validité du pointeur de sortie, tandis que le matériel valide le pointeur dès que l'UID se résout en un objet quelconque. Ces différences signifiaient que les homebrews et les titres commerciaux pouvaient recevoir des codes d'erreur inattendus, provoquant des plantages ou un comportement indéfini lorsque les jeux s'appuyaient sur une gestion précise des erreurs."
+    },
+    {
+      "type": "heading",
+      "text": "Comment les modifications restructurent la validation"
+    },
+    {
+      "type": "paragraph",
+      "text": "La pull request réordonne les vérifications dans quatre points d'entrée du noyau. `sceKernelSignalCondTo` rejette maintenant immédiatement le thread 0, puis résout les deux UID en objets génériques, puis refuse le thread appelant, et ne vérifie enfin que les objets sont des variables de condition. `_sceKernelCreateSema_16XX` bénéficie d'une implémentation dédiée qui accepte le drapeau d'attribut `0x8000` (qui permet aux demandes de suspension de mettre fin aux attentes en mode noyau) et un compte maximal de zéro, en validant la taille de la structure d'options avant d'examiner les compteurs initial et maximal. Le chemin de création de verrou en lecture-écriture ajoute un paramètre `opt_size` à `RWLock::check_create` et renvoie `SCE_KERNEL_ERROR_ILLEGAL_SIZE` lorsque le bloc d'options dépasse quatre octets. Enfin, `sceKernelGetThreadExitStatus` teste le pointeur de statut juste après la réussite de la recherche d'UID, avant de confirmer que l'objet est un thread."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur la compatibilité des jeux et le homebrew"
+    },
+    {
+      "type": "paragraph",
+      "text": "La suite de tests reflète l'effet pratique : deux tests de variables de condition qui échouaient auparavant passent maintenant. `cond_errors` couvre les retours d'erreur lors de la signalisation d'un thread, et `cond_signal_to_bad_thread_with_bad_cond` teste le cas où le thread cible et la variable de condition sont tous deux invalides. Avec l'ordre corrigé, les jeux qui sondent les codes d'erreur pour détecter des handles invalides ou pour implémenter une logique de synchronisation de secours se comporteront comme sur le matériel réel. La modification du sémaphore garantit que les titres utilisant la variante `16XX` — un chemin de création hérité avec une sémantique d'attributs distincte — reçoivent la même séquence de validation que le noyau d'origine, évitant ainsi des succès erronés ou de mauvais codes d'erreur. La vérification de la taille du verrou en lecture-écriture ferme une voie où des structures d'options surdimensionnées pouvaient être acceptées silencieusement."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et considérations restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le diff fusionné met à jour le fichier d'attentes des autotests, faisant passer les deux tests de variables de condition de `fail` à `pass`, ce qui sert de garde contre les régressions. Les développeurs peuvent exécuter la suite d'autotests du noyau pour confirmer le nouveau comportement. Aucune mesure de performance n'est incluse dans la pull request, donc tout impact à l'exécution reste non quantifié ; cependant, les modifications se limitent aux chemins de validation à sortie précoce et sont peu susceptibles d'affecter les chemins critiques. Les travaux futurs pourraient impliquer l'audit d'autres primitives de synchronisation pour des écarts d'ordre similaires, notamment les mutex et les event flags, qui partagent la même infrastructure de recherche d'UID."
+    }
+  ]
+}

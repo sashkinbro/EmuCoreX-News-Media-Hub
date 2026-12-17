@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-synchronization-order-fixes",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K opravuje pořadí kontrol synchronizace jádra a validaci semaforů",
+  "summary": "Sloučený pull request přeuspořádává validační kontroly při signalizaci podmíněných proměnných, vytváření semaforů, inicializaci čtecí-zapisovacích zámků a načítání ukončovacího stavu vlákna, aby lépe odpovídaly chování jádra PlayStation Vita.",
+  "heroAlt": "Rukově konzole PlayStation Vita s její charakteristickým oválním tvarem, dvojitými analogovými hýbátky a zadním touchpadem viditelným na neutrálním pozadí",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulátor",
+    "jádro",
+    "synchronizace",
+    "semafor",
+    "rwlock",
+    "podmíněná proměnná"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "core": "Jádro"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4668",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co bylo špatně na původním pořadí kontrol"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jádro Vita provádí validaci v konkrétní sekvenci, když systémová volání manipulují se synchronizačními objekty. Ve Vita3K několik funkcí kontrolovalo argumenty v jiném pořadí než skutečné hardwarové jádro, což způsobovalo odchylky v chybových kódech. Například `sceKernelSignalCondTo` dříve validoval třídu podmíněné proměnné dříve než zamítl UID vlákna 0, zatímco skutečné jádro zamítne vlákno 0 jako první. Podobně `sceKernelGetThreadExitStatus` ověřoval, že UID odkazuje na objekt vlákna, dříve než zkontroloval, zda je výstupní ukazatel platný, zatímco hardwar validuje ukazatel hned, jakmile UID vyřeší jakýkoli objekt. Tyto nesrovnalosti znamenaly, že homebrew a komerční tituly mohly dostat neočekávané chybové kódy, což vedlo k pádom nebo nedefinovanému chování, když hry spoléhaly na přesné ošetření chyb."
+    },
+    {
+      "type": "heading",
+      "text": "Jak změny restrukturují validaci"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request přeuspořádává kontroly ve čtyřech vstupních bodech jádra. `sceKernelSignalCondTo` nyní okamžitě zamítne vlákno 0, poté vyřeší obě UID jako generické objekty, pak zamítne volající vlákno a teprve nakonec ověří, že objekty jsou podmíněné proměnné. `_sceKernelCreateSema_16XX` získá dedikovanou implementaci, která přijímá příznak atributu `0x8000` (který umožňuje požadavky na uspání ukončit čekání v režimu jádra) a maximální počet nula, a validuje velikost struktury voleb před prohlédnutím počátečních a maximálních počtů. Cesta vytváření čtecí-zapisovacího zámku přidá parametr `opt_size` do `RWLock::check_create` a vrátí `SCE_KERNEL_ERROR_ILLEGAL_SIZE`, když blok voleb překročí čtyři bajty. Nakonec `sceKernelGetThreadExitStatus` testuje ukazatel stavu hned po úspěšném vyhledání UID, dříve než potvrdí, že objekt je vlákno."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na kompatibilitu her a homebrew"
+    },
+    {
+      "type": "paragraph",
+      "text": "Testová sada odráží praktický efekt: dva testy podmíněných proměnných, které dříve selhaly, nyní procházejí. `cond_errors` pokrývá chybové návraty při signalizaci vlákna, a `cond_signal_to_bad_thread_with_bad_cond` testuje případ, kdy jsou neplatné jak cílové vlákno, tak podmíněná proměnná. Díky opravenému pořadí hry, které testují chybové kódy pro detekci neplatných handleů nebo implementaci záložní synchronizační logiky, se budou chovat stejně jako na skutečném hardwaru. Změna semaforu zajišťuje, že tituly používající variantu `16XX` – starší cestu vytváření s odlišnou semantikou atributů – obdrží stejnou validační sekvenci jako původní jádro, čímž se zabrání falešným úspěchům nebo špatným chybovým kódům. Kontrola velikosti čtecí-zapisovacího zámku uzavírá cestu, kde mohly být přdimenzované struktury voleb přijaty bez upozornění."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a zbývající úvahy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sloučený diff aktualizuje soubor očekávání autotestu, který mění dva testy podmíněných proměnných z `fail` na `pass`, což slouží jako ochrana před regresemi. Vývojáři mohou spustit sadu autotestů jádra pro potvrzení nového chování. Pull request neobsahuje měření výkonu, takže jakýkoli dopad za běhu zůstává nekvantifikován; avšak změny jsou omezeny na validační cesty s předčasným ukončením a je málo pravděpodobné, že ovlivní kritické cesty. Budoucí práce může zahrnovat audit dalších synchronizačních primitiv pro podobné nesrovnalosti v pořadí, zejména mutexů a událostních vlajek, které sdílejí stejnou infrastrukturu vyhledávání UID."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-memory-layout-timer-block-guard-pages",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Adds Timer Block at Fixed Address and Guard Pages Around App Code",
+  "summary": "The emulator now places a 128 KiB SceUserIOTimer block at 0x80000000 and adds guard pages around relocatable application code blocks, matching hardware memory layout more closely.",
+  "heroAlt": "PlayStation Vita console lying on a table with its screen off, showing the distinctive oval shape and rear touchpad area",
+  "searchKeywords": [
+    "Vita3K",
+    "memory management",
+    "timer block",
+    "guard pages",
+    "address space",
+    "emulation accuracy",
+    "kernel"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4665",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Missing hardware memory structures"
+    },
+    {
+      "type": "paragraph",
+      "text": "On real PlayStation Vita hardware, each application's address space begins with a dedicated 128 KiB region called SceUserIOTimer at the fixed virtual address 0x80000000. This block uses the USER_IO_DEVICE_R memory type and contains a single mapped page that libkernel reads to obtain the process time. Vita3K previously did not allocate this block, leaving the address unmapped. Additionally, relocatable executables on the console receive one unmapped guard page immediately below and one above their code segment. The emulator was mapping the code segment directly at the base of its memory block without these protective gaps, causing the memory range queries used by games to return the entire block instead of just the code region."
+    },
+    {
+      "type": "heading",
+      "text": "Timer block allocation and guard page logic"
+    },
+    {
+      "type": "paragraph",
+      "text": "The pull request introduces a new memory block type constant, SCE_KERNEL_MEMBLOCK_TYPE_USER_IO_DEVICE_R (0x0B100840), and allocates the timer block during application initialization. The block is created with attributes MEMBLOCK_TYPE_ATTR_NO_CLEAR, an unknown 0x02000000 flag, MEMBLOCK_TYPE_ATTR_UNCHECKED, and MEMBLOCK_TYPE_ATTR_PADDR_KERNEL, using the USER_IO partition (index 11) and no physical memory partition. For relocatable main modules, the loader now reserves one page (MEMBLOCK_UNIT, 4 KiB) below and above the code segment when the ELF does not have the EF_SCE_NO_CODE_EXTRAS flag (bit 0x1000) set and the title is not PCSG00307. The MemBlock structure gains an extra_high field to track the upper guard page."
+    },
+    {
+      "type": "heading",
+      "text": "Effects on game compatibility and memory queries"
+    },
+    {
+      "type": "paragraph",
+      "text": "With the timer block present at 0x80000000, libkernel can read the process time from its expected location, removing a potential source of timing-related bugs. The guard pages cause sceKernelGetMemBlockInfo and related queries to report the code range accurately instead of returning the whole containing block. This fixes the autotests app_memory_ranges and memblock_find_node_sizes, which now pass. Games that inspect their own memory layout or rely on the timer block's fixed address will behave more like they do on hardware. The special-case exclusion for PCSG00307 and the EF_SCE_NO_CODE_EXTRAS flag ensures titles that do not expect guard pages continue to work."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and remaining gaps"
+    },
+    {
+      "type": "paragraph",
+      "text": "The merged changes are validated by the two previously failing autotests now passing, confirming that memory range queries return the correct code segment boundaries. The timer block's single mapped page is currently left zeroed; a future improvement would populate it with a monotonically increasing process time value so that libkernel reads match real hardware behavior. Developers can verify the layout by checking that the first user memory block starts at 0x80000000 with type USER_IO_DEVICE_R and that relocatable applications show a 4 KiB gap before and after their text segment in memory dumps."
+    }
+  ]
+}

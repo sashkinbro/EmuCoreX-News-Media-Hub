@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-memory-layout-timer-block-guard-pages",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K přidává blok časovače na pevné adrese a stránky ochrany kolem kódu aplikace",
+  "summary": "Emulátor nyní umístí 128 KiB blok SceUserIOTimer na adrese 0x80000000 a přidá stránky ochrany kolem přemístitelných bloků kódu aplikace, čímž lépe odpovídá hardwarovému rozložení paměti.",
+  "heroAlt": "Konzole PlayStation Vita ležící na stole s vypnutou obrazovkou, znázorňující charakteristický ovální tvar a oblast zadního touchpadu",
+  "searchKeywords": [
+    "Vita3K",
+    "správa paměti",
+    "blok časovače",
+    "stránky ochrany",
+    "adresní prostor",
+    "přesnost emulace",
+    "jádro"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "core": "Jádro"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4665",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Chybějící hardwarové paměťové struktury"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na skutečném hardwaru PlayStation Vita začíná adresní prostor každé aplikace vyhrazenou 128 KiB oblastí nazvanou SceUserIOTimer na pevné virtuální adrese 0x80000000. Tento blok používá typ paměti USER_IO_DEVICE_R a obsahuje jednu namapovanou stránku, kterou libkernel čte pro získání procesového času. Vita3K dříve tento blok nealokoval, takže adresa zůstala namapovaná. Kromě toho přemístitelné spustitelné soubory na konzoli obdrží jednu namapovanou stránku ochrany těsně pod a jednu nad svým kódovým segmentem. Emulátor mapoval kódový segment přímo na základě svého bloku paměti bez těchto ochranných mezer, což způsobovalo, že dotazy na paměťové rozsahy používané hrami vracely celý blok místo pouze kódové oblasti."
+    },
+    {
+      "type": "heading",
+      "text": "Alokace bloku časovače a logika stránek ochrany"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request zavádí novou konstantu typu bloku paměti, SCE_KERNEL_MEMBLOCK_TYPE_USER_IO_DEVICE_R (0x0B100840), a alokuje blok časovače během inicializace aplikace. Blok je vytvořen s atributy MEMBLOCK_TYPE_ATTR_NO_CLEAR, neznámým příznakem 0x02000000, MEMBLOCK_TYPE_ATTR_UNCHECKED a MEMBLOCK_TYPE_ATTR_PADDR_KERNEL, používá oddíl USER_IO (index 11) a žádný oddíl fyzické paměti. U přemístitelných hlavních modulů loader nyní rezervuje jednu stránku (MEMBLOCK_UNIT, 4 KiB) pod a nad kódovým segmentem, pokud ELF nemá nastaven příznak EF_SCE_NO_CODE_EXTRAS (bit 0x1000) a název není PCSG00307. Struktura MemBlock získá pole extra_high pro sledování horní stránky ochrany."
+    },
+    {
+      "type": "heading",
+      "text": "Dopady na kompatibilitu her a paměťové dotazy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Díky přítomnosti bloku časovače na adrese 0x80000000 může libkernel číst procesový čas z očekávaného umístění, čímž se odstraní potenciální zdroj chyb souvisejících s časováním. Stránky ochrany způsobí, že sceKernelGetMemBlockInfo a související dotazy nahlásí kódový rozsah přesně namísto vrácení celého obsahujícího bloku. To opravuje autotesty app_memory_ranges a memblock_find_node_sizes, které nyní procházejí. Hry, které kontrolují vlastní rozložení paměti nebo spoléhají na pevnou adresu bloku časovače, se budou chovat více jako na hardwaru. Speciální výjimka pro PCSG00307 a příznak EF_SCE_NO_CODE_EXTRAS zajišťuje, že tituly, které neočekávají stránky ochrany, budou nadále fungovat."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a zbývající mezery"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sloučené změny jsou ověřeny tím, že dva dříve selžující autotesty nyní procházejí, což potvrzuje, že dotazy na paměťové rozsahy vracejí správné hranice kódového segmentu. Jediná namapovaná stránka bloku časovače je v současnosti ponechána vynulovaná; budoucí vylepšení by ji naplnilo monotonně rostoucí hodnotou procesového času, aby čtení libkernelu odpovídalo chování skutečného hardwaru. Vývojáři mohou ověřit rozložení kontrolou, že první uživatelský blok paměti začíná na adrese 0x80000000 s typem USER_IO_DEVICE_R a že přemístitelné aplikace ukazují 4 KiB mezery před a za svým textovým segmentem v paměťových výpisy."
+    }
+  ]
+}

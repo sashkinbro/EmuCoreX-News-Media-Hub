@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-memory-layout-timer-block-guard-pages",
+  "locale": "ja",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3Kが固定アドレスにタイマーブロックを追加し、アプリコード周囲にガードページを配置",
+  "summary": "エミュレーターが128 KiBのSceUserIOTimerブロックを0x80000000に配置し、再配置可能なアプリケーションコードブロックの周囲にガードページを追加するようになり、ハードウェアのメモリレイアウトにより近くなりました。",
+  "heroAlt": "テーブルの上に置かれたPlayStation Vita本体、画面はオフで特徴的な楕円形と背面タッチパッド領域が見える",
+  "searchKeywords": [
+    "Vita3K",
+    "メモリ管理",
+    "タイマーブロック",
+    "ガードページ",
+    "アドレス空間",
+    "エミュレーション精度",
+    "カーネル",
+    "memory management",
+    "timer block",
+    "guard pages"
+  ],
+  "categoryLabels": {
+    "emulation": "エミュレーション",
+    "core": "コア"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4665",
+    "implementation": "パッチとレビュー"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "不足していたハードウェアメモリ構造"
+    },
+    {
+      "type": "paragraph",
+      "text": "実機のPlayStation Vitaでは、各アプリケーションのアドレス空間は、固定仮想アドレス0x80000000に専用の128 KiB領域であるSceUserIOTimerから始まります。このブロックはUSER_IO_DEVICE_Rメモリタイプを使用し、libkernelがプロセス時間を取得するために読み取る単一のマッピング済みページを含みます。Vita3Kは以前このブロックを割り当てておらず、アドレスが未マッピングのままになっていました。また、コンソール上の再配置可能実行ファイルは、コードセグメントの直前と直後に1ページずつの未マッピングガードページを受け取ります。エミュレーターはこれらの保護ギャップなしでコードセグメントをメモリブロックの基底に直接マッピングしていたため、ゲームが使用するメモリ範囲クエリがコード領域だけでなくブロック全体を返していました。"
+    },
+    {
+      "type": "heading",
+      "text": "タイマーブロック割り当てとガードページロジック"
+    },
+    {
+      "type": "paragraph",
+      "text": "このプルリクエストでは、新しいメモリブロックタイプ定数SCE_KERNEL_MEMBLOCK_TYPE_USER_IO_DEVICE_R (0x0B100840)が導入され、アプリケーション初期化時にタイマーブロックが割り当てられるようになりました。ブロックは、MEMBLOCK_TYPE_ATTR_NO_CLEAR、未知の0x02000000フラグ、MEMBLOCK_TYPE_ATTR_UNCHECKED、MEMBLOCK_TYPE_ATTR_PADDR_KERNEL属性で作成され、USER_IOパーティション（インデックス11）と物理メモリパーティションなしを使用します。再配置可能なメインモジュールの場合、ローダーはELFにEF_SCE_NO_CODE_EXTRASフラグ（ビット0x1000）が設定されておらず、タイトルがPCSG00307でないとき、コードセグメントの前後に1ページ（MEMBLOCK_UNIT、4 KiB）を予約するようになりました。MemBlock構造体には上部ガードページを追跡するためのextra_highフィールドが追加されました。"
+    },
+    {
+      "type": "heading",
+      "text": "ゲーム互換性とメモリクエリへの影響"
+    },
+    {
+      "type": "paragraph",
+      "text": "タイマーブロックが0x80000000に存在することで、libkernelが期待の場所からプロセス時間を読み取れるようになり、タイミング関連のバグの潜在的原因が排除されました。ガードページにより、sceKernelGetMemBlockInfoおよび関連クエリがブロック全体ではなくコード範囲を正確に報告するようになります。これにより、以前失敗していたautotestsのapp_memory_rangesとmemblock_find_node_sizesがパスするようになりました。独自のメモリレイアウトを検査するゲームや、タイマーブロックの固定アドレスに依存するゲームが、実機により近い挙動を示すようになります。PCSG00307の特別除外とEF_SCE_NO_CODE_EXTRASフラグにより、ガードページを期待しないタイトルも引き続き動作します。"
+    },
+    {
+      "type": "heading",
+      "text": "検証と残された課題"
+    },
+    {
+      "type": "paragraph",
+      "text": "マージされた変更は、以前失敗していた2つのautotestsがパスすることで検証され、メモリ範囲クエリが正しいコードセグメント境界を返すことが確認されました。タイマーブロックの単一マッピングページは現在ゼロ埋めのままです。将来的な改善として、単調増加するプロセスタイム値を設定し、libkernelの読み取りが実機の挙動と一致するようにする予定です。開発者は、最初のユーザーメモリブロックが0x80000000からUSER_IO_DEVICE_Rタイプで始まり、再配置可能アプリケーションのメモリダンプでテキストセグメントの前後に4 KiBのギャップが見られることを確認することでレイアウトを検証できます。"
+    }
+  ]
+}

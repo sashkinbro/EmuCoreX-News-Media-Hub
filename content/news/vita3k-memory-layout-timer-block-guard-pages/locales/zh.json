@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-memory-layout-timer-block-guard-pages",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K 在固定地址添加定时器块并在应用代码周围添加保护页",
+  "summary": "模拟器现在在 0x80000000 处放置一个 128 KiB 的 SceUserIOTimer 块，并在可重定位应用程序代码块周围添加保护页，使内存布局更贴近真实硬件。",
+  "heroAlt": "PlayStation Vita 主机平放在桌面上，屏幕关闭，显示出独特的椭圆形状和背部触控板区域",
+  "searchKeywords": [
+    "Vita3K",
+    "内存管理",
+    "定时器块",
+    "保护页",
+    "地址空间",
+    "模拟准确性",
+    "内核"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "core": "核心"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 拉取请求 #4665",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "缺失的硬件内存结构"
+    },
+    {
+      "type": "paragraph",
+      "text": "在真实的 PlayStation Vita 硬件上，每个应用程序的地址空间都以一个专用的 128 KiB 区域（称为 SceUserIOTimer）开始，位于固定虚拟地址 0x80000000。该块使用 USER_IO_DEVICE_R 内存类型，并包含单个映射页面，libkernel 通过读取该页面获取进程时间。Vita3K 之前未分配此块，导致该地址处于未映射状态。此外，主机上的可重定位可执行文件在其代码段的正下方和正上方各会获得一个未映射的保护页。模拟器直接将代码段映射到其内存块的基址，没有这些保护间隙，导致游戏使用的内存范围查询返回整个块，而非仅代码区域。"
+    },
+    {
+      "type": "heading",
+      "text": "定时器块分配与保护页逻辑"
+    },
+    {
+      "type": "paragraph",
+      "text": "该拉取请求引入了一个新的内存块类型常量 SCE_KERNEL_MEMBLOCK_TYPE_USER_IO_DEVICE_R (0x0B100840)，并在应用程序初始化期间分配定时器块。该块使用属性 MEMBLOCK_TYPE_ATTR_NO_CLEAR、未知的 0x02000000 标志、MEMBLOCK_TYPE_ATTR_UNCHECKED 和 MEMBLOCK_TYPE_ATTR_PADDR_KERNEL 创建，使用 USER_IO 分区（索引 11）且无物理内存分区。对于可重定位的主模块，当 ELF 未设置 EF_SCE_NO_CODE_EXTRAS 标志（位 0x1000）且标题不是 PCSG00307 时，加载器现在会在代码段下方和上方各预留一页（MEMBLOCK_UNIT，4 KiB）。MemBlock 结构新增 extra_high 字段以跟踪上方的保护页。"
+    },
+    {
+      "type": "heading",
+      "text": "对游戏兼容性和内存查询的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "随着定时器块位于 0x80000000，libkernel 可以从其预期位置读取进程时间，消除了潜在的定时相关错误来源。保护页使 sceKernelGetMemBlockInfo 及相关查询能准确报告代码范围，而非返回整个包含块。这修复了自动测试 app_memory_ranges 和 memblock_find_node_sizes，使其现已通过。检查自身内存布局或依赖定时器块固定地址的游戏将表现得更像在真实硬件上运行。针对 PCSG00307 的特殊排除和 EF_SCE_NO_CODE_EXTRAS 标志确保了不期望保护页的标题继续工作。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与剩余差距"
+    },
+    {
+      "type": "paragraph",
+      "text": "合并的更改通过先前失败的两个自动测试现已通过来验证，确认内存范围查询返回正确的代码段边界。定时器块的单个映射页面目前保持清零；未来的改进将用单调递增的进程时间值填充它，以使 libkernel 读取与真实硬件行为匹配。开发者可通过检查第一个用户内存块是否从 0x80000000 开始且类型为 USER_IO_DEVICE_R，以及可重定位应用程序在内存转储中其文本段前后是否显示 4 KiB 间隙来验证布局。"
+    }
+  ]
+}

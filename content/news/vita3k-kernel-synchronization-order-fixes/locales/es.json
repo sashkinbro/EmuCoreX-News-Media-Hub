@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-synchronization-order-fixes",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K corrige el orden de las comprobaciones de sincronización del kernel y la validación de semáforos",
+  "summary": "Una solicitud de extracción fusionada reordena las comprobaciones de validación en la señalización de variables de condición, la creación de semáforos, la inicialización de bloqueos de lectura-escritura y la obtención del estado de salida de hilos para que coincidan más estrechamente con el comportamiento del kernel de PlayStation Vita.",
+  "heroAlt": "Consola portátil PlayStation Vita con su distintiva forma ovalada, doble palanca analógica y panel táctil trasero visibles sobre un fondo neutro",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulador",
+    "núcleo",
+    "sincronización",
+    "semáforo",
+    "rwlock",
+    "variable de condición"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "core": "Núcleo"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4668",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Qué había de malo en el orden original de las comprobaciones"
+    },
+    {
+      "type": "paragraph",
+      "text": "El kernel de Vita realiza la validación en una secuencia específica cuando las llamadas al sistema manipulan objetos de sincronización. En Vita3K, varias funciones comprobaban los argumentos en un orden diferente al del hardware real, lo que provocaba que los códigos de error divergieran. Por ejemplo, `sceKernelSignalCondTo` validaba previamente la clase de la variable de condición antes de rechazar el UID de hilo 0, mientras que el kernel real rechaza primero el hilo 0. De manera similar, `sceKernelGetThreadExitStatus` verificaba que un UID se refiriera a un objeto de hilo antes de comprobar si el puntero de salida era válido, mientras que el hardware valida el puntero en cuanto el UID se resuelve a cualquier objeto. Estas discrepancias significaban que los títulos caseros y comerciales podían recibir códigos de error inesperados, lo que provocaba bloqueos o comportamiento indefinido cuando los juegos dependían de un manejo preciso de errores."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo reestructuran la validación los cambios"
+    },
+    {
+      "type": "paragraph",
+      "text": "La solicitud de extracción reordena las comprobaciones en cuatro puntos de entrada del kernel. `sceKernelSignalCondTo` ahora rechaza el hilo 0 inmediatamente, luego resuelve ambos UIDs como objetos genéricos, luego rechaza el hilo llamante y solo finalmente verifica que los objetos sean variables de condición. `_sceKernelCreateSema_16XX` obtiene una implementación dedicada que acepta la bandera de atributo `0x8000` (que permite que las solicitudes de suspensión terminen las esperas en modo kernel) y un recuento máximo de cero, validando el tamaño de la estructura de opciones antes de examinar los recuentos inicial y máximo. La ruta de creación de bloqueos de lectura-escritura añade un parámetro `opt_size` a `RWLock::check_create` y devuelve `SCE_KERNEL_ERROR_ILLEGAL_SIZE` cuando el bloque de opciones supera los cuatro bytes. Finalmente, `sceKernelGetThreadExitStatus` prueba el puntero de estado justo después de que la búsqueda del UID tiene éxito, antes de confirmar que el objeto es un hilo."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en la compatibilidad de juegos y software casero"
+    },
+    {
+      "type": "paragraph",
+      "text": "El conjunto de pruebas refleja el efecto práctico: dos pruebas de variables de condición que antes fallaban ahora pasan. `cond_errors` cubre los retornos de error al señalar un hilo, y `cond_signal_to_bad_thread_with_bad_cond` ejercita el caso en que tanto el hilo objetivo como la variable de condición son inválidos. Con el orden corregido, los juegos que sondean códigos de error para detectar manejadores inválidos o para implementar lógica de sincronización de respaldo se comportarán como lo hacen en el hardware real. El cambio en el semáforo garantiza que los títulos que usan la variante `16XX` — una ruta de creación heredada con semántica de atributos distinta — reciban la misma secuencia de validación que el kernel original, evitando éxitos espurios o códigos de error incorrectos. La comprobación de tamaño del bloqueo de lectura-escritura cierra una ruta donde estructuras de opciones sobredimensionadas podían ser aceptadas silenciosamente."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y consideraciones restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "El diff fusionado actualiza el archivo de expectativas de autotest, cambiando las dos pruebas de variables de condición de `fail` a `pass`, lo que sirve como protección contra regresiones. Los desarrolladores pueden ejecutar la suite de autotest del kernel para confirmar el nuevo comportamiento. No se incluyen mediciones de rendimiento en la solicitud de extracción, por lo que cualquier impacto en tiempo de ejecución permanece sin cuantificar; sin embargo, los cambios se limitan a rutas de validación de salida temprana y es poco probable que afecten a rutas críticas. El trabajo futuro puede implicar auditar otros primitivos de sincronización en busca de discrepancias de ordenamiento similares, especialmente mutexes y banderas de eventos, que comparten la misma infraestructura de búsqueda de UID."
+    }
+  ]
+}

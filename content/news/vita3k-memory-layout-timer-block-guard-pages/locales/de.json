@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-memory-layout-timer-block-guard-pages",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K fügt Timer-Block an fester Adresse und Guard Pages um App-Code hinzu",
+  "summary": "Der Emulator platziert nun einen 128 KiB großen SceUserIOTimer-Block an der Adresse 0x80000000 und fügt Guard Pages um verschiebbare Anwendungscodeblöcke hinzu, wodurch das Hardware-Speicherlayout genauer abgebildet wird.",
+  "heroAlt": "PlayStation Vita Konsole liegt auf einem Tisch mit ausgeschaltetem Bildschirm, zeigt die charakteristische ovale Form und den hinteren Touchpad-Bereich",
+  "searchKeywords": [
+    "Vita3K",
+    "Speicherverwaltung",
+    "Timer-Block",
+    "Guard Pages",
+    "Adressraum",
+    "Emulationsgenauigkeit",
+    "Kernel"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Kern"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4665",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Fehlende Hardware-Speicherstrukturen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Auf echter PlayStation Vita-Hardware beginnt der Adressraum jeder Anwendung mit einem dedizierten 128 KiB großen Bereich namens SceUserIOTimer an der festen virtuellen Adresse 0x80000000. Dieser Block verwendet den Speichertyp USER_IO_DEVICE_R und enthält eine einzelne gemappte Seite, die libkernel liest, um die Prozesszeit zu erhalten. Vita3K allozierte diesen Block zuvor nicht, sodass die Adresse ungemappt blieb. Zusätzlich erhalten verschiebbare Executables auf der Konsole eine ungemappte Guard Page unmittelbar unterhalb und eine oberhalb ihres Codesegments. Der Emulator mappte das Codesegment direkt an der Basis seines Speicherblocks ohne diese schützenden Lücken, was dazu führte, dass Speicherbereichsabfragen, die von Spielen verwendet werden, den gesamten Block statt nur des Codesegments zurückgaben."
+    },
+    {
+      "type": "heading",
+      "text": "Timer-Block-Allokation und Guard-Page-Logik"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Pull Request führt eine neue Speicherblock-Typ-Konstante ein, SCE_KERNEL_MEMBLOCK_TYPE_USER_IO_DEVICE_R (0x0B100840), und alloziert den Timer-Block während der Anwendungsinitialisierung. Der Block wird mit den Attributen MEMBLOCK_TYPE_ATTR_NO_CLEAR, einem unbekannten 0x02000000-Flag, MEMBLOCK_TYPE_ATTR_UNCHECKED und MEMBLOCK_TYPE_ATTR_PADDR_KERNEL erstellt, wobei die USER_IO-Partition (Index 11) und keine physische Speicherpartition verwendet werden. Für verschiebbare Hauptmodule reserviert der Loader nun eine Seite (MEMBLOCK_UNIT, 4 KiB) unterhalb und oberhalb des Codesegments, wenn das ELF das EF_SCE_NO_CODE_EXTRAS-Flag (Bit 0x1000) nicht gesetzt hat und der Titel nicht PCSG00307 ist. Die MemBlock-Struktur erhält ein extra_high-Feld, um die obere Guard Page zu verfolgen."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Spielkompatibilität und Speicherabfragen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Mit dem Timer-Block an der Adresse 0x80000000 kann libkernel die Prozesszeit von ihrem erwarteten Speicherort lesen, was eine potenzielle Quelle für timing-bezogene Bugs beseitigt. Die Guard Pages bewirken, dass sceKernelGetMemBlockInfo und verwandte Abfragen den Codebereich präzise melden, anstatt den gesamten enthaltenden Block zurückzugeben. Dies behebt die Autotests app_memory_ranges und memblock_find_node_sizes, die nun bestehen. Spiele, die ihr eigenes Speicherlayout untersuchen oder auf die feste Adresse des Timer-Blocks angewiesen sind, verhalten sich mehr wie auf der Hardware. Die Sonderfall-Ausnahme für PCSG00307 und das EF_SCE_NO_CODE_EXTRAS-Flag stellen sicher, dass Titel, die keine Guard Pages erwarten, weiterhin funktionieren."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikation und verbleibende Lücken"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die zusammengefügten Änderungen werden durch die beiden zuvor fehlschlagenden Autotests validiert, die nun bestehen, was bestätigt, dass Speicherbereichsabfragen die korrekten Codesegmentgrenzen zurückgeben. Die einzelne gemappte Seite des Timer-Blocks wird derzeit nulliert belassen; eine zukünftige Verbesserung würde sie mit einem monoton steigenden Prozesszeitwert füllen, damit libkernel-Lesezugriffe dem realen Hardwareverhalten entsprechen. Entwickler können das Layout überprüfen, indem sie sicherstellen, dass der erste Benutzerspeicherblock bei 0x80000000 mit dem Typ USER_IO_DEVICE_R beginnt und dass verschiebbare Anwendungen in Speicherdumps eine 4 KiB Lücke vor und nach ihrem Textsegment aufweisen."
+    }
+  ]
+}

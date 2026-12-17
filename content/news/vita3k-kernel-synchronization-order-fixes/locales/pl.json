@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-synchronization-order-fixes",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K naprawia kolejność sprawdzania synchronizacji jądra i walidację semaforów",
+  "summary": "Scalony pull request zmienia kolejność sprawdzania walidacji w sygnalizowaniu zmiennych warunkowych, tworzeniu semaforów, inicjalizacji blokad odczytu-zapisu i pobieraniu statusu zakończenia wątku, aby lepiej odwzorować zachowanie jądra PlayStation Vita.",
+  "heroAlt": "Konsola przenośna PlayStation Vita o charakterystycznym owalnym kształcie, dwuch joystickach analogowych i tylnym panelu dotykowym widocznych na neutralnym tle",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "jądro",
+    "synchronizacja",
+    "semafor",
+    "rwlock",
+    "zmienna warunkowa"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "core": "Rdzeń"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4668",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co było nie tak z oryginalną kolejnością sprawdzania"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jądro Vita wykonuje walidację w określonej sekwencji, gdy wywołania systemowe manipulują obiektami synchronizacji. W Vita3K kilka funkcji sprawdzało argumenty w innej kolejności niż prawdziwy sprzęt, co powodowało rozbieżności w kodach błędów. Na przykład `sceKernelSignalCondTo` wcześniej walidowało klasę zmiennej warunkowej przed odrzuceniem UID wątku 0, podczas gdy rzeczywiste jądro odrzuca wątek 0 jako pierwsze. Podobnie `sceKernelGetThreadExitStatus` weryfikowało, czy UID odnosi się do obiektu wątku, zanim sprawdziło, czy wskaźnik wyjściowy jest poprawny, podczas gdy sprzęt waliduje wskaźnik zaraz po tym, jak UID rozpozna dowolny obiekt. Te niezgodności sprawiły, że homebrew i tytuły komercyjne mogły otrzymywać nieoczekiwane kody błędów, co prowadziło do awarii lub niezdefiniowanego zachowania, gdy gry polegały na precyzyjnej obsłudze błędów."
+    },
+    {
+      "type": "heading",
+      "text": "Jak zmiany restrukturyzują walidację"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request zmienia kolejność sprawdzeń w czterech punktach wejścia jądra. `sceKernelSignalCondTo` teraz odrzuca wątek 0 natychmiast, następnie rozpoznaje oba UID jako obiekty ogólne, potem odrzuca wątek wywołujący, a na końcu weryfikuje, czy obiekty są zmiennymi warunkowymi. `_sceKernelCreateSema_16XX` otrzymuje dedykowaną implementację, która akceptuje flagę atrybutu `0x8000` (pozwalającą żądania wstrzymania na zakończenie oczekiwania w trybie jądra) oraz maksymalną liczbę równą zero, walidując rozmiar struktury opcji przed sprawdzeniem wartości początkowej i maksymalnej. Ścieżka tworzenia blokady odczytu-zapisu dodaje parametr `opt_size` do `RWLock::check_create` i zwraca `SCE_KERNEL_ERROR_ILLEGAL_SIZE`, gdy blok opcji przekracza cztery bajty. Na koniec `sceKernelGetThreadExitStatus` testuje wskaźnik statusu zaraz po udanym wyszukaniu UID, zanim potwierdzi, że obiekt jest wątkiem."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na kompatybilność gier i homebrew"
+    },
+    {
+      "type": "paragraph",
+      "text": "Zestaw testów odzwierciedla praktyczny efekt: dwa testy zmiennych warunkowych, które wcześniej nie przechodziły, teraz przechodzą. `cond_errors` obejmuje kody błędów zwracane przy sygnalizowaniu wątku, a `cond_signal_to_bad_thread_with_bad_cond` testuje przypadek, w którym zarówno docelowy wątek, jak i zmienna warunkowa są nieprawidłowe. Dzięki skorygowanej kolejności, gry, które sprawdzają kody błędów w celu wykrycia nieprawidłowych uchwytów lub implementacji logiki synchronizacji zapasowej, będą zachowywać się tak jak na prawdziwym sprzęcie. Zmiana semafora gwarantuje, że tytuły korzystające z wariantu `16XX` — starszej ścieżki tworzenia z odrębną semantyką atrybutów — otrzymują tę samą sekwencję walidacji co oryginalne jądro, zapobiegając fałszywym sukcesom lub błędnym kodom błędów. Sprawdzanie rozmiaru blokady odczytu-zapisu zamyka ścieżkę, w której nadmiernie duże struktury opcji mogłyby zostać zaakceptowane cicho."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i pozostałe kwestie"
+    },
+    {
+      "type": "paragraph",
+      "text": "Scalony diff aktualizuje plik oczekiwań autotestów, zmieniając dwa testy zmiennych warunkowych z `fail` na `pass`, co służy jako zabezpieczenie przed regresją. Programiści mogą uruchomić pakiet autotestów jądra, aby potwierdzić nowe zachowanie. Pull request nie zawiera pomiarów wydajności, więc ewentualny wpływ na czas wykonania pozostaje niezmierzony; jednak zmiany dotyczą tylko ścieżek walidacji z wczesnym wyjściem i mało prawdopodobne, by wpłynęły na gorące ścieżki. Przyszła praca może obejmować audyt innych prymitywów synchronizacji pod kątem podobnych rozbieżności w kolejności, zwłaszcza mutexów i flag zdarzeń, które korzystają z tej samej infrastruktury wyszukiwania UID."
+    }
+  ]
+}

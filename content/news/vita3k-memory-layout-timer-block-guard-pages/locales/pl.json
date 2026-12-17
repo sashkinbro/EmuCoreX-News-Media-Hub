@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-memory-layout-timer-block-guard-pages",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K dodaje blok timerów pod stałym adresem oraz strony strażnicze wokół kodu aplikacji",
+  "summary": "Emulator teraz umieszcza 128 KiB blok SceUserIOTimer pod adresem 0x80000000 i dodaje strony strażnicze wokół relokowalnych bloków kodu aplikacji, co lepiej odzwierciedla układ pamięci sprzętowej.",
+  "heroAlt": "Konsola PlayStation Vita leżąca na stole z wyłączonym ekranem, widoczny charakterystyczny owalny kształt i obszar tylnego panelu dotykowego",
+  "searchKeywords": [
+    "Vita3K",
+    "zarządzanie pamięcią",
+    "blok timerów",
+    "strony strażnicze",
+    "przestrzeń adresowa",
+    "dokładność emulacji",
+    "kernel"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4665",
+    "implementation": "Patch i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Brakujące struktury pamięci sprzętowej"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na prawdziwym sprzęcie PlayStation Vita przestrzeń adresowa każdej aplikacji zaczyna się od dedykowanego regionu 128 KiB o nazwie SceUserIOTimer pod stałym adresem wirtualnym 0x80000000. Ten blok używa typu pamięci USER_IO_DEVICE_R i zawiera jedną zmapowaną stronę, którą libkernel odczytuje, aby uzyskać czas procesu. Vita3K wcześniej nie alokowała tego bloku, pozostawiając adres niezmapowany. Dodatkowo, pliki wykonywalne relokowalne na konsoli otrzymują jedną niezmapowaną stronę strażniczą bezpośrednio poniżej i jedną powyżej swojego segmentu kodu. Emulator mapował segment kodu bezpośrednio pod bazą swojego bloku pamięci bez tych ochronnych luk, co powodowało, że zapytania o zakresy pamięci używane przez gry zwracały cały blok zamiast samego regionu kodu."
+    },
+    {
+      "type": "heading",
+      "text": "Alokacja bloku timerów i logika stron strażniczych"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request wprowadza nową stałą typu bloku pamięci, SCE_KERNEL_MEMBLOCK_TYPE_USER_IO_DEVICE_R (0x0B100840), i alokuje blok timerów podczas inicjalizacji aplikacji. Blok jest tworzony z atrybutami MEMBLOCK_TYPE_ATTR_NO_CLEAR, nieznaną flagą 0x02000000, MEMBLOCK_TYPE_ATTR_UNCHECKED i MEMBLOCK_TYPE_ATTR_PADDR_KERNEL, używając partycji USER_IO (indeks 11) i bez partycji pamięci fizycznej. Dla relokowalnych modułów głównych, loader teraz rezerwuje jedną stronę (MEMBLOCK_UNIT, 4 KiB) poniżej i powyżej segmentu kodu, gdy ELF nie ma ustawionej flagi EF_SCE_NO_CODE_EXTRAS (bit 0x1000) i tytuł nie jest PCSG00307. Struktura MemBlock zyskuje dodatkowe pole extra_high do śledzenia górnej strony strażniczej."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na kompatybilność gier i zapytania o pamięć"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dzięki obecności bloku timerów pod adresem 0x80000000, libkernel może odczytać czas procesu z oczekiwanego położenia, eliminując potencjalne źródło błędów związanych z czasem. Strony strażnicze sprawiają, że sceKernelGetMemBlockInfo i powiązane zapytania zgłaszają zakres kodu dokładnie zamiast zwracać cały zawierający blok. To naprawia autotesty app_memory_ranges i memblock_find_node_sizes, które teraz przechodzą. Gry, które inspekcjonują własny układ pamięci lub polegają na stałym adresie bloku timerów, będą zachowywać się bardziej jak na sprzęcie. Wyjątek specjalny dla PCSG00307 i flaga EF_SCE_NO_CODE_EXTRAS zapewniają, że tytuły nieoczekujące stron strażniczych nadal działają."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i pozostałe luki"
+    },
+    {
+      "type": "paragraph",
+      "text": "Scalone zmiany zostały zweryfikowane przez dwa wcześniej nieprzechodzące autotesty, które teraz przechodzą, potwierdzając, że zapytania o zakresy pamięci zwracają poprawne granice segmentu kodu. Jedyna zmapowana strona bloku timerów jest obecnie pozostawiona wyzerowana; przyszłe ulepszenie polegałoby na wypełnieniu jej monotonicznie rosnącą wartością czasu procesu, aby odczyty libkernel odpowiadały rzeczywistemu zachowaniu sprzętu. Deweloperzy mogą zweryfikować układ, sprawdzając, czy pierwszy blok pamięci użytkownika zaczyna się pod adresem 0x80000000 z typem USER_IO_DEVICE_R i czy aplikacje relokowalne pokazują 4 KiB lukę przed i po swoim segmencie text w zrzutach pamięci."
+    }
+  ]
+}

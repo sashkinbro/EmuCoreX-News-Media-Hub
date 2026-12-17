@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-kernel-synchronization-order-fixes",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K behebt Reihenfolge der Kernel-Synchronisationsprüfungen und Semaphore-Validierung",
+  "summary": "Ein zusammengefügter Pull Request ordnet Validierungsprüfungen bei der Signalisierung von Bedingungsvariablen, der Semaphore-Erstellung, der Read-Write-Lock-Initialisierung und dem Abrufen des Thread-Exit-Status neu an, um das Verhalten des PlayStation-Vita-Kernels genauer abzubilden.",
+  "heroAlt": "PlayStation Vita Handheld-Konsole mit ihrer charakteristischen ovalen Form, zwei Analogsticks und dem hinteren Touchpad auf neutralem Hintergrund",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "Emulator",
+    "Kernel",
+    "Synchronisation",
+    "Semaphor",
+    "RWLock",
+    "Bedingungsvariable"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4668",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Was bei der ursprünglichen Prüfreihenfolge falsch war"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Vita-Kernel führt Validierungen in einer bestimmten Reihenfolge durch, wenn Systemaufrufe Synchronisationsobjekte manipulieren. In Vita3K überprüften mehrere Funktionen die Argumente in einer anderen Reihenfolge als die echte Hardware, was zu abweichenden Fehlercodes führte. So validierte `sceKernelSignalCondTo` beispielsweise zuerst die Klasse der Bedingungsvariable, bevor Thread-UID 0 zurückgewiesen wurde, während der tatsächliche Kernel Thread 0 zuerst ablehnt. Ähnlich prüfte `sceKernelGetThreadExitStatus`, ob eine UID auf ein Thread-Objekt verweist, bevor geprüft wurde, ob der Ausgabezeiger gültig ist, wohingegen die Hardware den Zeiger validiert, sobald die UID auf ein beliebiges Objekt auflöst. Diese Abweichungen bedeuteten, dass Homebrew- und kommerzielle Titel unerwartete Fehlercodes erhalten konnten, was zu Abstürzen oder undefiniertem Verhalten führte, wenn Spiele auf präzise Fehlerbehandlung angewiesen waren."
+    },
+    {
+      "type": "heading",
+      "text": "Wie die Änderungen die Validierung neu ordnen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Pull Request ordnet die Prüfungen in vier Kernel-Einstiegspunkten neu. `sceKernelSignalCondTo` weist nun Thread 0 sofort zurück, löst dann beide UIDs als generische Objekte auf, verweigert dann den aufrufenden Thread und überprüft erst ganz zum Schluss, ob die Objekte Bedingungsvariablen sind. `_sceKernelCreateSema_16XX` erhält eine dedizierte Implementierung, die das Attribut-Flag `0x8000` (das Suspend-Anfragen erlaubt, Kernel-Mode-Waits zu beenden) und eine maximale Anzahl von null akzeptiert und die Größe der Optionsstruktur prüft, bevor Initial- und Maximalanzahl untersucht werden. Der Erstellungspfad für Read-Write-Locks fügt einen `opt_size`-Parameter zu `RWLock::check_create` hinzu und gibt `SCE_KERNEL_ERROR_ILLEGAL_SIZE` zurück, wenn der Optionsblock vier Bytes überschreitet. Schließlich testet `sceKernelGetThreadExitStatus` den Statuszeiger direkt nach erfolgreicher UID-Auflösung, bevor bestätigt wird, dass das Objekt ein Thread ist."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Spielkompatibilität und Homebrew"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Testsuite spiegelt die praktische Auswirkung wider: Zwei Bedingungsvariablen-Tests, die zuvor fehlschlugen, bestehen nun. `cond_errors` deckt Fehlerrückgaben bei der Signalisierung eines Threads ab, und `cond_signal_to_bad_thread_with_bad_cond` testet den Fall, in dem sowohl der Zielthread als auch die Bedingungsvariable ungültig sind. Mit der korrigierten Reihenfolge verhalten sich Spiele, die Fehlercodes abfragen, um ungültige Handles zu erkennen oder Fallback-Synchronisationslogik zu implementieren, so wie auf echter Hardware. Die Semaphore-Änderung stellt sicher, dass Titel, die die `16XX`-Variante verwenden – einen Legacy-Erstellungspfad mit eigenständigen Attribut-Semantiken – dieselbe Validierungssequenz wie der originale Kernel erhalten, was falsche Erfolge oder falsche Fehlercodes verhindert. Die Größenprüfung bei Read-Write-Locks schließt einen Pfad, über den übergroße Optionsstrukturen stillschweigend akzeptiert werden konnten."
+    },
+    {
+      "type": "heading",
+      "text": "Verifizierung und offene Punkte"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der zusammengefügte Diff aktualisiert die Erwartungsdatei der Autotests und ändert die beiden Bedingungsvariablen-Tests von `fail` auf `pass`, was als Regressionsschutz dient. Entwickler können die Kernel-Autotest-Suite ausführen, um das neue Verhalten zu bestätigen. Der Pull Request enthält keine Leistungsmessungen, sodass etwaige Laufzeitauswirkungen unquantifiziert bleiben; die Änderungen beschränken sich jedoch auf frühe Validierungspfade und werden Hotpaths wahrscheinlich nicht beeinflussen. Zukünftige Arbeiten könnten darin bestehen, andere Synchronisationsprimitive auf ähnliche Reihenfolgenabweichungen zu prüfen, insbesondere Mutexes und Event Flags, die dieselbe UID-Lookup-Infrastruktur nutzen."
+    }
+  ]
+}

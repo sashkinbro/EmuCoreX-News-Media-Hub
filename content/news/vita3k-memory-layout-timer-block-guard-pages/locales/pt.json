@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-memory-layout-timer-block-guard-pages",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Adiciona Bloco de Timer em Endereço Fixo e Páginas de Guarda ao Redor do Código do App",
+  "summary": "O emulador agora coloca um bloco SceUserIOTimer de 128 KiB em 0x80000000 e adiciona páginas de guarda ao redor dos blocos de código de aplicativos relocáveis, correspondendo mais de perto ao layout de memória do hardware.",
+  "heroAlt": "Console PlayStation Vita sobre uma mesa com a tela desligada, mostrando o formato oval característico e a área do touchpad traseiro",
+  "searchKeywords": [
+    "Vita3K",
+    "gerenciamento de memória",
+    "bloco de timer",
+    "páginas de guarda",
+    "espaço de endereçamento",
+    "precisão de emulação",
+    "kernel"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "core": "Núcleo"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4665",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Estruturas de memória de hardware ausentes"
+    },
+    {
+      "type": "paragraph",
+      "text": "No hardware real do PlayStation Vita, o espaço de endereçamento de cada aplicativo começa com uma região dedicada de 128 KiB chamada SceUserIOTimer no endereço virtual fixo 0x80000000. Este bloco usa o tipo de memória USER_IO_DEVICE_R e contém uma única página mapeada que o libkernel lê para obter o tempo do processo. O Vita3K anteriormente não alocava este bloco, deixando o endereço não mapeado. Além disso, executáveis relocáveis no console recebem uma página de guarda não mapeada imediatamente abaixo e outra acima de seu segmento de código. O emulador estava mapeando o segmento de código diretamente na base de seu bloco de memória sem esses intervalos de proteção, fazendo com que as consultas de intervalo de memória usadas pelos jogos retornassem o bloco inteiro em vez de apenas a região de código."
+    },
+    {
+      "type": "heading",
+      "text": "Alocação do bloco de timer e lógica de páginas de guarda"
+    },
+    {
+      "type": "paragraph",
+      "text": "O pull request introduz uma nova constante de tipo de bloco de memória, SCE_KERNEL_MEMBLOCK_TYPE_USER_IO_DEVICE_R (0x0B100840), e aloca o bloco de timer durante a inicialização do aplicativo. O bloco é criado com os atributos MEMBLOCK_TYPE_ATTR_NO_CLEAR, uma flag desconhecida 0x02000000, MEMBLOCK_TYPE_ATTR_UNCHECKED e MEMBLOCK_TYPE_ATTR_PADDR_KERNEL, usando a partição USER_IO (índice 11) e nenhuma partição de memória física. Para módulos principais relocáveis, o carregador agora reserva uma página (MEMBLOCK_UNIT, 4 KiB) abaixo e acima do segmento de código quando o ELF não possui a flag EF_SCE_NO_CODE_EXTRAS (bit 0x1000) definida e o título não é PCSG00307. A estrutura MemBlock ganha um campo extra_high para rastrear a página de guarda superior."
+    },
+    {
+      "type": "heading",
+      "text": "Efeitos na compatibilidade de jogos e consultas de memória"
+    },
+    {
+      "type": "paragraph",
+      "text": "Com o bloco de timer presente em 0x80000000, o libkernel pode ler o tempo do processo de sua localização esperada, removendo uma fonte potencial de bugs relacionados a tempo. As páginas de guarda fazem com que sceKernelGetMemBlockInfo e consultas relacionadas relatem o intervalo de código com precisão, em vez de retornar o bloco contenedor inteiro. Isso corrige os autotestes app_memory_ranges e memblock_find_node_sizes, que agora passam. Jogos que inspecionam seu próprio layout de memória ou dependem do endereço fixo do bloco de timer se comportarão mais como no hardware. A exclusão de caso especial para PCSG00307 e a flag EF_SCE_NO_CODE_EXTRAS garantem que títulos que não esperam páginas de guarda continuem a funcionar."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e lacunas restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "As alterações mescladas são validadas pelos dois autotestes que falhavam anteriormente e agora passam, confirmando que as consultas de intervalo de memória retornam os limites corretos do segmento de código. A única página mapeada do bloco de timer atualmente permanece zerada; uma melhoria futura a preencheria com um valor de tempo de processo monotonicamente crescente para que as leituras do libkernel correspondam ao comportamento do hardware real. Desenvolvedores podem verificar o layout conferindo se o primeiro bloco de memória do usuário começa em 0x80000000 com tipo USER_IO_DEVICE_R e se aplicativos relocáveis mostram um intervalo de 4 KiB antes e depois de seu segmento de texto em dumps de memória."
+    }
+  ]
+}
