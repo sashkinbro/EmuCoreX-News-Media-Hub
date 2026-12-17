@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-ring-buffer-deadlock-fix",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 Memperbaiki Deadlock Ring Buffer MTVU yang Mempengaruhi Shadow of the Colossus",
+  "summary": "Deadlock berusia lama di ring buffer Multi-Threaded microVU (MTVU) telah diselesaikan dengan mengganti solusi sementara yang rapuh dengan loop sinkronisasi yang tepat. Perbaikan ini menghilangkan hang pada Shadow of the Colossus dan Fantastic 4 saat MTVU diaktifkan.",
+  "heroAlt": "Konsol PlayStation 2 berwarna perak berdiri vertikal di samping controller DualShock 2 pada permukaan gelap",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "ring buffer",
+    "deadlock",
+    "Shadow of the Colossus",
+    "Fantastic 4",
+    "emulation accuracy",
+    "akurasi emulasi"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15333",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Penyebab utama deadlock"
+    },
+    {
+      "type": "paragraph",
+      "text": "Fitur Multi-Threaded microVU (MTVU) memindahkan pekerjaan unit vektor ke thread terpisah, berkomunikasi melalui ring buffer. Ketika posisi penulisan mendekati akhir buffer dan perlu melingkar (wrap around), kode lama hanya menunggu ruang sebesar satu paket null. Jika posisi baca masih di nol — artinya thread konsumen belum mengonsumsi data apa pun — produser akan menimpa perintah yang belum dibaca. Hal ini menyebabkan konsumen membaca data yang baru ditulis diikuti oleh sampah (garbage), mengakibatkan hang atau crash. Margin keamanan 4 KB telah ditambahkan beberapa tahun lalu sebagai solusi FIXME, tetapi hanya menyembunyikan masalah untuk beberapa judul dan gagal untuk yang lain seperti Shadow of the Colossus dan Fantastic 4: Rise of the Silver Surfer."
+    },
+    {
+      "type": "heading",
+      "text": "Cara kerja sinkronisasi baru"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perbaikan ini mengganti penunggu satu byte dengan loop yang memblokir produser hingga posisi baca konsumen lebih besar dari nol dan berada di atau di belakang posisi penulisan saat ini. Dalam praktiknya, ini berarti produser berhenti sejenak hingga konsumen telah memproses semua data yang ada sebelum titik wrap-around, memastikan tidak ada perintah yang belum dibaca yang ditimpa. Heuristik 4 KB lama dan komentar FIXME yang menyertainya dihapus sepenuhnya. Logika kini secara eksplisit menangani kasus wrap-around di ReserveSpace dengan berulang kali memicu (kicking) thread MTVU dan memeriksa ulang posisi baca hingga buffer aman untuk digunakan kembali."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada kompatibilitas game"
+    },
+    {
+      "type": "paragraph",
+      "text": "Shadow of the Colossus, yang sebelumnya hang selama urutan pembukaan sebelum menu pertama, kini berjalan stabil dengan MTVU diaktifkan. Fantastic 4: Rise of the Silver Surfer tidak lagi mengalami crash atau hang acak. Perubahan ini juga mengatasi issue #15292 dan kemungkinan besar menyelesaikan deadlock MTVU berkaitan yang bersifat intermittent yang sebelumnya dikaitkan dengan variansi timing. Karena MTVU adalah speed hack populer yang memberikan peningkatan performa signifikan pada CPU multi-core, perbaikan ini meningkatkan pengalaman bagi sebagian besar basis pengguna tanpa mengharuskan mereka menonaktifkan fitur tersebut."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan pertimbangan tersisa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Penulis menyarankan pengujian Shadow of the Colossus dan Fantastic 4 sebagai target validasi utama, bersama dengan sekumpulan judul yang lebih luas dengan MTVU diaktifkan. Karena perbaikan ini memperketat kontrak sinkronisasi, kasus tepi (edge cases) yang tersisa kemungkinan besar akan manifestasi sebagai deadlock baru bukan korupsi data, sehingga lebih mudah direproduksi dan didiagnosis. Tidak ada regresi performa yang diharapkan karena loop hanya berputar (spin) ketika buffer benar-benar penuh, kondisi yang sudah menyebabkan thread melepaskan (yield) CPU. Pemantauan berkelanjutan laporan kompatibilitas akan mengonfirmasi apakah solusi ini lengkap atau apakah diperlukan penyempurnaan lebih lanjut pada protokol ring buffer."
+    }
+  ]
+}

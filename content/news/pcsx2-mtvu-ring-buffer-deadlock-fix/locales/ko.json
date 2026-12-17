@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-ring-buffer-deadlock-fix",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2, Shadow of the Colossus에 영향을 주는 MTVU 링 버퍼 데드락 수정",
+  "summary": "멀티스레드 microVU(MTVU) 링 버퍼의 오랜 데드락이 취약한 우회책을 적절한 동기화 루프로 대체함으로써 해결되었습니다. 이 수정으로 MTVU가 활성화되었을 때 Shadow of the Colossus와 Fantastic 4에서 발생하던 멈춤 현상이 사라집니다.",
+  "heroAlt": "어두운 표면 위에 수직으로 세워진 은색 PlayStation 2 콘솔과 그 옆에 있는 DualShock 2 컨트롤러",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "링 버퍼",
+    "데드락",
+    "Shadow of the Colossus",
+    "Fantastic 4",
+    "에뮬레이션 정확도"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 풀 리퀘스트 #15333",
+    "implementation": "패치 및 리뷰"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "데드락의 근본 원인"
+    },
+    {
+      "type": "paragraph",
+      "text": "멀티스레드 microVU(MTVU) 기능은 벡터 유닛 작업을 별도 스레드로 오프로드하며, 링 버퍼를 통해 통신합니다. 쓰기 위치가 버퍼 끝부분에 도달해 랩어라운드가 필요할 때, 기존 코드는 단일 널 패킷만큼의 공간만 대기했습니다. 만약 읽기 위치가 여전히 0에 머물러 있다면 — 즉 소비자 스레드가 아직 데이터를 소비하지 않았다면 — 생산자는 읽지 않은 명령어를 덮어쓰게 됩니다. 이로 인해 소비자가 새로 쓴 데이터에 이어 쓰레기 값을 읽게 되어 멈춤이나 크래시가 발생했습니다. 수년 전 4KB 안전 여유분이 FIXME 우회책으로 추가되었으나, 일부 타이틀에서만 문제를 가렸을 뿐 Shadow of the Colossus와 Fantastic 4: Rise of the Silver Surfer 같은 게임에서는 실패했습니다."
+    },
+    {
+      "type": "heading",
+      "text": "새로운 동기화 방식의 작동 원리"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 수정은 단일 바이트 대기를, 소비자의 읽기 위치가 0보다 크면서 현재 쓰기 위치보다 같거나 뒤에 있을 때까지 생산자를 차단하는 루프로 대체합니다. 실제로는 랩어라운드 지점 이전에 존재하던 모든 데이터를 소비자가 처리할 때까지 생산자가 대기함으로써, 읽지 않은 명령어가 덮어쓰이지 않도록 보장합니다. 기존 4KB 휴리스틱과 그에 딸린 FIXME 주석은 완전히 제거되었습니다. 이제 ReserveSpace에서 랩어라운드 경우를 명시적으로 처리하며, MTVU 스레드를 반복적으로 킥하고 읽기 위치를 재확인하여 버퍼가 안전하게 재사용 가능해질 때까지 기다립니다."
+    },
+    {
+      "type": "heading",
+      "text": "게임 호환성에 미치는 영향"
+    },
+    {
+      "type": "paragraph",
+      "text": "첫 메뉴 진입 전 인트로 시퀀스에서 멈추던 Shadow of the Colossus가 이제 MTVU 활성화 상태에서도 안정적으로 실행됩니다. Fantastic 4: Rise of the Silver Surfer 역시 무작위 크래시나 멈춤 현상이 사라졌습니다. 이 변경은 이슈 #15292를 해결하며, 이전에는 타이밍 편차로 치부되던 다른 간헐적 MTVU 관련 데드락도 함께 해결했을 가능성이 높습니다. MTVU는 멀티코어 CPU에서 상당한 성능 향상을 제공하는 인기 스피드 핵이므로, 이 수정으로 사용자 대다수가 해당 기능을 끄지 않고도 향상된 경험을 누릴 수 있게 되었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 남은 고려 사항"
+    },
+    {
+      "type": "paragraph",
+      "text": "작성자는 Shadow of the Colossus와 Fantastic 4를 주요 검증 대상으로 삼고, 더 넓은 범위의 MTVU 활성화 타이틀 테스트를 제안합니다. 동기화 계약이 강화되었으므로, 남은 예외 상황은 데이터 손상이 아닌 새로운 데드락 형태로 나타나 재현과 진단이 더 쉬울 것입니다. 루프는 버퍼가 진정으로 가득 찼을 때만 도는데, 이 조건은 이미 스레드가 양보하던 상황이므로 성능 저하는 예상되지 않습니다. 호환성 리포트를 지속적으로 모니터링하여 해결이 완료되었는지, 아니면 링 버퍼 프로토콜에 추가 개선이 필요한지 확인할 예정입니다."
+    }
+  ]
+}

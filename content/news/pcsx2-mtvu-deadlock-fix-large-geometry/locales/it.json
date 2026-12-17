@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-deadlock-fix-large-geometry",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 risolve il deadlock MTVU quando VU1 inonda il buffer di geometria",
+  "summary": "È stato risolto un deadlock da overflow del buffer nel percorso VU1 multi-thread, permettendo a Transformers 2004 e titoli simili di girare con MTVU abilitato senza bloccarsi.",
+  "heroAlt": "Foto di una console PlayStation 2 con il suo caratteristico supporto verticale e le porte del controller visibili",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "VU1",
+    "deadlock",
+    "stallo",
+    "Transformers 2004",
+    "emulation accuracy",
+    "accuratezza emulazione",
+    "threading",
+    "multi-threading"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15332",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Cosa ha causato il blocco"
+    },
+    {
+      "type": "paragraph",
+      "text": "Quando MTVU (Multi-Threaded microVU1) è attivo, il programma VU1 gira su un thread separato e inserisce i pacchetti GS completati in un buffer ad anello che il thread MTGS consuma. In giochi come Transformers 2004, VU1 può emettere un burst molto grande di geometria in un ciclo stretto. Se il pacchetto risultante superava la capacità del buffer ad anello MTGS, il thread MTVU tentava ripetutamente di riallineare il pacchetto e attendeva spazio che non appariva mai, perché MTGS era a sua volta bloccato in attesa che il pacchetto VU1 finisse. Questa attesa circolare produceva un deadlock permanente, costringendo il gioco a essere elencato con MTVU disabilitato nel database di compatibilità."
+    },
+    {
+      "type": "heading",
+      "text": "Come funziona la correzione"
+    },
+    {
+      "type": "paragraph",
+      "text": "La patch aggiunge un passaggio di flush proattivo lato MTVU. Prima di confermare un nuovo pacchetto GS, il codice ora controlla se il pacchetto entrerà nello spazio rimanente del buffer MTGS. Se causerebbe un overflow, il thread MTVU chiama un nuovo helper, Gif_FlushPartialPacketMTVU, che finalizza il pacchetto parziale corrente, lo marca con un nuovo bit \"partial\" nella struttura GS_Packet e segnala MTGS tramite il semaforo semaXGkick esistente. MTGS quindi scarica quel pacchetto parziale, liberando spazio nel buffer, dopo di che MTVU riprende a costruire il chunk successivo. Il layout di GS_Packet è stato adattato per memorizzare il flag partial in un singolo bit senza aumentare la dimensione della struct, e il percorso di salvataggio dello stato è stato aggiornato per preservare il flag."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto per i giocatori"
+    },
+    {
+      "type": "paragraph",
+      "text": "Transformers 2004 (tutte e cinque le varianti regionali) non richiede più che MTVU sia forzato spento nel GameIndex, quindi lo speed hack può rimanere abilitato e fornire il suo solito boost prestazionale lato CPU. Altri titoli che stressano il percorso geometria VU1 in modo simile dovrebbero evitare il blocco, sebbene nessun gioco aggiuntivo sia stato menzionato esplicitamente. La modifica è confinata all'handshake MTVU/MTGS e non altera l'emulazione delle istruzioni VU1, quindi l'accuratezza del rendering non è influenzata."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e follow-up"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'autore raccomanda di testare Transformers 2004 con MTVU attivo, più un insieme più ampio di giochi che usano lo speed hack, per confermare che il deadlock è sparito e che non appaiono regressioni nel flusso pacchetti MTGS. Il flag partial-packet e l'helper di flush sono nuove API interne; lavori futuri potrebbero esplorare se controlli simili di pressione sul buffer beneficino altri percorsi buffer ad anello nell'emulatore."
+    }
+  ]
+}

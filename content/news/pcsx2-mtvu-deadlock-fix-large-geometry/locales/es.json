@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-deadlock-fix-large-geometry",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 corrige el bloqueo de MTVU cuando VU1 inunda el búfer de geometría",
+  "summary": "Se ha resuelto un bloqueo por desbordamiento de búfer en la ruta VU1 multi-hilo, permitiendo que Transformers 2004 y títulos similares se ejecuten con MTVU habilitado sin bloquearse.",
+  "heroAlt": "Foto de una consola PlayStation 2 con su soporte vertical distintivo y puertos de control visibles",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "VU1",
+    "deadlock",
+    "bloqueo",
+    "Transformers 2004",
+    "emulation accuracy",
+    "precisión de emulación",
+    "threading",
+    "multihilo"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15332",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Qué causó el bloqueo"
+    },
+    {
+      "type": "paragraph",
+      "text": "Cuando MTVU (microVU1 multi-hilo) está activo, el programa VU1 se ejecuta en un hilo separado e introduce paquetes GS completados en un búfer circular que consume el hilo MTGS. En juegos como Transformers 2004, el VU1 puede emitir una ráfaga muy grande de geometría en un bucle estrecho. Si el paquete resultante superaba la capacidad del búfer circular MTGS, el hilo MTVU intentaba repetidamente realinear el paquete y esperaba espacio que nunca aparecía, porque MTGS estaba a su vez bloqueado esperando a que terminara el paquete VU1. Esta espera circular producía un bloqueo permanente, obligando a que el juego se listara con MTVU deshabilitado en la base de datos de compatibilidad."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo funciona la corrección"
+    },
+    {
+      "type": "paragraph",
+      "text": "El parche añade un paso de vaciado proactivo en el lado MTVU. Antes de confirmar un nuevo paquete GS, el código ahora verifica si el paquete cabrá en el espacio restante del búfer MTGS. Si se produciría un desbordamiento, el hilo MTVU llama a un nuevo auxiliar, Gif_FlushPartialPacketMTVU, que finaliza el paquete parcial actual, lo marca con un nuevo bit \"parcial\" en la estructura GS_Packet y señala a MTGS a través del semáforo semaXGkick existente. MTGS luego vacía ese paquete parcial, liberando espacio en el búfer, tras lo cual MTVU reanuda la construcción del siguiente fragmento. El diseño de GS_Packet se ajustó para almacenar la bandera parcial en un solo bit sin aumentar el tamaño de la estructura, y la ruta de guardado de estado se actualizó para preservar la bandera."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto para los jugadores"
+    },
+    {
+      "type": "paragraph",
+      "text": "Transformers 2004 (las cinco variantes regionales) ya no requiere que MTVU se fuerce a desactivado en el GameIndex, por lo que el truco de velocidad puede permanecer habilitado y proporcionar su habitual aumento de rendimiento en el lado de la CPU. Otros títulos que estresen la ruta de geometría VU1 de manera similar también deberían evitar el bloqueo, aunque no se mencionaron juegos adicionales explícitamente. El cambio se limita al handshake MTVU/MTGS y no altera la emulación de instrucciones VU1, por lo que la precisión de renderizado no se ve afectada."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y seguimiento"
+    },
+    {
+      "type": "paragraph",
+      "text": "El autor recomienda probar Transformers 2004 con MTVU activado, además de un conjunto más amplio de juegos que usen el truco de velocidad, para confirmar que el bloqueo ha desaparecido y no aparecen regresiones en el flujo de paquetes MTGS. La bandera de paquete parcial y el auxiliar de vaciado son nuevas APIs internas; trabajos futuros podrían explorar si comprobaciones similares de presión de búfer benefician otras rutas de búfer circular en el emulador."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-deadlock-fix-large-geometry",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 behebt MTVU-Deadlock, wenn VU1 den Geometriepuffer überflutet",
+  "summary": "Ein Deadlock durch Pufferüberlauf im Multi-Threaded-VU1-Pfad wurde behoben, sodass Transformers 2004 und ähnliche Titel mit aktiviertem MTVU ohne Hängen ausgeführt werden können.",
+  "heroAlt": "Foto einer PlayStation-2-Konsole mit ihrem charakteristischen vertikalen Standfuß und sichtbaren Controller-Anschlüssen",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "VU1",
+    "Deadlock",
+    "Transformers 2004",
+    "Emulationsgenauigkeit",
+    "Threading"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 Pull Request #15332",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Was den Hänger verursachte"
+    },
+    {
+      "type": "paragraph",
+      "text": "Wenn MTVU (Multi-Threaded microVU1) aktiv ist, läuft das VU1-Programm in einem separaten Thread und schiebt fertige GS-Pakete in einen Ringpuffer, den der MTGS-Thread verbraucht. In Spielen wie Transformers 2004 kann die VU1 einen sehr großen Geometrie-Schub in einer engen Schleife ausgeben. Wenn das resultierende Paket die Kapazität des MTGS-Ringpuffers überstieg, versuchte der MTVU-Thread wiederholt, das Paket neu auszurichten und wartete auf Platz, der nie erschien, weil der MTGS-Thread selbst blockiert war und auf das Ende des VU1-Pakets wartete. Dieses zirkuläre Warten erzeugte einen permanenten Deadlock, was dazu führte, dass das Spiel in der Kompatibilitätsdatenbank mit deaktiviertem MTVU geführt wurde."
+    },
+    {
+      "type": "heading",
+      "text": "Wie der Fix funktioniert"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Patch fügt auf der MTVU-Seite einen proaktiven Flush-Schritt hinzu. Bevor ein neues GS-Paket committet wird, prüft der Code nun, ob das Paket in den verbleibenden MTGS-Pufferplatz passt. Wenn ein Überlauf droht, ruft der MTVU-Thread einen neuen Helper auf, Gif_FlushPartialPacketMTVU, der das aktuelle partielle Paket abschließt, es mit einem neuen „partial“-Bit in der GS_Packet-Struktur markiert und MTGS über das bestehende semaXGkick-Semaphor signalisiert. MTGS leert dann dieses partielle Paket, wodurch Pufferplatz freigegeben wird, woraufhin MTVU mit dem Bau des nächsten Chunks fortfährt. Das Layout von GS_Packet wurde angepasst, um das Partial-Flag in einem einzelnen Bit zu speichern, ohne die Struct-Größe zu erhöhen, und der Save-State-Pfad wurde aktualisiert, um das Flag zu erhalten."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen für Spieler"
+    },
+    {
+      "type": "paragraph",
+      "text": "Transformers 2004 (alle fünf Regionalvarianten) erfordert nicht mehr, dass MTVU im GameIndex erzwungen deaktiviert wird, sodass der Speed Hack aktiviert bleiben und seinen üblichen CPU-seitigen Performance-Schub liefern kann. Andere Titel, die den VU1-Geometriepfad auf ähnliche Weise belasten, sollten ebenfalls den Hänger vermeiden, obwohl keine weiteren Spiele explizit genannt wurden. Die Änderung beschränkt sich auf den MTVU/MTGS-Handshake und verändert die VU1-Instruktionsemulation nicht, sodass die Rendering-Genauigkeit unbeeinflusst bleibt."
+    },
+    {
+      "type": "heading",
+      "text": "Verifizierung und Folgearbeiten"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Autor empfiehlt, Transformers 2004 mit aktiviertem MTVU zu testen, sowie eine breitere Auswahl an Spielen, die den Speed Hack nutzen, um zu bestätigen, dass der Deadlock behoben ist und keine Regressionen im MTGS-Paketfluss auftreten. Das Partial-Packet-Flag und der Flush-Helper sind neue interne APIs; zukünftige Arbeiten könnten untersuchen, ob ähnliche Pufferdruck-Prüfungen auch anderen Ringpuffer-Pfaden im Emulator zugutekommen."
+    }
+  ]
+}

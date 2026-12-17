@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-ring-buffer-deadlock-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 opravuje deadlock v kruhovém bufferu MTVU ovlivňující Shadow of the Colossus",
+  "summary": "Dlouholetý deadlock v kruhovém bufferu Multi-Threaded microVU (MTVU) byl vyřešen nahrazením křehkého obejití správnou synchronizační smyčkou. Oprava eliminuje zaseknutí ve Shadow of the Colossus a Fantastic 4 při zapnutém MTVU.",
+  "heroAlt": "Stříbrná konzole PlayStation 2 stojící svisle vedle ovladače DualShock 2 na tmavém povrchu",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "kruhový buffer",
+    "deadlock",
+    "Shadow of the Colossus",
+    "Fantastic 4",
+    "přesnost emulace"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15333",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Příčina deadlocku"
+    },
+    {
+      "type": "paragraph",
+      "text": "Funkce Multi-Threaded microVU (MTVU) odkládá práci vektorové jednotky do samostatného vlákna, komunikuje prostřednictvím kruhového bufferu. Když se pozice zápisu blížila k konci bufferu a bylo nutné se zapsat na začátek, starý kód čekal pouze na místo pro jeden nulový paket. Pokud byla pozice čtení stále na nule – což znamenalo, že vlákno spotřebitele ještě nekonzumovalo žádná data – producent přepsal nepřečtené příkazy. To způsobilo, že spotřebitel četl nově zapsaná data následovaná nezmysly, což vedlo k zaseknutí nebo pádu. Dříve byla přidána bezpečnostní rezerva 4 KB jako dočasné obejití (FIXME), ale ta pouze maskovala problém u některých her a selhala u jiných, jako je Shadow of the Colossus a Fantastic 4: Rise of the Silver Surfer."
+    },
+    {
+      "type": "heading",
+      "text": "Jak funguje nová synchronizace"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oprava nahrazuje čekání na jeden bajt smyčkou, která blokuje producenta, dokud pozice čtení spotřebitele není zároveň větší než nula a zároveň se nachází na nebo za aktuální pozicí zápisu. V praxi to znamená, že producent pozastaví běh, dokud spotřebitel nezpracuje všechna data, která existovala před bodem přetečení, čímž se zajistí, že nebudou přepsány žádné nepřečtené příkazy. Stará heuristika 4 KB a její doprovodný komentář FIXME jsou odstraněny zcela. Logika nyní explicitně řeší případ přetečení v ReserveSpace tak, že opakovaně probudí vlákno MTVU a znovu zkontroluje pozici čtení, dokud buffer není bezpečný k opětovnému použití."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na kompatibilitu her"
+    },
+    {
+      "type": "paragraph",
+      "text": "Shadow of the Colossus, který dříve zasekl během úvodní sekvence ještě před prvním menu, nyní běží stabilně s povoleným MTVU. Fantastic 4: Rise of the Silver Surfer již netrpí náhodnými pády ani zaseknutími. Změna také řeší issue #15292 a pravděpodobně odstraní další přerušované deadlocky související s MTVU, které byly dříve přisuzovány časovým odchylkám. Protože MTVU je populární speed hack, který přináší výrazné zrychlení na vícejádrových CPU, oprava zlepšuje zážitek pro velkou část uživatelské základny, aniž by je nutilo tuto funkci vypínat."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a zbývající úvahy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Autor doporučuje testovat Shadow of the Colossus a Fantastic 4 jako primární cíle ověření, společně s širší sadou her s povoleným MTVU. Protože oprava zpevňuje synchronizační kontrakt, případné zbývající okrajové případy by se projevily spíše jako nové deadlocky než jako poškození dat, což usnadní jejich reprodukci a diagnostiku. Není očekáván žádný regres výkonu, protože smyčka se točí pouze tehdy, když je buffer skutečně plný – situace, která již dříve donutila vlákno uvolnit procesor. Průběžné sledování zpráv o kompatibilitě potvrdí, zda je řešení kompletní, nebo zda budou potřeba další vylepšení protokolu kruhového bufferu."
+    }
+  ]
+}

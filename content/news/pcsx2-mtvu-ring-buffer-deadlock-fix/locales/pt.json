@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-ring-buffer-deadlock-fix",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 Corrige Deadlock do Ring Buffer do MTVU que Afeta Shadow of the Colossus",
+  "summary": "Um deadlock de longa data no ring buffer do Multi-Threaded microVU foi resolvido substituindo um workaround frágil por um loop de sincronização adequado. A correção elimina travamentos em Shadow of the Colossus e Fantastic 4 quando o MTVU está ativado.",
+  "heroAlt": "Um console PlayStation 2 prateado em pé verticalmente ao lado de um controle DualShock 2 sobre uma superfície escura",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "buffer circular",
+    "deadlock",
+    "Shadow of the Colossus",
+    "Fantastic 4",
+    "precisão de emulação"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "Pull request #15333 do PCSX2",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "A causa raiz do deadlock"
+    },
+    {
+      "type": "paragraph",
+      "text": "O recurso Multi-Threaded microVU (MTVU) descarrega o trabalho da unidade de vetor para uma thread separada, comunicando-se por meio de um ring buffer. Quando a posição de escrita se aproximava do fim do buffer e precisava voltar ao início, o código antigo esperava apenas pelo espaço equivalente a um único pacote nulo. Se a posição de leitura ainda estivesse em zero — o que significa que a thread consumidora ainda não havia consumido nenhum dado — o produtor sobrescreveria comandos não lidos. Isso fazia com que o consumidor lesse dados recém-escritos seguidos de lixo, resultando em travamentos ou falhas. Uma margem de segurança de 4 KB havia sido adicionada anos antes como um workaround FIXME, mas ela apenas mascarava o problema para alguns títulos e falhava para outros, como Shadow of the Colossus e Fantastic 4: Rise of the Silver Surfer."
+    },
+    {
+      "type": "heading",
+      "text": "Como funciona a nova sincronização"
+    },
+    {
+      "type": "paragraph",
+      "text": "A correção substitui a espera de um único byte por um loop que bloqueia o produtor até que a posição de leitura do consumidor seja maior que zero e esteja em ou atrás da posição de escrita atual. Na prática, isso significa que o produtor pausa até que o consumidor tenha processado todos os dados que existiam antes do ponto de retorno, garantindo que nenhum comando não lido seja sobrescrito. A antiga heurística de 4 KB e seu comentário FIXME associado são removidos completamente. A lógica agora trata explicitamente o caso de retorno em ReserveSpace, acionando repetidamente a thread MTVU e verificando novamente a posição de leitura até que o buffer esteja seguro para ser reutilizado."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto na compatibilidade de jogos"
+    },
+    {
+      "type": "paragraph",
+      "text": "Shadow of the Colossus, que anteriormente travava durante sua sequência introdutória antes do primeiro menu, agora roda de forma estável com o MTVU ativado. Fantastic 4: Rise of the Silver Surfer não sofre mais falhas ou travamentos aleatórios. A alteração também aborda a issue #15292 e provavelmente resolve outros deadlocks intermitentes relacionados ao MTVU que antes eram atribuídos a variações de tempo. Como o MTVU é um speed hack popular que proporciona ganhos significativos de desempenho em CPUs multi-core, a correção melhora a experiência de grande parte da base de usuários sem exigir que eles desativem o recurso."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e considerações restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "O autor sugere testar Shadow of the Colossus e Fantastic 4 como alvos principais de validação, juntamente com um conjunto mais amplo de títulos com MTVU ativado. Como a correção aperta o contrato de sincronização, quaisquer casos extremos restantes provavelmente se manifestariam como novos deadlocks em vez de corrupção de dados, tornando-os mais fáceis de reproduzir e diagnosticar. Não se espera regressão de desempenho porque o loop só gira quando o buffer está realmente cheio, uma condição que já fazia a thread ceder. O monitoramento contínuo dos relatórios de compatibilidade confirmará se a solução está completa ou se refinamentos adicionais no protocolo do ring buffer serão necessários."
+    }
+  ]
+}

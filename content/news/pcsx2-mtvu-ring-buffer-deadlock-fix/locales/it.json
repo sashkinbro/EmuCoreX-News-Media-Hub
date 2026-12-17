@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-ring-buffer-deadlock-fix",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 risolve il deadlock del buffer ad anello MTVU che affligge Shadow of the Colossus",
+  "summary": "Un deadlock di lunga data nel buffer ad anello Multi-Threaded microVU è stato risolto sostituendo un workaround fragile con un ciclo di sincronizzazione adeguato. La correzione elimina i blocchi in Shadow of the Colossus e Fantastic 4 quando MTVU è attivato.",
+  "heroAlt": "Una console PlayStation 2 argentata in posizione verticale accanto a un controller DualShock 2 su una superficie scura",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "buffer ad anello",
+    "deadlock",
+    "Shadow of the Colossus",
+    "Fantastic 4",
+    "accuratezza dell'emulazione"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15333",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La causa principale del deadlock"
+    },
+    {
+      "type": "paragraph",
+      "text": "La funzionalità Multi-Threaded microVU (MTVU) scarica il lavoro dell'unità vettoriale su un thread separato, comunicando attraverso un buffer ad anello. Quando la posizione di scrittura si avvicinava alla fine del buffer e doveva tornare all'inizio, il vecchio codice attendeva solo lo spazio equivalente a un singolo pacchetto nullo. Se la posizione di lettura era ancora a zero — il che significava che il thread consumatore non aveva ancora consumato alcun dato — il produttore sovrascriveva i comandi non letti. Ciò causava la lettura da parte del consumatore di dati appena scritti seguiti da spazzatura, portando a blocchi o crash. Un margine di sicurezza di 4 KB era stato aggiunto anni prima come workaround FIXME, ma mascherava solo il problema per alcuni titoli e falliva per altri come Shadow of the Colossus e Fantastic 4: Rise of the Silver Surfer."
+    },
+    {
+      "type": "heading",
+      "text": "Come funziona la nuova sincronizzazione"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correzione sostituisce l'attesa di un singolo byte con un ciclo che blocca il produttore finché la posizione di lettura del consumatore è sia maggiore di zero sia uguale o precedente alla posizione di scrittura corrente. In pratica, il produttore si mette in pausa finché il consumatore non ha elaborato tutti i dati che esistevano prima del punto di ritorno all'inizio, garantendo che nessun comando non letto venga sovrascritto. L'euristica dei 4 KB e il relativo commento FIXME vengono rimossi completamente. La logica ora gestisce esplicitamente il caso di ritorno all'inizio in ReserveSpace richiamando ripetutamente il thread MTVU e ricontrollando la posizione di lettura finché il buffer non è sicuro da riutilizzare."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto sulla compatibilità dei giochi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Shadow of the Colossus, che in precedenza si bloccava durante la sequenza introduttiva prima del primo menu, ora gira stabilmente con MTVU attivato. Fantastic 4: Rise of the Silver Surfer non soffre più di crash o blocchi casuali. La modifica affronta anche l'issue #15292 e probabilmente risolve altri deadlock intermittenti legati a MTVU che erano stati attribuiti in precedenza a varianze di timing. Poiché MTVU è un popolare speed hack che offre notevoli guadagni di prestazioni su CPU multi-core, la correzione migliora l'esperienza per una grande parte della base utenti senza richiedere la disattivazione della funzionalità."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e considerazioni rimanenti"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'autore suggerisce di testare Shadow of the Colossus e Fantastic 4 come obiettivi di validazione principali, insieme a un insieme più ampio di titoli con MTVU abilitato. Poiché la correzione rafforza il contratto di sincronizzazione, eventuali casi limite rimanenti si manifesterebbero probabilmente come nuovi deadlock piuttosto che come corruzione dei dati, rendendoli più facili da riprodurre e diagnosticare. Non si prevede alcuna regressione delle prestazioni perché il ciclo gira solo quando il buffer è effettivamente pieno, una condizione che già causava la cessione del thread. Il monitoraggio continuo dei report di compatibilità confermerà se la soluzione è completa o se sono necessari ulteriori affinamenti al protocollo del buffer ad anello."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-ring-buffer-deadlock-fix",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 corrige el bloqueo del búfer de anillo MTVU que afecta a Shadow of the Colossus",
+  "summary": "Se ha resuelto un bloqueo prolongado en el búfer de anillo microVU multi-hilo (MTVU) al reemplazar una solución provisional frágil con un bucle de sincronización adecuado. La corrección elimina los bloqueos en Shadow of the Colossus y Fantastic 4 cuando MTVU está activado.",
+  "heroAlt": "Una consola PlayStation 2 plateada en posición vertical junto a un mando DualShock 2 sobre una superficie oscura",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "búfer de anillo",
+    "bloqueo",
+    "Shadow of the Colossus",
+    "Fantastic 4",
+    "precisión de emulación"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15333",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La causa raíz del bloqueo"
+    },
+    {
+      "type": "paragraph",
+      "text": "La característica Multi-Threaded microVU (MTVU) descarga el trabajo de la unidad vectorial a un hilo separado, comunicándose a través de un búfer de anillo. Cuando la posición de escritura se acercaba al final del búfer y necesitaba volver al inicio, el código anterior esperaba solo el espacio equivalente a un único paquete nulo. Si la posición de lectura aún estaba en cero —lo que significaba que el hilo consumidor no había consumido aún ningún dato—, el productor sobrescribiría comandos no leídos. Esto provocaba que el consumidor leyera datos recién escritos seguidos de basura, lo que llevaba a bloqueos o cuelgues. Un margen de seguridad de 4 KB se había añadido años antes como una solución provisional FIXME, pero solo enmascaraba el problema para algunos títulos y fallaba para otros como Shadow of the Colossus y Fantastic 4: Rise of the Silver Surfer."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo funciona la nueva sincronización"
+    },
+    {
+      "type": "paragraph",
+      "text": "La corrección reemplaza la espera de un solo byte con un bucle que bloquea al productor hasta que la posición de lectura del consumidor sea mayor que cero y esté en o detrás de la posición de escritura actual. En la práctica, esto significa que el productor se detiene hasta que el consumidor haya procesado todos los datos que existían antes del punto de retorno, asegurando que no se sobrescriban comandos no leídos. La antigua heurística de 4 KB y su comentario FIXME adjunto se eliminan por completo. La lógica ahora maneja explícitamente el caso de retorno al inicio en ReserveSpace al reactivar repetidamente el hilo MTVU y volver a comprobar la posición de lectura hasta que el búfer sea seguro para reutilizar."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en la compatibilidad de juegos"
+    },
+    {
+      "type": "paragraph",
+      "text": "Shadow of the Colossus, que anteriormente se bloqueaba durante su secuencia introductoria antes del primer menú, ahora se ejecuta de forma estable con MTVU activado. Fantastic 4: Rise of the Silver Surfer ya no sufre cuelgues o bloqueos aleatorios. El cambio también aborda el issue #15292 y probablemente resuelve otros bloqueos intermitentes relacionados con MTVU que anteriormente se atribuían a variaciones de temporización. Dado que MTVU es un truco de velocidad popular que proporciona ganancias de rendimiento significativas en CPUs de múltiples núcleos, la corrección mejora la experiencia de una gran parte de la base de usuarios sin requerir que la desactiven."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y consideraciones restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "El autor sugiere probar Shadow of the Colossus y Fantastic 4 como objetivos de validación principales, junto con un conjunto más amplio de títulos con MTVU activado. Dado que la corrección refuerza el contrato de sincronización, los casos límite restantes probablemente se manifestarían como nuevos bloqueos en lugar de corrupción de datos, lo que los haría más fáciles de reproducir y diagnosticar. No se espera regresión de rendimiento porque el bucle solo gira cuando el búfer está realmente lleno, una condición que ya provocaba que el hilo cediera. La monitorización continua de los informes de compatibilidad confirmará si la solución es completa o si se necesitan más refinamientos en el protocolo del búfer de anillo."
+    }
+  ]
+}

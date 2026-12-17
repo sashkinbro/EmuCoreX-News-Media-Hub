@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-deadlock-fix-large-geometry",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 Memperbaiki Deadlock MTVU Saat VU1 Membanjiri Buffer Geometri",
+  "summary": "Deadlock overflow buffer di jalur VU1 multi-thread telah diselesaikan, memungkinkan Transformers 2004 dan judul serupa berjalan dengan MTVU diaktifkan tanpa macet.",
+  "heroAlt": "Foto konsol PlayStation 2 dengan stand vertikal khas dan port controller yang terlihat",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "VU1",
+    "deadlock (kebuntuan)",
+    "Transformers 2004",
+    "emulation accuracy (akurasi emulasi)",
+    "threading (penulisan)"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15332",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Apa yang Menyebabkan Macet"
+    },
+    {
+      "type": "paragraph",
+      "text": "Saat MTVU (Multi-Threaded microVU1) aktif, program VU1 berjalan pada thread terpisah dan mendorong paket GS yang selesai ke dalam buffer cincin yang dikonsumsi oleh thread MTGS. Dalam game seperti Transformers 2004, VU1 dapat memancarkan ledakan geometri yang sangat besar dalam loop ketat. Jika paket yang dihasilkan melebihi kapasitas buffer cincin MTGS, thread MTVU akan berulang kali mencoba menyelaraskan kembali paket dan menunggu ruang yang tidak pernah muncul, karena MTGS sendiri diblokir menunggu paket VU1 selesai. Tunggu lingkaran ini menghasilkan deadlock permanen, memaksa game dicatat dengan MTVU dinonaktifkan di database kompatibilitas."
+    },
+    {
+      "type": "heading",
+      "text": "Cara Kerja Perbaikan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Patch menambahkan langkah flush proaktif di sisi MTVU. Sebelum mengkomit paket GS baru, kode kini memeriksa apakah paket akan muat di ruang buffer MTGS yang tersisa. Jika akan overflow, thread MTVU memanggil helper baru, Gif_FlushPartialPacketMTVU, yang menyelesaikan paket parsial saat ini, menandainya dengan bit \"partial\" baru di struktur GS_Packet, dan memberi sinyal ke MTGS melalui semaphore semaXGkick yang sudah ada. MTGS kemudian mengosongkan paket parsial tersebut, membebaskan ruang buffer, setelah itu MTVU melanjutkan membangun chunk berikutnya. Tata letak GS_Packet disesuaikan untuk menyimpan flag parsial dalam satu bit tanpa meningkatkan ukuran struct, dan jalur save-state diperbarui untuk mempertahankan flag tersebut."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak bagi Pemain"
+    },
+    {
+      "type": "paragraph",
+      "text": "Transformers 2004 (semua lima varian regional) tidak lagi memerlukan MTVU dipaksa mati di GameIndex, sehingga speed hack dapat tetap diaktifkan dan memberikan peningkatan performa sisi CPU seperti biasa. Judul lain yang menekan jalur geometri VU1 dengan cara serupa juga seharusnya menghindari macet, meskipun tidak ada game tambahan yang disebutkan secara eksplisit. Perubahan ini terbatas pada handshake MTVU/MTGS dan tidak mengubah emulasi instruksi VU1, sehingga akurasi rendering tidak terpengaruh."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Tindak Lanjut"
+    },
+    {
+      "type": "paragraph",
+      "text": "Penulis merekomendasikan pengujian Transformers 2004 dengan MTVU aktif, ditambah seperangkat game yang lebih luas yang menggunakan speed hack, untuk mengonfirmasi deadlock hilang dan tidak ada regresi yang muncul di aliran paket MTGS. Flag paket-parsial dan helper flush adalah API internal baru; pekerjaan masa depan dapat mengeksplorasi apakah pemeriksaan tekanan buffer serupa menguntungkan jalur buffer-cincin lain di emulator."
+    }
+  ]
+}

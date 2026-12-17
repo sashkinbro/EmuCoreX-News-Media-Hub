@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-deadlock-fix-large-geometry",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 Fixes MTVU Deadlock When VU1 Floods Geometry Buffer",
+  "summary": "A buffer overflow deadlock in the multi-threaded VU1 path has been resolved, allowing Transformers 2004 and similar titles to run with MTVU enabled without hanging.",
+  "heroAlt": "Photo of a PlayStation 2 console with its distinctive vertical stand and controller ports visible",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "VU1",
+    "deadlock",
+    "Transformers 2004",
+    "emulation accuracy",
+    "threading"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15332",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "What caused the hang"
+    },
+    {
+      "type": "paragraph",
+      "text": "When MTVU (Multi-Threaded microVU1) is active, the VU1 program runs on a separate thread and pushes completed GS packets into a ring buffer that the MTGS thread consumes. In games such as Transformers 2004 the VU1 can emit a very large burst of geometry in a tight loop. If the resulting packet exceeded the MTGS ring buffer capacity, the MTVU thread would repeatedly try to realign the packet and wait for space that never appeared, because MTGS was itself blocked waiting for the VU1 packet to finish. This circular wait produced a permanent deadlock, forcing the game to be listed with MTVU disabled in the compatibility database."
+    },
+    {
+      "type": "heading",
+      "text": "How the fix works"
+    },
+    {
+      "type": "paragraph",
+      "text": "The patch adds a proactive flush step on the MTVU side. Before committing a new GS packet, the code now checks whether the packet will fit in the remaining MTGS buffer space. If it would overflow, the MTVU thread calls a new helper, Gif_FlushPartialPacketMTVU, which finishes the current partial packet, marks it with a new \"partial\" bit in the GS_Packet structure, and signals MTGS via the existing semaXGkick semaphore. MTGS then drains that partial packet, freeing buffer room, after which MTVU resumes building the next chunk. The GS_Packet layout was adjusted to store the partial flag in a single bit without increasing the struct size, and the save-state path was updated to preserve the flag."
+    },
+    {
+      "type": "heading",
+      "text": "Impact for players"
+    },
+    {
+      "type": "paragraph",
+      "text": "Transformers 2004 (all five regional variants) no longer requires MTVU to be forced off in the GameIndex, so the speed hack can stay enabled and deliver its usual CPU-side performance boost. Other titles that stress the VU1 geometry path in a similar way should also avoid the hang, though no additional games were explicitly mentioned. The change is confined to the MTVU/MTGS handshake and does not alter VU1 instruction emulation, so rendering accuracy is unaffected."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and follow-up"
+    },
+    {
+      "type": "paragraph",
+      "text": "The author recommends testing Transformers 2004 with MTVU on, plus a broader set of games that use the speed hack, to confirm the deadlock is gone and no regressions appear in the MTGS packet flow. The partial-packet flag and the flush helper are new internal APIs; future work could explore whether similar buffer-pressure checks benefit other ring-buffer paths in the emulator."
+    }
+  ]
+}

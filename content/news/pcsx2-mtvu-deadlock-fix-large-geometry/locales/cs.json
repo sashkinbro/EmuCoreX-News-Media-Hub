@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-deadlock-fix-large-geometry",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 opravuje deadlock MTVU, když VU1 zaplaví geometrický buffer",
+  "summary": "Deadlock přetečení bufferu ve vícevláknové cestě VU1 byl vyřešen, což umožňuje Transformers 2004 a podobným titulkům běžet s povoleným MTVU bez zamrznutí.",
+  "heroAlt": "Fotografie konzole PlayStation 2 s její charakteristickou vertikální stojanovými a viditelnými porty pro ovladače",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "VU1",
+    "deadlock",
+    "Transformers 2004",
+    "emulation accuracy",
+    "threading",
+    "přesnost emulace",
+    "vláknování"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15332",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co způsobilo zamrznutí"
+    },
+    {
+      "type": "paragraph",
+      "text": "Když je MTVU (Multi-Threaded microVU1) aktivní, program VU1 běží na samostatném vlákně a vkládá dokončené GS pakety do kruhového bufferu, který spotřebovává vlákno MTGS. Ve hrách jako Transformers 2004 může VU1 vyprodukovat velmi velký výbuch geometrie v úzké smyčce. Pokud výsledný paket přesáhl kapacitu kruhového bufferu MTGS, vlákno MTVU by opakovaně zkoušelo přealokovat paket a čekalo na místo, které se nikdy neobjevilo, protože MTGS bylo samo zablokované v čekání na dokončení paketu VU1. Tato kruhová čekací smyčka vyprodukovala trvalý deadlock, což donutilo uvést hru do kompatibilní databáze s vypnutým MTVU."
+    },
+    {
+      "type": "heading",
+      "text": "Jak oprava funguje"
+    },
+    {
+      "type": "paragraph",
+      "text": "Patch přidá proaktivní krok flush na straně MTVU. Před commitem nového GS paketu kód nyní zkontroluje, zda se paket vejde do zbývajícího prostoru bufferu MTGS. Pokud by došlo k přetečení, vlákno MTVU zavolá novou pomocnou funkci Gif_FlushPartialPacketMTVU, která dokončí aktuální částečný paket, označí ho novým bitem \"partial\" v struktuře GS_Packet a signalizuje MTGS přes existující semafor semaXGkick. MTGS pak vyprázdní tento částečný paket, uvolní místo v bufferu, po čemž MTVU pokračuje v sestavování dalšího bloku. Rozložení GS_Packet bylo upraveno tak, aby uložilo flag partial do jednoho bitu bez zvětšení velikosti struktury, a cesta save-state byla aktualizována pro zachování flagu."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad pro hráče"
+    },
+    {
+      "type": "paragraph",
+      "text": "Transformers 2004 (vše pět regionálních variant) již nevyžaduje vynucení vypnutí MTVU v GameIndexu, takže speed hack může zůstat povolen a dodávat svůj obvyklý výkonnostní nárůst na straně CPU. Ostatní tituly, které podobným způsobem zátěžují geometrickou cestu VU1, by také měly zabránit zamrznutí, i když žádné další hry nebyly explicitně zmíněny. Změna je omezena na handshake MTVU/MTGS a nemění emulaci instrukcí VU1, takže přesnost renderování je neovlivněna."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a další kroky"
+    },
+    {
+      "type": "paragraph",
+      "text": "Autor doporučuje testovat Transformers 2004 s povoleným MTVU, plus širší sadu her používajících speed hack, aby potvrdil, že deadlock zmizel a v toku paketů MTGS nejsou žádné regrese. Flag partial-packet a pomocná funkce flush jsou nová interní API; budoucí práce by mohla zkoumat, zda podobné kontroly tlaku bufferu prospějí i ostatním cestám kruhových bufferů v emulátoru."
+    }
+  ]
+}

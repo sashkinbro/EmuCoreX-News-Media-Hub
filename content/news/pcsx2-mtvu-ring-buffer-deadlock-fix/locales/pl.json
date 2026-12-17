@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-ring-buffer-deadlock-fix",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 naprawia zakleszczenie bufora pierścieniowego MTVU wpływające na Shadow of the Colossus",
+  "summary": "Długotrwałe zakleszczenie w buforze pierścieniowym Multi-Threaded microVU (MTVU) zostało rozwiązane poprzez zastąpienie kruchego obejścia właściwą pętlą synchronizacji. Naprawa eliminuje zawieszanie się w Shadow of the Colossus i Fantastic 4 przy włączonym MTVU.",
+  "heroAlt": "Srebrna konsola PlayStation 2 stojąca pionowo obok kontrolera DualShock 2 na ciemnej powierzchni",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "ring buffer",
+    "bufor pierścieniowy",
+    "deadlock",
+    "zakleszczenie",
+    "Shadow of the Colossus",
+    "Fantastic 4",
+    "emulation accuracy",
+    "dokładność emulacji"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15333",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Przyczyna zakleszczenia"
+    },
+    {
+      "type": "paragraph",
+      "text": "Funkcja Multi-Threaded microVU (MTVU) odciąża pracę jednostki wektorowej do oddzielnego wątku, komunikując się za pomocą bufora pierścieniowego. Gdy pozycja zapisu zbliżała się do końca bufora i musiała się zawinąć, stary kod czekał tylko na miejsce na jeden pusty pakiet. Jeśli pozycja odczytu nadal wynosiła zero — co oznaczało, że wątek konsumenta nie skonsumował jeszcze żadnych danych — producent nadpisywał nieprzeczytane polecenia. To sprawiało, że konsument odczytywał świeżo zapisane dane, po których następuje śmieci, co prowadziło do zawieszeń lub awarii. Margines bezpieczeństwa 4 KB został dodany lat wcześniej jako obejście FIXME, ale tylko maskował problem w przypadku niektórych tytułów i nie działał w innych, takich jak Shadow of the Colossus i Fantastic 4: Rise of the Silver Surfer."
+    },
+    {
+      "type": "heading",
+      "text": "Jak działa nowa synchronizacja"
+    },
+    {
+      "type": "paragraph",
+      "text": "Naprawa zastępuje oczekiwanie na pojedynczy bajt pętlą, która blokuje producenta, dopóki pozycja odczytu konsumenta nie będzie jednocześnie większa od zera i na poziomie lub za bieżącą pozycją zapisu. W praktyce oznacza to, że producent wstrzymuje się, dopóki konsument nie przetworzy wszystkich danych, które istniały przed punktem zawijania, gwarantując, że żadne nieprzeczytane polecenia nie zostaną nadpisane. Stara heurystyka 4 KB oraz dołączony do niej komentarz FIXME zostały usunięte w całości. Logika teraz jawnie obsługuje przypadek zawijania w ReserveSpace, wielokrotnie uruchamiając wątek MTVU i ponownie sprawdzając pozycję odczytu, dopóki bufor nie stanie się bezpieczny do ponownego użycia."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na kompatybilność gier"
+    },
+    {
+      "type": "paragraph",
+      "text": "Shadow of the Colossus, który wcześniej zawieszał się podczas sekwencji wprowadzającej przed pierwszym menu, teraz działa stabilnie z włączonym MTVU. Fantastic 4: Rise of the Silver Surfer nie cierpi już na losowe awarie ani zawieszenia. Zmiana ta rozwiązuje również problem #15292 i prawdopodobnie eliminuje inne przemijające zakleszczenia związane z MTVU, które wcześniej przypisywało się wariancji czasowania. Ponieważ MTVU to popularny speed hack, który zapewnia znaczące zyski wydajnościowe na wielordzeniowych procesorach CPU, naprawa poprawia doświadczenie dużej części użytkowników bez konieczności wyłączania tej funkcji."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i pozostałe kwestie"
+    },
+    {
+      "type": "paragraph",
+      "text": "Autor sugeruje testowanie Shadow of the Colossus i Fantastic 4 jako głównych celów weryfikacji, wraz z szerszym zestawem tytułów z włączonym MTVU. Ponieważ naprawa wzmocniła kontrakt synchronizacji, ewentualne pozostałe przypadki brzegowe najprawdopodobniej objawią się jako nowe zakleszczenia, a nie uszkodzenie danych, co ułatwi ich reprodukcję i diagnozę. Nie spodziewa się regresji wydajności, ponieważ pętla kręci się tylko wtedy, gdy bufor jest faktycznie pełny, warunek, który już wcześniej powodował oddanie czasu procesora przez wątek. Kontynuowane monitorowanie raportów kompatybilności potwierdzi, czy rozwiązanie jest kompletne, czy konieczne są dalsze dopracowania protokołu bufora pierścieniowego."
+    }
+  ]
+}

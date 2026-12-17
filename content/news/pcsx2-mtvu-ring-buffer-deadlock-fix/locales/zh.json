@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-ring-buffer-deadlock-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 修复影响《Shadow of the Colossus》的 MTVU 环形缓冲区死锁",
+  "summary": "Multi-Threaded microVU (MTVU) 环形缓冲区中一个长期存在的死锁已通过用适当的同步循环替换脆弱的变通方法而得到解决。该修复消除了启用 MTVU 时《Shadow of the Colossus》和《Fantastic 4》中的卡顿。",
+  "heroAlt": "一台银色的 PlayStation 2 主机垂直放置在深色表面上，旁边放着一个 DualShock 2 手柄",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "ring buffer 环形缓冲区",
+    "deadlock 死锁",
+    "Shadow of the Colossus 旺达与巨像",
+    "Fantastic 4 神奇四侠",
+    "emulation accuracy 模拟准确性"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 拉取请求 #15333",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "死锁的根本原因"
+    },
+    {
+      "type": "paragraph",
+      "text": "Multi-Threaded microVU (MTVU) 功能将向量单元工作卸载到单独的线程，通过环形缓冲区进行通信。当写入位置接近缓冲区末尾并需要回绕时，旧代码仅会等待一个空数据包大小的空间。如果读取位置仍为零——意味着消费者线程尚未消费任何数据——生产者会覆盖未读的命令。这导致消费者读取新写入的数据后跟随垃圾数据，从而引发卡顿或崩溃。多年前曾添加了一个 4 KB 的安全边距作为 FIXME 变通方法，但它仅对某些标题掩盖了问题，而对《Shadow of the Colossus》和《Fantastic 4: Rise of the Silver Surfer》等其他标题则无效。"
+    },
+    {
+      "type": "heading",
+      "text": "新同步机制的工作原理"
+    },
+    {
+      "type": "paragraph",
+      "text": "该修复用一个循环替换了单字节等待，该循环会阻塞生产者，直到消费者的读取位置既大于零，又位于当前写入位置或其之前。实际上这意味着生产者会暂停，直到消费者处理完回绕点之前存在的所有数据，确保没有未读命令被覆盖。旧的 4 KB 启发式方法及其附带的 FIXME 注释被完全移除。现在逻辑在 ReserveSpace 中显式处理回绕情况，通过反复唤醒 MTVU 线程并重新检查读取位置，直到缓冲区可安全重用。"
+    },
+    {
+      "type": "heading",
+      "text": "对游戏兼容性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "《Shadow of the Colossus》此前会在第一个菜单前的介绍序列中卡顿，现在启用 MTVU 后可稳定运行。《Fantastic 4: Rise of the Silver Surfer》不再遭受随机崩溃或卡顿。该变更还解决了问题 #15292，并可能解决其他间歇性的 MTVU 相关死锁，这些死锁以前被归因于时序差异。由于 MTVU 是一种流行的加速技巧，能在多核 CPU 上提供显著的性能提升，该修复在不需要用户禁用该功能的情况下，改善了大部分用户群体的体验。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与剩余考量"
+    },
+    {
+      "type": "paragraph",
+      "text": "作者建议将《Shadow of the Colossus》和《Fantastic 4》作为主要验证目标，同时测试更广泛的启用 MTVU 的标题。由于该修复收紧了同步契约，任何剩余的边缘情况可能表现为新的死锁而非数据损坏，这使得它们更容易复现和诊断。预期不会出现性能回归，因为循环仅在缓冲区真正已满时才会自旋，而这种情况本就会导致线程让出执行权。持续监控兼容性报告将确认该解决方案是否完整，或者是否需要对环形缓冲区协议进行进一步改进。"
+    }
+  ]
+}

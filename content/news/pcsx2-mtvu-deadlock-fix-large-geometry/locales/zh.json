@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-deadlock-fix-large-geometry",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 修复 VU1 洪峰几何缓冲区导致的 MTVU 死锁",
+  "summary": "已解决多线程 VU1 路径中的缓冲区溢出死锁，使《Transformers 2004》及类似标题能在启用 MTVU 的情况下运行而不挂起。",
+  "heroAlt": "PlayStation 2 主机照片，可见其独特的垂直底座和手柄接口",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "VU1",
+    "死锁",
+    "Transformers 2004",
+    "模拟准确性",
+    "多线程"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 拉取请求 #15332",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "挂起的原因"
+    },
+    {
+      "type": "paragraph",
+      "text": "当 MTVU（多线程 microVU1）处于激活状态时，VU1 程序在单独的线程上运行，并将完成的 GS 数据包推入 MTGS 线程消费的环形缓冲区。在《Transformers 2004》等游戏中，VU1 可能在紧凑循环中发出大量几何图元。如果生成的数据包超过了 MTGS 环形缓冲区的容量，MTVU 线程会反复尝试重新对齐数据包并等待永远不会出现的空间，因为 MTGS 本身正阻塞等待 VU1 数据包完成。这种循环等待导致永久死锁，迫使该游戏在兼容性数据库中被标记为需禁用 MTVU。"
+    },
+    {
+      "type": "heading",
+      "text": "修复原理"
+    },
+    {
+      "type": "paragraph",
+      "text": "该补丁在 MTVU 端增加了主动刷新步骤。在提交新的 GS 数据包前，代码现在会检查该数据包是否能放入剩余的 MTGS 缓冲区空间。如果会溢出，MTVU 线程会调用新的辅助函数 Gif_FlushPartialPacketMTVU，该函数完成当前的部分数据包，在 GS_Packet 结构中用新的“partial”位标记它，并通过现有的 semaXGkick 信号量通知 MTGS。随后 MTGS 排空该部分数据包，释放缓冲区空间，MTVU 则继续构建下一个数据块。GS_Packet 的布局经过调整，可在单个位中存储 partial 标志而不增加结构体大小，存档状态路径也已更新以保留该标志。"
+    },
+    {
+      "type": "heading",
+      "text": "对玩家的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "《Transformers 2004》（所有五个地区版本）不再需要在 GameIndex 中强制关闭 MTVU，因此该加速作弊可保持启用，继续提供惯常的 CPU 端性能提升。其他以类似方式压力测试 VU1 几何路径的标题也应避免挂起，尽管未明确提及其他游戏。此变更仅限于 MTVU/MTGS 握手过程，不改变 VU1 指令模拟，因此渲染准确性不受影响。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与后续工作"
+    },
+    {
+      "type": "paragraph",
+      "text": "作者建议在启用 MTVU 的情况下测试《Transformers 2004》，以及更广泛的使用该加速作弊的游戏，以确认死锁已消除且 MTGS 数据包流程中无回归。partial-packet 标志和刷新辅助函数是新的内部 API；未来工作可探索类似的缓冲区压力检查是否有益于模拟器中的其他环形缓冲区路径。"
+    }
+  ]
+}

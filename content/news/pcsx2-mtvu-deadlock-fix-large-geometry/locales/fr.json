@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-deadlock-fix-large-geometry",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 corrige le blocage MTVU lorsque le VU1 inonde le tampon de géométrie",
+  "summary": "Un blocage par débordement de tampon dans le chemin VU1 multi-thread a été résolu, permettant à Transformers 2004 et aux titres similaires de s'exécuter avec MTVU activé sans se bloquer.",
+  "heroAlt": "Photo d'une console PlayStation 2 avec son support vertical distinctif et ses ports de manette visibles",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "VU1",
+    "deadlock",
+    "blocage",
+    "Transformers 2004",
+    "emulation accuracy",
+    "précision d'émulation",
+    "threading",
+    "multithreading"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15332",
+    "implementation": "Correctif et revue"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Ce qui a causé le blocage"
+    },
+    {
+      "type": "paragraph",
+      "text": "Lorsque MTVU (Multi-Threaded microVU1) est actif, le programme VU1 s'exécute sur un thread séparé et pousse les paquets GS terminés dans un tampon circulaire que le thread MTGS consomme. Dans des jeux tels que Transformers 2004, le VU1 peut émettre une très grande rafale de géométrie dans une boucle serrée. Si le paquet résultant dépasse la capacité du tampon circulaire MTGS, le thread MTVU tente répétitivement de réaligner le paquet et attend de l'espace qui n'apparaît jamais, car MTGS est lui-même bloqué en attendant que le paquet VU1 se termine. Cette attente circulaire a produit un blocage permanent, forçant le jeu à être listé avec MTVU désactivé dans la base de données de compatibilité."
+    },
+    {
+      "type": "heading",
+      "text": "Comment fonctionne le correctif"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le correctif ajoute une étape de vidage proactive du côté MTVU. Avant de valider un nouveau paquet GS, le code vérifie désormais si le paquet tiendra dans l'espace restant du tampon MTGS. S'il déborderait, le thread MTVU appelle un nouvel assistant, Gif_FlushPartialPacketMTVU, qui termine le paquet partiel courant, le marque avec un nouveau bit \"partiel\" dans la structure GS_Packet, et signale MTGS via le sémaphore semaXGkick existant. MTGS vide alors ce paquet partiel, libérant de la place dans le tampon, après quoi MTVU reprend la construction du morceau suivant. La disposition de GS_Packet a été ajustée pour stocker le drapeau partiel dans un seul bit sans augmenter la taille de la structure, et le chemin de sauvegarde d'état a été mis à jour pour préserver le drapeau."
+    },
+    {
+      "type": "heading",
+      "text": "Impact pour les joueurs"
+    },
+    {
+      "type": "paragraph",
+      "text": "Transformers 2004 (les cinq variantes régionales) n'exige plus que MTVU soit forcé à désactivé dans le GameIndex, donc le speed hack peut rester activé et fournir son habituel gain de performance côté CPU. D'autres titres qui sollicitent le chemin de géométrie VU1 de manière similaire devraient également éviter le blocage, bien qu'aucun jeu supplémentaire n'ait été explicitement mentionné. Le changement est confiné à la négociation MTVU/MTGS et n'altère pas l'émulation des instructions VU1, donc la précision du rendu n'est pas affectée."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et suivi"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'auteur recommande de tester Transformers 2004 avec MTVU activé, ainsi qu'un ensemble plus large de jeux qui utilisent le speed hack, pour confirmer que le blocage a disparu et qu'aucune régression n'apparaît dans le flux de paquets MTGS. Le drapeau de paquet partiel et l'assistant de vidage sont de nouvelles API internes ; un travail futur pourrait explorer si des vérifications de pression de tampon similaires bénéficieraient à d'autres chemins de tampon circulaire dans l'émulateur."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-deadlock-fix-large-geometry",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2, VU1 Geometri Arabelleğini Doldurduğunda MTVU Kilitlenmesini Düzeltiyor",
+  "summary": "Çok iş parçacıklı VU1 yolundaki arabellek taşması kilitlenmesi çözüldü, böylece Transformers 2004 ve benzeri oyunlar MTVU etkinleştirilmiş durumda asılı kalmadan çalışabiliyor.",
+  "heroAlt": "PlayStation 2 konsolunun, karakteristik dikey standsı ve kontrolcü portları görünür durumda olduğu fotoğrafı",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "VU1",
+    "deadlock",
+    "kilitlenme",
+    "Transformers 2004",
+    "emulation accuracy",
+    "emülasyon doğruluğu",
+    "threading",
+    "iş parçacığı yönetimi"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15332",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Asılma Nedeni"
+    },
+    {
+      "type": "paragraph",
+      "text": "MTVU (Multi-Threaded microVU1) etkin olduğunda, VU1 programı ayrı bir iş parçacığında çalışır ve tamamlanan GS paketlerini MTGS iş parçacığının tükettiği bir halka arabelleğine iter. Transformers 2004 gibi oyunlarda VU1, sıkı bir döngü içinde çok büyük bir geometri patlaması üretebilir. Eğer ortaya çıkan paket MTGS halka arabellek kapasitesini aşarsa, MTVU iş parçacığı paketi tekrar hizalamaya ve asla gelmeyecek bir boşluk için beklemeye çalışır, çünkü MTGS kendisi VU1 paketinin bitmesini beklerken bloke olmuştur. Bu döngüsel bekleme kalıcı bir kilitlenme üretir, oyunun uyumluluk veritabanında MTVU devre dışı bırakılmış olarak listelenmesine neden olur."
+    },
+    {
+      "type": "heading",
+      "text": "Düzeltme Nasıl Çalışır"
+    },
+    {
+      "type": "paragraph",
+      "text": "Yama, MTVU tarafında proaktif bir boşaltma adımı ekler. Yeni bir GS paketi işlemeden önce, kod artık paketin kalan MTGS arabellek alanına sığıp sığmayacağını kontrol eder. Eğer taşma olacaksa, MTVU iş parçacığı yeni bir yardımcı fonksiyon olan Gif_FlushPartialPacketMTVU'yi çağırır; bu fonksiyon mevcut kısmi paketi tamamlar, GS_Packet yapısında yeni bir \"kısmi\" bitiyle işaretler ve mevcut semaXGkick semaforu aracılığıyla MTGS'ye sinyal gönderir. MTGS o kısmi paketi boşaltır, arabellek yerini açar, ardından MTVU bir sonraki parçayı oluşturmaya devam eder. GS_Packet düzeni, yapı boyutunu artırmadan kısmi bayrağı tek bir bitte saklayacak şekilde ayarlandı ve durum kaydetme yolu bayrağı koruyacak şekilde güncellendi."
+    },
+    {
+      "type": "heading",
+      "text": "Oyuncular İçin Etkisi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Transformers 2004 (beş bölgesel varyantın tümü) artık GameIndex'te MTVU'nun zorla kapatılmasını gerektirmiyor, böylece hız hilesi etkin kalabilir ve alışılmış CPU tarafı performans artışını sağlayabilir. Benzer şekilde VU1 geometri yolunu zorlayan diğer başlıklar da asılmaktan kaçınmalıdır, ancak ek oyunlar açıkça belirtilmedi. Değişiklik MTVU/MTGS el sıkışmasına sınırlıdır ve VU1 talimat emülasyonunu değiştirmez, bu nedenle render doğruluğu etkilenmez."
+    },
+    {
+      "type": "heading",
+      "text": "Doğrulama ve Takip"
+    },
+    {
+      "type": "paragraph",
+      "text": "Yazar, Transformers 2004'ü MTVU açıkken test etmeyi ve hız hilesini kullanan daha geniş bir oyun kümesini test etmeyi önerir, böylece kilitlenmenin gittiğini ve MTGS paket akışında gerileme olmadığını onaylar. Kısmi paket bayrağı ve boşaltma yardımcı fonksiyonu yeni dahili API'lardir; gelecek çalışmalarda benzer arabellek basıncı kontrollerinin emülatördeki diğer halka arabellek yollarına fayda sağlayıp sağlamadığı araştırılabilir."
+    }
+  ]
+}

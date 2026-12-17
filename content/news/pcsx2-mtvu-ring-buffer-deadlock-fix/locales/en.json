@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-ring-buffer-deadlock-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 Fixes MTVU Ring Buffer Deadlock Affecting Shadow of the Colossus",
+  "summary": "A long-standing deadlock in the Multi-Threaded microVU ring buffer has been resolved by replacing a fragile workaround with a proper synchronization loop. The fix eliminates hangs in Shadow of the Colossus and Fantastic 4 when MTVU is enabled.",
+  "heroAlt": "A silver PlayStation 2 console standing vertically next to a DualShock 2 controller on a dark surface",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "ring buffer",
+    "deadlock",
+    "Shadow of the Colossus",
+    "Fantastic 4",
+    "emulation accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15333",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "The root cause of the deadlock"
+    },
+    {
+      "type": "paragraph",
+      "text": "The Multi-Threaded microVU (MTVU) feature offloads vector unit work to a separate thread, communicating through a ring buffer. When the write position approached the end of the buffer and needed to wrap around, the old code would wait only for a single null packet's worth of space. If the read position was still at zero — meaning the consumer thread had not yet consumed any data — the producer would overwrite unread commands. This caused the consumer to read freshly written data followed by garbage, leading to hangs or crashes. A 4 KB safety margin had been added years earlier as a FIXME workaround, but it only masked the problem for some titles and failed for others like Shadow of the Colossus and Fantastic 4: Rise of the Silver Surfer."
+    },
+    {
+      "type": "heading",
+      "text": "How the new synchronization works"
+    },
+    {
+      "type": "paragraph",
+      "text": "The fix replaces the single-byte wait with a loop that blocks the producer until the consumer's read position is both greater than zero and at or behind the current write position. In practice this means the producer pauses until the consumer has processed all data that existed before the wrap point, ensuring no unread commands are overwritten. The old 4 KB heuristic and its accompanying FIXME comment are removed entirely. The logic now explicitly handles the wrap-around case in ReserveSpace by repeatedly kicking the MTVU thread and re-checking the read position until the buffer is safe to reuse."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on game compatibility"
+    },
+    {
+      "type": "paragraph",
+      "text": "Shadow of the Colossus, which previously hung during its introductory sequence before the first menu, now runs stably with MTVU enabled. Fantastic 4: Rise of the Silver Surfer no longer suffers random crashes or hangs. The change also addresses issue #15292 and likely resolves other intermittent MTVU-related deadlocks that were previously attributed to timing variance. Because MTVU is a popular speed hack that provides significant performance gains on multi-core CPUs, the fix improves the experience for a large portion of the user base without requiring them to disable the feature."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and remaining considerations"
+    },
+    {
+      "type": "paragraph",
+      "text": "The author suggests testing Shadow of the Colossus and Fantastic 4 as primary validation targets, along with a broader set of MTVU-enabled titles. Since the fix tightens the synchronization contract, any remaining edge cases would likely manifest as new deadlocks rather than data corruption, making them easier to reproduce and diagnose. No performance regression is expected because the loop only spins when the buffer is genuinely full, a condition that already caused the thread to yield. Continued monitoring of compatibility reports will confirm whether the solution is complete or if further refinements to the ring buffer protocol are needed."
+    }
+  ]
+}

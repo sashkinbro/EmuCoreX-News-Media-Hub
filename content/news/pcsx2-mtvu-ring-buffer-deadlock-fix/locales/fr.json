@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-ring-buffer-deadlock-fix",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 corrige le deadlock du ring buffer MTVU affectant Shadow of the Colossus",
+  "summary": "Un interblocage de longue date dans le tampon circulaire microVU multi-thread (MTVU) a été résolu en remplaçant un contournement fragile par une boucle de synchronisation appropriée. La correction élimine les blocages dans Shadow of the Colossus et Fantastic 4 lorsque MTVU est activé.",
+  "heroAlt": "Une console PlayStation 2 argentée debout verticalement à côté d'une manette DualShock 2 sur une surface sombre",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "tampon circulaire",
+    "interblocage",
+    "Shadow of the Colossus",
+    "Fantastic 4",
+    "précision de l'émulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15333",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La cause racine de l'interblocage"
+    },
+    {
+      "type": "paragraph",
+      "text": "La fonctionnalité Multi-Threaded microVU (MTVU) décharge le travail de l'unité vectorielle vers un thread distinct, en communiquant via un tampon circulaire. Lorsque la position d'écriture approchait de la fin du tampon et devait reboucler, l'ancien code n'attendait que l'espace équivalent à un seul paquet nul. Si la position de lecture était encore à zéro — ce qui signifie que le thread consommateur n'avait pas encore consommé de données — le producteur écrasait les commandes non lues. Cela entraînait la lecture par le consommateur de données fraîchement écrites suivies de données corrompues, provoquant des blocages ou des plantages. Une marge de sécurité de 4 KB avait été ajoutée des années plus tôt comme contournement FIXME, mais elle ne masquait le problème que pour certains titres et échouait pour d'autres comme Shadow of the Colossus et Fantastic 4: Rise of the Silver Surfer."
+    },
+    {
+      "type": "heading",
+      "text": "Comment fonctionne la nouvelle synchronisation"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correction remplace l'attente d'un seul octet par une boucle qui bloque le producteur jusqu'à ce que la position de lecture du consommateur soit à la fois supérieure à zéro et située à la position d'écriture actuelle ou derrière celle-ci. En pratique, cela signifie que le producteur fait une pause jusqu'à ce que le consommateur ait traité toutes les données qui existaient avant le point de rebouclage, garantissant qu'aucune commande non lue n'est écrasée. L'ancienne heuristique de 4 KB et son commentaire FIXME associé sont entièrement supprimés. La logique gère désormais explicitement le cas de rebouclage dans ReserveSpace en relançant répétitivement le thread MTVU et en revérifiant la position de lecture jusqu'à ce que le tampon puisse être réutilisé en toute sécurité."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur la compatibilité des jeux"
+    },
+    {
+      "type": "paragraph",
+      "text": "Shadow of the Colossus, qui se bloquait auparavant lors de sa séquence d'introduction avant le premier menu, s'exécute désormais de manière stable avec MTVU activé. Fantastic 4: Rise of the Silver Surfer ne souffre plus de plantages ou de blocages aléatoires. Cette modification traite également le problème #15292 et résout probablement d'autres interblocages intermittents liés à MTVU qui étaient auparavant attribués à des variations de timing. Étant donné que MTVU est un hack de vitesse populaire offrant des gains de performance significatifs sur les CPU multi-cœurs, la correction améliore l'expérience d'une grande partie de la base d'utilisateurs sans les obliger à désactiver la fonctionnalité."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et considérations restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'auteur suggère de tester Shadow of the Colossus et Fantastic 4 comme cibles de validation principales, ainsi qu'un ensemble plus large de titres compatibles MTVU. Puisque la correction renforce le contrat de synchronisation, les cas limites restants se manifesteraient probablement sous forme de nouveaux interblocages plutôt que de corruption de données, ce qui les rend plus faciles à reproduire et à diagnostiquer. Aucune régression de performance n'est attendue car la boucle ne tourne que lorsque le tampon est réellement plein, une condition qui provoquait déjà la mise en attente du thread. La surveillance continue des rapports de compatibilité confirmera si la solution est complète ou si d'autres améliorations du protocole de tampon circulaire sont nécessaires."
+    }
+  ]
+}

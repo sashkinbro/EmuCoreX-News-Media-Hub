@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-deadlock-fix-large-geometry",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2, VU1이 지오메트리 버퍼를 플러딩할 때 MTVU 데드락 수정",
+  "summary": "멀티스레드 VU1 경로에서의 버퍼 오버플로 데드락이 해결되어, Transformers 2004 및 유사한 타이틀이 MTVU를 활성화한 채로 행 없이 실행될 수 있게 되었습니다.",
+  "heroAlt": "독특한 수직 스탠드와 컨트롤러 포트가 보이는 PlayStation 2 콘솔 사진",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "VU1",
+    "데드락",
+    "Transformers 2004",
+    "에뮬레이션 정확도",
+    "스레딩"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 풀 리퀘스트 #15332",
+    "implementation": "패치 및 리뷰"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "행이 발생한 원인"
+    },
+    {
+      "type": "paragraph",
+      "text": "MTVU(Multi-Threaded microVU1)가 활성화되면, VU1 프로그램이 별도 스레드에서 실행되어 완료된 GS 패킷을 MTGS 스레드가 소비하는 링 버퍼에 푸시합니다. Transformers 2004와 같은 게임에서 VU1은 타이트한 루프 내에서 매우 많은 양의 지오메트리를 한 번에 방출할 수 있습니다. 결과 패킷이 MTGS 링 버퍼 용량을 초과하면, MTVU 스레드는 패킷을 반복적으로 재정렬하고 절대 나타나지 않는 공간을 기다리게 되는데, 이는 MTGS 자체가 VU1 패킷이 완료되기를 기다리며 블록되어 있기 때문입니다. 이 순환 대기는 영구적인 데드락을 생성하여, 해당 게임이 호환성 데이터베이스에서 MTVU 비활성화 상태로 등록되도록 만들었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "수정 작동 방식"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 패치는 MTVU 측에 선제적 플러시 단계를 추가합니다. 새로운 GS 패킷을 커밋하기 전에, 코드는 이제 패킷이 남은 MTGS 버퍼 공간에 들어갈지 확인합니다. 오버플로가 발생할 경우, MTVU 스레드는 새로운 도우미 함수인 Gif_FlushPartialPacketMTVU를 호출하여 현재 부분 패킷을 완료하고, GS_Packet 구조체에 새로운 \"partial\" 비트로 표시한 뒤, 기존 semaXGkick 세마포어를 통해 MTGS에 신호를 보냅니다. 그러면 MTGS가 해당 부분 패킷을 드레인하여 버퍼 공간을 확보하고, 이후 MTVU가 다음 청크 생성을 재개합니다. GS_Packet 레이아웃은 구조체 크기를 늘리지 않고 단일 비트에 partial 플래그를 저장하도록 조정되었으며, 세이브 스테이트 경로도 플래그를 보존하도록 업데이트되었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "플레이어에게 미치는 영향"
+    },
+    {
+      "type": "paragraph",
+      "text": "Transformers 2004(모든 5개 지역 변형)는 더 이상 GameIndex에서 MTVU를 강제로 끄지 않아도 되므로, 스피드 핵을 활성화한 채로 유지하여 일반적인 CPU 측 성능 향상을 얻을 수 있습니다. 비슷한 방식으로 VU1 지오메트리 경로를 스트레스하는 다른 타이틀들도 행을 피할 수 있을 것으로 보이나, 추가 게임이 명시적으로 언급되지는 않았습니다. 이 변경은 MTVU/MTGS 핸드셰이크에 국한되며 VU1 명령어 에뮬레이션을 변경하지 않으므로, 렌더링 정확도에는 영향을 주지 않습니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 후속 작업"
+    },
+    {
+      "type": "paragraph",
+      "text": "작성자는 Transformers 2004를 MTVU 켠 상태로 테스트하고, 스피드 핵을 사용하는 더 넓은 범위의 게임을 테스트하여 데드락이 사라졌고 MTGS 패킷 흐름에 회귀가 없는지 확인할 것을 권장합니다. partial-packet 플래그와 플러시 도우미는 새로운 내부 API이며, 향후 작업에서는 유사한 버퍼 압력 검사가 에뮬레이터의 다른 링 버퍼 경로에도 도움이 되는지 탐구할 수 있습니다."
+    }
+  ]
+}

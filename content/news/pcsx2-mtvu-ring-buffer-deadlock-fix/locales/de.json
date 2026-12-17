@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-ring-buffer-deadlock-fix",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 behebt MTVU-Ringpuffer-Deadlock, der Shadow of the Colossus betrifft",
+  "summary": "Ein langjähriger Deadlock im Multi-Threaded microVU-Ringpuffer wurde behoben, indem ein fragiler Workaround durch eine korrekte Synchronisationsschleife ersetzt wurde. Der Fix beseitigt Hänger in Shadow of the Colossus und Fantastic 4, wenn MTVU aktiviert ist.",
+  "heroAlt": "Eine silberne PlayStation-2-Konsole, die vertikal neben einem DualShock-2-Controller auf einer dunklen Oberfläche steht",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "Ringpuffer",
+    "Deadlock",
+    "Shadow of the Colossus",
+    "Fantastic 4",
+    "Emulationsgenauigkeit"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 Pull Request #15333",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Die Ursache des Deadlocks"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Multi-Threaded microVU (MTVU) Funktion lagert Vektoreinheitsarbeit in einen separaten Thread aus, der über einen Ringpuffer kommuniziert. Wenn die Schreibposition sich dem Ende des Puffers näherte und umbrechen musste, wartete der alte Code nur auf Platz für ein einzelnes Null-Paket. Wenn die Leseposition noch bei null war — was bedeutet, dass der Consumer-Thread noch keine Daten verarbeitet hatte — würde der Producer ungelesene Befehle überschreiben. Dies verursachte, dass der Consumer frisch geschriebene Daten gefolgt von Müll las, was zu Hängern oder Abstürzen führte. Ein 4-KB-Sicherheitsrand war Jahre zuvor als FIXME-Workaround hinzugefügt worden, aber er maskierte das Problem nur für einige Titel und versagte bei anderen wie Shadow of the Colossus und Fantastic 4: Rise of the Silver Surfer."
+    },
+    {
+      "type": "heading",
+      "text": "Wie die neue Synchronisation funktioniert"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Fix ersetzt das Einzelbyte-Warten durch eine Schleife, die den Producer blockiert, bis die Leseposition des Consumers sowohl größer als null als auch an oder hinter der aktuellen Schreibposition liegt. In der Praxis bedeutet dies, dass der Producer pausiert, bis der Consumer alle Daten verarbeitet hat, die vor dem Umbruchpunkt existierten, wodurch sichergestellt wird, dass keine ungelesenen Befehle überschrieben werden. Die alte 4-KB-Heuristik und der dazugehörige FIXME-Kommentar werden vollständig entfernt. Die Logik behandelt nun den Umbruchfall in ReserveSpace explizit, indem sie den MTVU-Thread wiederholt anstößt und die Leseposition erneut prüft, bis der Puffer sicher wiederverwendet werden kann."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf die Spielkompatibilität"
+    },
+    {
+      "type": "paragraph",
+      "text": "Shadow of the Colossus, das zuvor während seiner Einführungssequenz vor dem ersten Menü hängen blieb, läuft nun stabil mit aktiviertem MTVU. Fantastic 4: Rise of the Silver Surfer leidet nicht mehr unter zufälligen Abstürzen oder Hängern. Die Änderung behebt auch Issue #15292 und löst wahrscheinlich andere intermittierende MTVU-bezogene Deadlocks, die zuvor auf Timing-Varianzen zurückgeführt wurden. Da MTVU ein beliebter Speed-Hack ist, der auf Multi-Core-CPUs erhebliche Leistungsgewinne bietet, verbessert der Fix die Erfahrung für einen großen Teil der Nutzerbasis, ohne dass diese das Feature deaktivieren müssen."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikation und verbleibende Überlegungen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Autor schlägt vor, Shadow of the Colossus und Fantastic 4 als primäre Validierungsziele zu testen, zusammen mit einer breiteren Menge an MTVU-aktivierten Titeln. Da der Fix den Synchronisationsvertrag verschärft, würden verbleibende Randfälle wahrscheinlich als neue Deadlocks statt als Datenkorruption auftreten, was sie leichter reproduzierbar und diagnostizierbar macht. Keine Leistungsregression wird erwartet, da die Schleife nur rotiert, wenn der Puffer tatsächlich voll ist, eine Bedingung, die den Thread bereits zum Yielden veranlasste. Die fortgesetzte Überwachung von Kompatibilitätsberichten wird bestätigen, ob die Lösung vollständig ist oder ob weitere Verfeinerungen des Ringpuffer-Protokolls erforderlich sind."
+    }
+  ]
+}

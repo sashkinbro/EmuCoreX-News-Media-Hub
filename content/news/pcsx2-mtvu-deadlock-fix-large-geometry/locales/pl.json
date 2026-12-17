@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-mtvu-deadlock-fix-large-geometry",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 naprawia zakleszczenie MTVU, gdy VU1 zalewa bufor geometrii",
+  "summary": "Rozwiązano problem zakleszczenia spowodowanego przepełnieniem bufora w wielowątkowej ścieżce VU1, co pozwala na uruchamianie Transformers 2004 i podobnych tytułów z włączonym MTVU bez zawieszania się.",
+  "heroAlt": "Zdjęcie konsoli PlayStation 2 z widocznym charakterystycznym pionowym podstawką i portami kontrolerów",
+  "searchKeywords": [
+    "PCSX2",
+    "MTVU",
+    "VU1",
+    "zakleszczenie",
+    "deadlock",
+    "Transformers 2004",
+    "dokładność emulacji",
+    "emulation accuracy",
+    "wielowątkowość",
+    "threading"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "Pull request PCSX2 #15332",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co spowodowało zawieszenie"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gdy MTVU (Multi-Threaded microVU1) jest aktywne, program VU1 działa na osobnym wątku i wrzuca ukończone pakiety GS do bufora cyklicznego, który konsumuje wątek MTGS. W grach takich jak Transformers 2004 VU1 może emitować bardzo duży wybuch geometrii w zwartej pętli. Jeśli wynikowy pakiet przekraczał pojemność bufora cyklicznego MTGS, wątek MTVU wielokrotnie próbował ponownie wyrównać pakiet i czekał na miejsce, które nigdy nie pojawiało się, ponieważ MTGS sam był zablokowany w oczekiwaniu na zakończenie pakietu VU1. To cykliczne oczekiwanie powodowało trwałe zakleszczenie, zmuszając do wpisania gry do bazy kompatybilności z wyłączonym MTVU."
+    },
+    {
+      "type": "heading",
+      "text": "Jak działa naprawa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Poprawka dodaje proaktywny krok opróżniania po stronie MTVU. Przed zatwierdzeniem nowego pakietu GS kod sprawdza teraz, czy pakiet zmieści się w pozostałej przestrzeni bufora MTGS. Gdyby nastąpiło przepełnienie, wątek MTVU wywołuje nową funkcję pomocniczą Gif_FlushPartialPacketMTVU, która kończy bieżący pakiet częściowy, oznacza go nowym bitem \"partial\" w strukturze GS_Packet i sygnalizuje MTGS za pomocą istniejącego semafora semaXGkick. MTGS następnie opróżnia ten pakiet częściowy, zwalniając miejsce w buforze, po czym MTVU wznawia budowanie następnego fragmentu. Układ GS_Packet został dostosowany do przechowywania flagi partial w jednym bicie bez zwiększania rozmiaru struktury, a ścieżka zapisu stanu zaktualizowano w celu zachowania flagi."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na graczy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Transformers 2004 (wszystkie pięć wariantów regionalnych) nie wymaga już wymuszania wyłączenia MTVU w GameIndex, dzięki czemu speed hack może pozostać włączony i dostarczać swój zwykły przyrost wydajności po stronie CPU. Inne tytuły, które w podobny sposób obciążają ścieżkę geometrii VU1, powinny również unikać zawieszania, choć nie wspomniano jawnie o dodatkowych grach. Zmiana dotyczy wyłącznie uzgadniania MTVU/MTGS i nie zmienia emulacji instrukcji VU1, więc dokładność renderowania pozostaje bez wpływu."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i dalsze kroki"
+    },
+    {
+      "type": "paragraph",
+      "text": "Autor zaleca testowanie Transformers 2004 z włączonym MTVU oraz szerszego zestawu gier korzystających z speed hacka, aby potwierdzić, że zakleszczenie zniknęło i nie pojawiają się regresje w przepływie pakietów MTGS. Flaga pakietu częściowego i funkcja pomocnicza flush to nowe wewnętrzne API; przyszła praca może zbadać, czy podobne sprawdzanie presji bufora przyniesie korzyści innym ścieżkom buforów cyklicznych w emulatorze."
+    }
+  ]
+}
