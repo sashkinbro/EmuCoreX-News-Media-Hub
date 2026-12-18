@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-conexant-field-counter-vblank-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "xemu Fixes Conexant Field Counter to Resolve Over the Hedge Livelock",
+  "summary": "The emulator now updates the Conexant video encoder's frame counter on each vblank interrupt, fixing a livelock in DreamWorks: Over the Hedge where buffer flips could not complete due to mismatched frame counters.",
+  "heroAlt": "Photo of an original Xbox motherboard highlighting the Conexant CX25871 video encoder chip near the AV output",
+  "searchKeywords": [
+    "xemu",
+    "xbox",
+    "emulator",
+    "conexant",
+    "cx25871",
+    "vblank",
+    "frame-counter",
+    "over-the-hedge"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #2537",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "The missing frame counter caused a startup livelock"
+    },
+    {
+      "type": "paragraph",
+      "text": "DreamWorks: Over the Hedge performs a series of Direct3D resets before playing its opening full-motion videos. During this initialization the game reads a frame counter from the Conexant CX25871 TV encoder over the SMBus and compares it against its own DirectX frame counter. If the two values diverge, the game increments its internal counter and waits for them to realign. In xemu the Conexant device never updated its counter, so the comparison always failed. The vblank interrupt handler consequently missed the expected frame number and never wrote the NV_PGRAPH_INCREMENT register that marks the current front buffer as read. The pushbuffer then stalled indefinitely on a buffer flip that could never be triggered, producing a hard livelock at startup."
+    },
+    {
+      "type": "heading",
+      "text": "A per-vblank callback increments the low nibble"
+    },
+    {
+      "type": "paragraph",
+      "text": "The fix introduces a new function, smbus_cx25871_notify_vblank, which is invoked from the NV2A's vblank graphics update path whenever the emulated console is running. That function advances a simple frame counter stored in the low four bits of the Conexant register space, wrapping from 3 back to 0, matching the behavior described in the Xboxdevwiki datasheet for the encoder. The Conexant device structure also gained a VMStateDescription so the counter survives save-state migration, and a global device pointer allows the NV2A code to reach the SMBus device without a direct dependency. The change is deliberately minimal: only the counter nibble is touched, leaving the rest of the encoder emulation untouched."
+    },
+    {
+      "type": "heading",
+      "text": "Players can now pass the FMV startup sequence"
+    },
+    {
+      "type": "paragraph",
+      "text": "With the counter advancing on every vertical blank, the game's consistency check succeeds and the NV_PGRAPH_INCREMENT write occurs as expected. The pushbuffer proceeds, the buffer flip completes, and the opening movies play without hanging. The fix is specific to titles that poll the Conexant frame counter during D3D reset sequences; other games that rely on different encoder models or skip the check are unaffected. Because the counter now behaves like a real vsync-aligned value, any future title that reads the same register for timing or synchronization purposes will also receive plausible data."
+    },
+    {
+      "type": "heading",
+      "text": "Hardware verification remains an open question"
+    },
+    {
+      "type": "paragraph",
+      "text": "The author notes that testing on real hardware proved difficult: after a D3D Present call the SMBus reads stop returning accurate data, so the exact register layout and wrap behavior could not be confirmed on a physical Xbox. The implementation is therefore an educated guess backed by light testing without D3D that shows the field value cycling 0–3 continuously. Users should watch for regressions in other Conexant-dependent titles and for any save-state migration issues introduced by the new VMState fields. Further hardware research or a homebrew test program that dumps the encoder registers across a reset would help validate the model."
+    }
+  ]
+}

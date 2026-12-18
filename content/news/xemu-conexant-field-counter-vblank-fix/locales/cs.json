@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-conexant-field-counter-vblank-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "xemu opravuje čítač polí Conexantu, aby vyřešil zaseknutí ve hře Over the Hedge",
+  "summary": "Emulátor nyní aktualizuje čítač snímků videokodéru Conexant při každém přerušení vblank, čímž opravuje zaseknutí ve hře DreamWorks: Over the Hedge, kde se nepodařilo dokončit výměnu bufferů kvůli neshodě čítačů snímků.",
+  "heroAlt": "Fotografie původní základní desky Xbox se zvýrazněným čipem videokodéru Conexant CX25871 u AV výstupu",
+  "searchKeywords": [
+    "xemu",
+    "xbox",
+    "emulator",
+    "conexant",
+    "cx25871",
+    "vblank",
+    "frame-counter",
+    "over-the-hedge",
+    "emulátor",
+    "čítač-snímků"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #2537",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Chybějící čítač snímků způsobil zaseknutí při startu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hra DreamWorks: Over the Hedge provádí sérii resetů Direct3D před přehráním úvodních full-motion videí. Během této inicializace hra čte čítač snímků z TV kodéru Conexant CX25871 přes SMBus a porovnává ho se svým vlastním čítačem snímků DirectX. Pokud se obě hodnoty liší, hra inkrementuje svůj interní čítač a čeká na jejich opětovné zarovnání. V xemu zařízení Conexant nikdy neaktualizovalo svůj čítač, takže porovnání vždy selhalo. Obsluha přerušení vblank tak zmeškala očekávané číslo snímku a nikdy nezapsala registr NV_PGRAPH_INCREMENT, který označuje aktuální front buffer jako přečtený. Pushbuffer se následně zasekl do nekonečna na výměně bufferu, která nikdy nemohla být spuštěna, což způsobilo tvrdé zaseknutí při startu."
+    },
+    {
+      "type": "heading",
+      "text": "Callback při každém vblank inkrementuje dolní nibble"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oprava zavádí novou funkci smbus_cx25871_notify_vblank, která je volána z cesty aktualizace grafiky vblank NV2A vždy, když emulovaná konzole běží. Tato funkce posouvá jednoduchý čítač snímků uložený v dolních čtyřech bitech registrového prostoru Conexantu, s přetečením od 3 zpět na 0, což odpovídá chování popsanému v datasheetu pro kodér na Xboxdevwiki. Struktura zařízení Conexant také získala VMStateDescription, aby čítač přežil migraci save-state, a globální ukazatel zařízení umožňuje kódu NV2A dosáhnout SMBus zařízení bez přímé závislosti. Změna je záměrně minimální: dotýká se pouze nibble čítače, zbytek emulace kodéru zůstává nezměněn."
+    },
+    {
+      "type": "heading",
+      "text": "Hráči nyní mohou projít úvodní sekvencí FMV"
+    },
+    {
+      "type": "paragraph",
+      "text": "Díky tomu, že čítač se posouvá při každém vertikálním blanku, kontrola konzistence hry uspěje a zápis NV_PGRAPH_INCREMENT proběhne podle očekávání. Pushbuffer pokračuje, výměna bufferu se dokončí a úvodní filmy se přehrají bez zaseknutí. Oprava je specifická pro tituly, které dotazují čítač snímků Conexantu během sekvencí resetu D3D; ostatní hry, které spoléhají na jiné modely kodérů nebo kontrolu přeskočí, nejsou ovlivněny. Protože se čítač nyní chová jako skutečná hodnota zarovnaná na vsync, jakýkoli budoucí titul, který čte stejný registr pro účely časování nebo synchronizace, také obdrží plausibilní data."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření na hardwaru zůstává otevřenou otázkou"
+    },
+    {
+      "type": "paragraph",
+      "text": "Autor poznamenává, že testování na skutečném hardwaru bylo obtížné: po volání D3D Present přestal SMBus vracet přesná data, takže přesná rozložení registrů a chování přetečení nemohlo být potvrzeno na fyzickém Xboxu. Implementace je tedy odhad založený na lehkých testech bez D3D, které ukazují, že hodnota pole cyklicky prochází 0–3. Uživatelé by měli sledovat regrese v jiných titulech závislých na Conexantu a jakékoli problémy s migrací save-state zavedené novými poli VMState. Další hardwarový výzkum nebo homebrew testovací program, který vyvolá registry kodéru přes reset, by pomohl validovat model."
+    }
+  ]
+}

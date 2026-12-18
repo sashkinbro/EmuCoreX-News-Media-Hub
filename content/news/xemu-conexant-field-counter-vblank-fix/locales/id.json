@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-conexant-field-counter-vblank-fix",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "xemu Memperbaiki Field Counter Conexant untuk Mengatasi Livelock Over the Hedge",
+  "summary": "Emulator kini memperbarui frame counter encoder video Conexant pada setiap interrupt vblank, memperbaiki livelock di DreamWorks: Over the Hedge di mana buffer flip tidak dapat diselesaikan karena ketidaksesuaian frame counter.",
+  "heroAlt": "Foto motherboard Xbox asli yang menyoroti chip encoder video Conexant CX25871 dekat output AV",
+  "searchKeywords": [
+    "xemu",
+    "xbox",
+    "emulator",
+    "conexant",
+    "cx25871",
+    "vblank",
+    "frame-counter",
+    "over-the-hedge"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #2537",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Frame counter yang hilang menyebabkan livelock saat startup"
+    },
+    {
+      "type": "paragraph",
+      "text": "DreamWorks: Over the Hedge melakukan serangkaian reset Direct3D sebelum memutar video full-motion pembukanya. Selama inisialisasi ini, game membaca frame counter dari encoder TV Conexant CX25871 melalui SMBus dan membandingkannya dengan frame counter DirectX-nya sendiri. Jika kedua nilai berbeda, game menambah counter internalnya dan menunggu hingga keduanya selaras kembali. Di xemu, perangkat Conexant tidak pernah memperbarui counter-nya, sehingga perbandingan selalu gagal. Akibatnya, handler interrupt vblank melewatkan nomor frame yang diharapkan dan tidak pernah menulis register NV_PGRAPH_INCREMENT yang menandai front buffer saat ini sebagai sudah dibaca. Pushbuffer kemudian macet tanpa batas pada buffer flip yang tidak pernah bisa dipicu, menghasilkan hard livelock saat startup."
+    },
+    {
+      "type": "heading",
+      "text": "Callback per-vblank menambah low nibble"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perbaikan memperkenalkan fungsi baru, smbus_cx25871_notify_vblank, yang dipanggil dari jalur update grafis vblank NV2A setiap kali konsol yang diemulasi berjalan. Fungsi tersebut memajukan frame counter sederhana yang disimpan dalam empat bit rendah dari ruang register Conexant, melingkar dari 3 kembali ke 0, sesuai perilaku yang dijelaskan di datasheet Xboxdevwiki untuk encoder tersebut. Struktur perangkat Conexant juga mendapatkan VMStateDescription agar counter bertahan saat migrasi save-state, dan pointer perangkat global memungkinkan kode NV2A mengakses perangkat SMBus tanpa dependensi langsung. Perubahan sengaja dibuat minimal: hanya nibble counter yang disentuh, menyisakan sisa emulasi encoder tanpa perubahan."
+    },
+    {
+      "type": "heading",
+      "text": "Pemain kini bisa melewati sekuens startup FMV"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dengan counter yang maju pada setiap vertical blank, pemeriksaan konsistensi game berhasil dan penulisan NV_PGRAPH_INCREMENT terjadi seperti yang diharapkan. Pushbuffer melanjutkan, buffer flip selesai, dan film pembuka diputar tanpa macet. Perbaikan ini spesifik untuk title yang mem-poll frame counter Conexant selama sekuens reset D3D; game lain yang bergantung pada model encoder berbeda atau melewati pemeriksaan tidak terpengaruh. Karena counter kini berperilaku seperti nilai vsync-aligned asli, title mendatang apa pun yang membaca register yang sama untuk keperluan timing atau sinkronisasi juga akan menerima data yang masuk akal."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi hardware tetap menjadi pertanyaan terbuka"
+    },
+    {
+      "type": "paragraph",
+      "text": "Penulis mencatat bahwa pengujian pada hardware asli terbukti sulit: setelah panggilan D3D Present, pembacaan SMBus berhenti mengembalikan data akurat, sehingga tata letak register persis dan perilaku wrap tidak dapat dikonfirmasi pada Xbox fisik. Oleh karena itu, implementasi ini adalah tebakan terdidik yang didukung oleh pengujian ringan tanpa D3D yang menunjukkan nilai field berputar 0–3 secara terus-menerus. Pengguna harus memperhatikan regresi di title lain yang bergantung pada Conexant dan masalah migrasi save-state apa pun yang diperkenalkan oleh field VMState baru. Penelitian hardware lebih lanjut atau program tes homebrew yang mendump register encoder di seluruh reset akan membantu memvalidasi model."
+    }
+  ]
+}

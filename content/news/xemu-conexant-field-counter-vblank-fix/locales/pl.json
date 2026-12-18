@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-conexant-field-counter-vblank-fix",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "xemu naprawia licznik pól Conexant, rozwiązując problem livelock w Over the Hedge",
+  "summary": "Emulator teraz aktualizuje licznik klatek enkodera wideo Conexant przy każdym przerwaniu vblank, naprawiając livelock w DreamWorks: Over the Hedge, gdzie odwracanie buforów nie mogło się zakończyć z powodu niezgodnych liczników klatek.",
+  "heroAlt": "Zdjęcie oryginalnej płyty głównej Xbox z wyróżnionym układem enkodera wideo Conexant CX25871 w pobliżu wyjścia AV",
+  "searchKeywords": [
+    "xemu",
+    "xbox",
+    "emulator",
+    "conexant",
+    "cx25871",
+    "vblank",
+    "licznik-klatek",
+    "over-the-hedge"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #2537",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Brakujący licznik klatek spowodował livelock przy starcie"
+    },
+    {
+      "type": "paragraph",
+      "text": "DreamWorks: Over the Hedge wykonuje serię resetów Direct3D przed odtworzeniem wstępnych filmów w pełnym ruchu (FMV). Podczas tej inicjalizacji gra odczytuje licznik klatek z enkodera TV Conexant CX25871 przez magistralę SMBus i porównuje go ze swoim własnym licznikiem klatek DirectX. Jeśli te dwie wartości się rozbiegną, gra inkrementuje swój wewnętrzny licznik i czeka na ich ponowne zsynchronizowanie. W xemu urządzenie Conexant nigdy nie aktualizowało swojego licznika, więc porównanie zawsze kończyło się niepowodzeniem. Obsługa przerwania vblank w konsekwencji nie wykryła oczekiwanego numeru klatki i nigdy nie zapisała rejestru NV_PGRAPH_INCREMENT, który oznacza bieżący bufor przedni jako odczytany. Pushbuffer następnie zatrzymał się na nieokreślono na odwróceniu bufora, które nigdy nie mogło zostać wywołane, powodując twardy livelock przy starcie."
+    },
+    {
+      "type": "heading",
+      "text": "Funkcja wywoływana przy każdym vblank inkrementuje młodszy nibble"
+    },
+    {
+      "type": "paragraph",
+      "text": "Naprawa wprowadza nową funkcję, smbus_cx25871_notify_vblank, która jest wywoływana ze ścieżki aktualizacji grafiki vblank NV2A zawsze, gdy emulowana konsola działa. Ta funkcja zwiększa prosty licznik klatek przechowywany w czterech młodszych bitach przestrzeni rejestrów Conexant, zawijając od 3 z powrotem do 0, co odpowiada zachowaniu opisanemu w kartach katalogowych Xboxdevwiki dla enkodera. Struktura urządzenia Conexant otrzymała również VMStateDescription, dzięki czemu licznik przetrwa migrację zapisu stanu, a globalny wskaźnik urządzenia pozwala kodowi NV2A dotrzeć do urządzenia SMBus bez bezpośredniej zależności. Zmiana jest celowo minimalna: dotyczy tylko nibble licznika, pozostawiając resztę emulacji enkodera bez zmian."
+    },
+    {
+      "type": "heading",
+      "text": "Gracze mogą teraz przejść sekwencję startową FMV"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dzięki zwiększaniu licznika przy każdym pionowym wygaszeniu, sprawdzanie spójności gry kończy się sukcesem, a zapis NV_PGRAPH_INCREMENT zachodzi zgodnie z oczekiwaniami. Pushbuffer kontynuuje działanie, odwrócenie bufora zostaje zakończone, a wstępne filmy odtwarzają się bez zawieszania. Naprawa dotyczy konkretnie tytułów, które odpytywują licznik klatek Conexant podczas sekwencji resetu D3D; inne gry, które polegają na innych modelach enkodera lub pomijają sprawdzanie, pozostają bez wpływu. Ponieważ licznik teraz zachowuje się jak prawdziwa wartość zsynchronizowana z vsync, każda przyszła gra odczytująca ten sam rejestr w celach czasowych lub synchronizacji również otrzyma wiarygodne dane."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja sprzętowa pozostaje otwartym pytaniem"
+    },
+    {
+      "type": "paragraph",
+      "text": "Autor zauważa, że testowanie na prawdziwym sprzęcie okazało się trudne: po wywołaniu D3D Present odczyty SMBus przestają zwracać dokładne dane, więc dokładny układ rejestrów i zachowanie zawijania nie mogły zostać potwierdzone na fizycznej Xbox. Implementacja jest więc trafną hipotezą podpartą lekkim testowaniem bez D3D, które pokazuje, że wartość pola cyklicznie zmienia się w zakresie 0–3. Użytkownicy powinni uważać na regresje w innych tytułach zależnych od Conexant oraz na ewentualne problemy z migracją zapisu stanu wprowadzone przez nowe pola VMState. Dalsze badania sprzętowe lub program homebrew zrzucający rejestry enkodera w trakcie resetu pomogłyby zweryfikować model."
+    }
+  ]
+}

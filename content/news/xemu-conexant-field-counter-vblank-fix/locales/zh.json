@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-conexant-field-counter-vblank-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "xemu 修复 Conexant 场计数器以解决《Over the Hedge》活锁问题",
+  "summary": "模拟器现在在每次 vblank 中断时更新 Conexant 视频编码器的帧计数器，修复了《DreamWorks: Over the Hedge》中因帧计数器不匹配导致缓冲区翻转无法完成的活锁问题。",
+  "heroAlt": "原版 Xbox 主板照片，突出显示 AV 输出附近的 Conexant CX25871 视频编码器芯片",
+  "searchKeywords": [
+    "xemu",
+    "xbox",
+    "模拟器",
+    "conexant",
+    "cx25871",
+    "vblank",
+    "帧计数器",
+    "过篱笆"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "xemu 拉取请求 #2537",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "缺失的帧计数器导致启动活锁"
+    },
+    {
+      "type": "paragraph",
+      "text": "《DreamWorks: Over the Hedge》在播放开场全动态视频前会执行一系列 Direct3D 重置。在此初始化期间，游戏通过 SMBus 从 Conexant CX25871 TV 编码器读取帧计数器，并将其与自身的 DirectX 帧计数器进行比较。如果两个值不一致，游戏会增加其内部计数器并等待它们重新对齐。在 xemu 中，Conexant 设备从未更新其计数器，因此比较总是失败。因此，vblank 中断处理程序错过了预期的帧号，从未写入将当前前缓冲区标记为已读的 NV_PGRAPH_INCREMENT 寄存器。推送缓冲区随后在永远无法触发的缓冲区翻转上无限期停滞，导致启动时出现硬性活锁。"
+    },
+    {
+      "type": "heading",
+      "text": "每 vblank 回调增加低半字节"
+    },
+    {
+      "type": "paragraph",
+      "text": "该修复引入了一个新函数 smbus_cx25871_notify_vblank，每当模拟主机运行时，该函数会从 NV2A 的 vblank 图形更新路径被调用。该函数推进存储在 Conexant 寄存器空间低四位中的简单帧计数器，从 3 回绕到 0，与 Xboxdevwiki 数据手册中描述的编码器行为相匹配。Conexant 设备结构还获得了 VMStateDescription，使计数器能在存档状态迁移中保留，全局设备指针允许 NV2A 代码在无直接依赖的情况下访问 SMBus 设备。此更改刻意保持最小化：仅触及计数器半字节，其余编码器模拟保持不变。"
+    },
+    {
+      "type": "heading",
+      "text": "玩家现在可以通过 FMV 启动序列"
+    },
+    {
+      "type": "paragraph",
+      "text": "随着计数器在每次垂直消隐时推进，游戏的一致性检查成功，NV_PGRAPH_INCREMENT 写入按预期发生。推送缓冲区继续执行，缓冲区翻转完成，开场电影无卡顿播放。此修复专门针对在 D3D 重置序列期间轮询 Conexant 帧计数器的标题；依赖不同编码器型号或跳过检查的其他游戏不受影响。因为计数器现在表现得像真实的 vsync 对齐值，任何未来读取同一寄存器用于计时或同步目的的标题也将获得合理的数据。"
+    },
+    {
+      "type": "heading",
+      "text": "硬件验证仍是一个悬而未决的问题"
+    },
+    {
+      "type": "paragraph",
+      "text": "作者指出，在真实硬件上测试被证明很困难：在 D3D Present 调用后，SMBus 读取停止返回准确数据，因此无法在物理 Xbox 上确认确切的寄存器布局和回绕行为。因此，该实现是基于无 D3D 的轻度测试（显示字段值持续在 0-3 间循环）的合理推测。用户应留意其他依赖 Conexant 的标题中是否出现回归，以及新 VMState 字段引入的任何存档状态迁移问题。进一步的硬件研究或一个在重置过程中转储编码器寄存器的自制测试程序将有助于验证该模型。"
+    }
+  ]
+}

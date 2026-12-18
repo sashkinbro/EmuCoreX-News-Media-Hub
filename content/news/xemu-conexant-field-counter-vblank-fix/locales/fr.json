@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-conexant-field-counter-vblank-fix",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "xemu corrige le compteur de champs Conexant pour résoudre le blocage d'Over the Hedge",
+  "summary": "L'émulateur met maintenant à jour le compteur de trames de l'encodeur vidéo Conexant à chaque interruption vblank, corrigeant un blocage dans DreamWorks : Over the Hedge où les échanges de tampons ne pouvaient pas s'achever en raison de compteurs de trames incompatibles.",
+  "heroAlt": "Photo d'une carte mère Xbox d'origine mettant en évidence la puce d'encodeur vidéo Conexant CX25871 près de la sortie AV",
+  "searchKeywords": [
+    "xemu",
+    "xbox",
+    "émulateur",
+    "conexant",
+    "cx25871",
+    "vblank",
+    "compteur-trames",
+    "over-the-hedge"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "xemu pull request #2537",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Le compteur de trames manquant a provoqué un blocage au démarrage"
+    },
+    {
+      "type": "paragraph",
+      "text": "DreamWorks : Over the Hedge effectue une série de réinitialisations Direct3D avant de lire ses vidéos d'introduction en full-motion. Au cours de cette initialisation, le jeu lit un compteur de trames depuis l'encodeur TV Conexant CX25871 via le bus SMBus et le compare à son propre compteur de trames DirectX. Si les deux valeurs divergent, le jeu incrémente son compteur interne et attend qu'elles se réalignent. Dans xemu, le périphérique Conexant ne mettait jamais à jour son compteur, si bien que la comparaison échouait toujours. Par conséquent, le gestionnaire d'interruption vblank manquait le numéro de trame attendu et n'écrivait jamais le registre NV_PGRAPH_INCREMENT qui marque le tampon avant actuel comme lu. Le pushbuffer se bloquait alors indéfiniment sur un échange de tampons qui ne pouvait jamais être déclenché, produisant un blocage dur au démarrage."
+    },
+    {
+      "type": "heading",
+      "text": "Un rappel par vblank incrémente le quartet de poids faible"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correction introduit une nouvelle fonction, smbus_cx25871_notify_vblank, qui est appelée depuis le chemin de mise à jour graphique vblank du NV2A chaque fois que la console émulée est en cours d'exécution. Cette fonction fait avancer un simple compteur de trames stocké dans les quatre bits de poids faible de l'espace de registres Conexant, rebouclant de 3 à 0, ce qui correspond au comportement décrit dans la fiche technique Xboxdevwiki pour l'encodeur. La structure du périphérique Conexant a également gagné une VMStateDescription afin que le compteur survive à la migration d'état de sauvegarde, et un pointeur de périphérique global permet au code NV2A d'atteindre le périphérique SMBus sans dépendance directe. Le changement est délibérément minimal : seul le quartet du compteur est modifié, le reste de l'émulation de l'encodeur restant intact."
+    },
+    {
+      "type": "heading",
+      "text": "Les joueurs peuvent désormais franchir la séquence de démarrage FMV"
+    },
+    {
+      "type": "paragraph",
+      "text": "Avec le compteur qui avance à chaque blanc vertical, la vérification de cohérence du jeu réussit et l'écriture de NV_PGRAPH_INCREMENT se produit comme prévu. Le pushbuffer se poursuit, l'échange de tampons s'achève, et les films d'introduction se lisent sans blocage. La correction est spécifique aux titres qui scrutent le compteur de trames Conexant pendant les séquences de réinitialisation D3D ; les autres jeux qui s'appuient sur différents modèles d'encodeur ou ignorent la vérification ne sont pas affectés. Puisque le compteur se comporte maintenant comme une valeur réelle alignée sur le vsync, tout futur titre qui lit le même registre à des fins de temporisation ou de synchronisation recevra également des données plausibles."
+    },
+    {
+      "type": "heading",
+      "text": "La vérification matérielle reste une question ouverte"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'auteur note que les tests sur du matériel réel se sont avérés difficiles : après un appel D3D Present, les lectures SMBus cessent de renvoyer des données précises, si bien que la disposition exacte des registres et le comportement de rebouclage n'ont pas pu être confirmés sur une Xbox physique. L'implémentation est donc une supposition éclairée soutenue par des tests légers sans D3D qui montrent la valeur du champ cyclant continuellement de 0 à 3. Les utilisateurs devraient surveiller d'éventuelles régressions dans d'autres titres dépendants de Conexant et tout problème de migration d'état de sauvegarde introduit par les nouveaux champs VMState. D'autres recherches matérielles ou un programme de test homebrew qui vide les registres de l'encodeur lors d'une réinitialisation aideraient à valider le modèle."
+    }
+  ]
+}

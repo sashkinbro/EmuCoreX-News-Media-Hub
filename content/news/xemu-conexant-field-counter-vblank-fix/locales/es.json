@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "xemu-conexant-field-counter-vblank-fix",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "xemu corrige el contador de campos de Conexant para resolver el bloqueo en Over the Hedge",
+  "summary": "El emulador ahora actualiza el contador de frames del codificador de video Conexant en cada interrupción vblank, corrigiendo un bloqueo en DreamWorks: Over the Hedge donde los cambios de buffer no podían completarse debido a contadores de frames desincronizados.",
+  "heroAlt": "Foto de una placa base original de Xbox destacando el chip codificador de video Conexant CX25871 cerca de la salida AV",
+  "searchKeywords": [
+    "xemu",
+    "xbox",
+    "emulador",
+    "conexant",
+    "cx25871",
+    "vblank",
+    "contador-frames",
+    "over-the-hedge"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "solicitud de extracción #2537 de xemu",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "El contador de frames faltante causó un bloqueo al inicio"
+    },
+    {
+      "type": "paragraph",
+      "text": "DreamWorks: Over the Hedge realiza una serie de reinicios de Direct3D antes de reproducir sus videos de movimiento completo de apertura. Durante esta inicialización, el juego lee un contador de frames del codificador de TV Conexant CX25871 a través del SMBus y lo compara con su propio contador de frames de DirectX. Si los dos valores divergen, el juego incrementa su contador interno y espera a que se realineen. En xemu, el dispositivo Conexant nunca actualizaba su contador, por lo que la comparación siempre fallaba. Consecuentemente, el manejador de interrupción vblank no detectaba el número de frame esperado y nunca escribía el registro NV_PGRAPH_INCREMENT que marca el buffer frontal actual como leído. El pushbuffer entonces se bloqueaba indefinidamente en un cambio de buffer que nunca podía activarse, produciendo un bloqueo duro al inicio."
+    },
+    {
+      "type": "heading",
+      "text": "Una devolución de llamada por vblank incrementa el nibble bajo"
+    },
+    {
+      "type": "paragraph",
+      "text": "La corrección introduce una nueva función, smbus_cx25871_notify_vblank, que se invoca desde la ruta de actualización gráfica vblank del NV2A siempre que la consola emulada está en ejecución. Esa función avanza un contador de frames simple almacenado en los cuatro bits bajos del espacio de registros de Conexant, volviendo de 3 a 0, coincidiendo con el comportamiento descrito en la hoja de datos de Xboxdevwiki para el codificador. La estructura del dispositivo Conexant también ganó una VMStateDescription para que el contador sobreviva a la migración de guardado de estado, y un puntero de dispositivo global permite que el código del NV2A alcance el dispositivo SMBus sin una dependencia directa. El cambio es deliberadamente mínimo: solo se toca el nibble del contador, dejando el resto de la emulación del codificador intacto."
+    },
+    {
+      "type": "heading",
+      "text": "Los jugadores ahora pueden pasar la secuencia de inicio de FMV"
+    },
+    {
+      "type": "paragraph",
+      "text": "Con el contador avanzando en cada blank vertical, la verificación de consistencia del juego tiene éxito y la escritura de NV_PGRAPH_INCREMENT ocurre como se esperaba. El pushbuffer continúa, el cambio de buffer se completa y las películas de apertura se reproducen sin bloqueos. La corrección es específica para títulos que consultan el contador de frames de Conexant durante secuencias de reinicio de D3D; otros juegos que dependen de diferentes modelos de codificador o saltan la verificación no se ven afectados. Dado que el contador ahora se comporta como un valor real alineado con vsync, cualquier título futuro que lea el mismo registro para propósitos de temporización o sincronización también recibirá datos plausibles."
+    },
+    {
+      "type": "heading",
+      "text": "La verificación en hardware sigue siendo una cuestión abierta"
+    },
+    {
+      "type": "paragraph",
+      "text": "El autor señala que las pruebas en hardware real resultaron difíciles: después de una llamada D3D Present, las lecturas del SMBus dejan de devolver datos precisos, por lo que no se pudo confirmar el diseño exacto de registros y el comportamiento de desbordamiento en una Xbox física. Por lo tanto, la implementación es una suposición fundamentada respaldada por pruebas ligeras sin D3D que muestran el valor del campo ciclando 0–3 continuamente. Los usuarios deben estar atentos a regresiones en otros títulos dependientes de Conexant y a cualquier problema de migración de guardado de estado introducido por los nuevos campos VMState. Una mayor investigación en hardware o un programa de prueba casero que vuelque los registros del codificador a través de un reinicio ayudaría a validar el modelo."
+    }
+  ]
+}
