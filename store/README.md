@@ -26,6 +26,7 @@ manifest.json  ──store──►  catalog/v1/store.json
 | `gallery[]` | file refs: detail-page images — schematic screens (`screen-*.webp`) and real English device screenshots (`shot-*.webp`) |
 | `packageFile` | file ref: what gets downloaded and installed |
 | `sizeBytes` | installed size shown on the detail page |
+| `genres[]` | optional: game genres the item suits (IGDB names), from `store/genres.json`; apps show it in "For your games" when a library game has one of them |
 
 File refs are `{path, sha256, bytes, width?, height?}` relative to the pinned commit.
 

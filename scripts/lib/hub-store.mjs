@@ -99,6 +99,8 @@ export function collectStore() {
     }
   }
 
+  applyGenres(items, errors);
+
   const seen = new Map();
   for (const item of items) {
     if (seen.has(item.id)) errors.push(`store: id ${item.id} is used by both ${seen.get(item.id)} and ${item.kind}`);
@@ -111,6 +113,38 @@ export function collectStore() {
     categories: categories.filter((category) => used.has(`${category.kind}:${category.id}`)),
     items
   };
+}
+
+// Game genres an item suits (store/genres.json): apps match them against the games in the library for
+// their "For your games" row. Items with none get no field, so the catalog stays as it was for them.
+function applyGenres(items, errors) {
+  const filePath = path.join(storeRoot, "genres.json");
+  if (!fs.existsSync(filePath)) return;
+  const map = readJson(filePath);
+  const allowed = new Set(map.allowed ?? []);
+  const location = "store/genres.json";
+  const check = (key, genres) => {
+    if (!Array.isArray(genres) || genres.length === 0) errors.push(`${location}: ${key} needs a list of genres`);
+    else for (const genre of genres) if (!allowed.has(genre)) errors.push(`${location}: ${key} has unknown genre ${genre}`);
+  };
+  const tags = map.tags ?? {};
+  const categories = map.categories ?? {};
+  const byItem = map.items ?? {};
+  Object.entries(tags).forEach(([key, genres]) => check(key, genres));
+  Object.entries(categories).forEach(([key, genres]) => check(key, genres));
+  Object.entries(byItem).forEach(([key, genres]) => check(key, genres));
+  const ids = new Set(items.map((item) => item.id));
+  for (const id of Object.keys(byItem)) if (!ids.has(id)) errors.push(`${location}: no item ${id}`);
+  const usedTags = new Set(items.flatMap((item) => item.tags ?? []));
+  for (const tag of Object.keys(tags)) if (!usedTags.has(tag)) errors.push(`${location}: no item has tag ${tag}`);
+  const usedCategories = new Set(items.flatMap((item) => (item.categories ?? []).map((category) => `${item.kind}:${category}`)));
+  for (const key of Object.keys(categories)) if (!usedCategories.has(key)) errors.push(`${location}: no ${key} items`);
+  for (const item of items) {
+    const genres = new Set(byItem[item.id] ?? []);
+    for (const tag of item.tags ?? []) for (const genre of tags[tag] ?? []) genres.add(genre);
+    for (const category of item.categories ?? []) for (const genre of categories[`${item.kind}:${category}`] ?? []) genres.add(genre);
+    if (genres.size > 0) item.genres = [...genres].sort();
+  }
 }
 
 // Controller skins: the label-free variant that Nintendo and Sega apps install instead of item.ecxcontrols.
