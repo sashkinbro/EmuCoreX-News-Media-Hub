@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-gs-hw-alpha-discard-feedback-barriers",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 GS Hardware Renderer behebt Alpha-Discard-Feedback mit Barrieren",
+  "summary": "Der Hardware-Renderer verwendet nun Feedback für Alpha-Discard im AFAIL_RGB_ONLY-Zwei-Pass-Rendering sowohl mit als auch ohne Framebuffer-Fetch und behebt eine Assertion, die Battlefield 2: Modern Combat zum Absturz brachte.",
+  "heroAlt": "Eine silberne PlayStation-2-Konsole mit einem darauf liegenden DualShock-2-Controller, fotografiert auf dunklem Untergrund.",
+  "searchKeywords": [
+    "PCSX2",
+    "GS hardware renderer",
+    "alpha test",
+    "Alpha-Test",
+    "alpha discard",
+    "Alpha-Discard",
+    "feedback loop",
+    "Feedback-Schleife",
+    "barrier",
+    "Barriere"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 Pull Request #15327",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Assertion blockierte gültigen Rendering-Pfad"
+    },
+    {
+      "type": "paragraph",
+      "text": "Das Dual-Source-Blending-Setup des Hardware-Renderers enthielt eine Assertion, die jede Konfiguration ablehnte, die Speicherbarrieren erforderte, selbst wenn diese Barrieren mit dem aktuellen Primitive-Overlap-Zustand kompatibel waren. Dies verursachte einen Absturz im Debug-Build, als Battlefield 2: Modern Combat den AFAIL_RGB_ONLY-Alpha-Fail-Modus in einem Zwei-Pass-Rendering-Szenario verwendete. Die Assertion behandelte alle Barriere-Anforderungen als inkompatibel mit Dual-Source-Blending, aber die tatsächliche Einschränkung ist enger: Dual-Source-Blending kollidiert nur, wenn eine vollständige Barriere benötigt wird, oder wenn eine einzelne Barriere benötigt wird, während Primitive sich überlappen können. Die vorherige Prüfung war daher zu konservativ und verhinderte eine gültige Optimierung."
+    },
+    {
+      "type": "heading",
+      "text": "Präzise Barriere-Bedingung aktiviert Feedback"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Fix ersetzt die pauschale Barriere-Assertion durch eine präzise Bedingung: Dual-Source-Blending ist nun nur verboten, wenn `require_full_barrier` true ist, oder wenn `require_one_barrier` true ist und Primitive-Overlap nicht deaktiviert ist (`PRIM_OVERLAP_NO`). Dies entspricht den tatsächlichen Hardware-Einschränkungen und ermöglicht dem Renderer, Feedback-Schleifen für Alpha-Discard im AFAIL_RGB_ONLY-Zwei-Pass-Rendering zu verwenden, unabhängig davon, ob Framebuffer-Fetch aktiv ist. Zuvor war Feedback nur aktiviert, wenn Framebuffer-Fetch verwendet wurde; nun funktioniert derselbe Pfad auch ohne, was die Fälle erweitert, in denen die GPU Alpha-Tests intern auflösen kann, anstatt auf Software-Blending zurückzugreifen."
+    },
+    {
+      "type": "heading",
+      "text": "Spielekompatibilität und Genauigkeit verbessert"
+    },
+    {
+      "type": "paragraph",
+      "text": "Spieler werden im Debug-Build nicht mehr auf den Assertion-Absturz in Battlefield 2: Modern Combat stoßen, und derselbe Fix gilt für jeden anderen Titel, der auf AFAIL_RGB_ONLY mit Zwei-Pass-Alpha-Test setzt. Indem der Alpha-Discard über Feedback auf der GPU bleibt, vermeidet der Emulator einen Software-Blending-Fallback, der subtile Unterschiede in der Blending-Präzision und -Performance verursachen kann. Die Änderung bringt das Verhalten des Renderers auch näher an die tatsächliche Pipeline der PlayStation 2, wo Alpha-Tests und Framebuffer-Operationen ohne CPU-Eingriff interagieren."
+    },
+    {
+      "type": "heading",
+      "text": "Verifizierung konzentriert sich auf den gemeldeten Dump"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Pull-Request-Autor stellte einen GS-Dump von Battlefield 2: Modern Combat (SLUS-21026) als primären Testfall bereit. Die Verifizierung besteht darin, diesen Dump in einem Debug-Build zu laden und zu bestätigen, dass die Assertion in `SetupDualSourceBlend` nicht mehr auslöst. Keine anderen spezifischen Regressionen werden erwähnt, aber die geänderte Assertion betrifft einen zentralen Blending-Pfad, daher sollten Entwickler auf neue Blending-Artefakte in Spielen achten, die Dual-Source-Blending intensiv mit Speicherbarrieren verwenden. Die Änderung ist eng auf den AFAIL_RGB_ONLY-Zwei-Pass-Code-Pfad beschränkt und ändert keine anderen Alpha-Fail-Modi."
+    }
+  ]
+}

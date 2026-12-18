@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-ui-thread-anr-fixes",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP na Androidzie przenosi pracę motywu, pamięci, mikrofonu i czujników z wątku UI",
+  "summary": "Cztery wyzwalacze ANR zidentyfikowane z raportów Google Play zostały rozwiązane poprzez przeniesienie inicjalizacji kolorów motywu, wykrywania karty SD, obsługi strumienia mikrofonu i rejestracji czujników do wątków w tle.",
+  "heroAlt": "Konsola PlayStation Portable leżąca na stole obok telefonu z Androidem uruchamiającego emulator",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "ANR",
+    "UI thread / wątek UI",
+    "emulator performance / wydajność emulatora",
+    "sensor handling / obsługa czujników",
+    "microphone / mikrofon",
+    "SD card / karta SD"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "Pull request PPSSPP #23524",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Dlaczego wątek UI zacinał się przy starcie"
+    },
+    {
+      "type": "paragraph",
+      "text": "Raporty ANR z Google Play wykazały cztery odrębne operacje blokujące wątek główny podczas `onCreate`. Motyw aplikacji uruchamiał się z czarnym pasem nawigacyjnym i domyślnym kolorem paska statusu, co zmuszało `updateSystemUiVisibility` do wydania dwóch wywołań binder w celu ich zmiany. `getSdCardPaths` wykonywał `statfs` na każdym katalogu nadrzędnym każdego zewnętrznego katalogu plików. Otwieranie strumienia wejściowego mikrofonu Oboe odbywało się na wątku UI, gdy rozpoczynano nagrywanie. Na koniec, pierwsze wywołanie usługi czujników w celu wyliczenia czujników mogło się zawiesić na wolniejszych urządzeniach. Każda z tych operacji synchronicznych ryzykowała przekroczeniem 5-sekundowego progu ANR."
+    },
+    {
+      "type": "heading",
+      "text": "Jak praca została przeniesiona do wątków w tle"
+    },
+    {
+      "type": "paragraph",
+      "text": "Motyw teraz deklaruje dokładne kolory paska nawigacyjnego i paska statusu w `styles.xml`, dzięki czemu pierwsze wywołanie `updateSystemUiVisibility` staje się operacją no-op. Ścieżki karty SD są gromadzone w wątku w tle i dostarczane za pośrednictwem wiadomości po starcie; nowy mutex chroni natywną listę pamięci, podczas gdy przeglądarka gier odtwarza swoje widoki. Żądania startu i zatrzymania mikrofonu są zapisywane jako flagi logiczne (`wantInput`/`appliedInput`), a istniejący wątek kontroli audio otwiera lub zamyka strumień Oboe. Pozyskiwanie menedżera czujników, wyliczanie czujników oraz rejestracja/wyrejestrowywanie detektorów działają sekwencyjnie na dedykowanym `HandlerThread`, podczas gdy zdarzenia czujników nadal przychodzą na wątek główny."
+    },
+    {
+      "type": "heading",
+      "text": "Co gracze zauważą na urządzeniach z Androidem"
+    },
+    {
+      "type": "paragraph",
+      "text": "Uruchamianie nie zamiera już, gdy emulator sonduje pamięć lub komunikuje się z usługą czujników, eliminując ANR-y, które mogły zabić aplikację zanim zdąży narysować klatkę. Przycisk karty SD w przeglądarce gier pojawia się chwilę po starcie zamiast być brakującym lub opóźnionym. Nagrywanie mikrofonem w demach homebrew startuje i zatrzymuje niezawodnie, nawet po opuszczeniu i powrocie do aplikacji. Wizualny wygląd pasków statusu i nawigacyjnego pozostaje niezmieniony, ponieważ kolory motywu teraz odpowiadają temu, co wcześniej ustawiał kod runtime."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i obszary do obserwacji"
+    },
+    {
+      "type": "paragraph",
+      "text": "Autor przetestował na Galaxy A21 potwierdzając, że paski wyglądają identycznie, przycisk karty SD pojawia się po starcie, czujniki wyrejestrowują się przy zatrzymaniu i ponownie zarejestrują przy starcie, a demo mikrofonu poprawnie nagrywa i zatrzymuje się podczas przejść do ekranu głównego. Ponieważ listy czujników i pamięci są teraz wypełniane asynchronicznie, każdy kod odczytujący je natychmiast po `onCreate` musi obsłużyć krótkie okno, w którym są one nadal puste. Mutex wokół `g_additionalStorageDirs` oraz `HandlerThread` dla czujników serializują dostęp, więc warunki wyścigu powinny być minimalne, ale przyszłe zmiany w funkcjach zależnych od czujników powinny sprawdzać, czy czekają na zakończenie inicjalizacji wątku czujników."
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-ui-thread-anr-fixes",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Android Moves Theme, Storage, Mic and Sensor Work Off UI Thread",
+  "summary": "Four ANR triggers identified from Google Play reports are resolved by shifting theme color initialization, SD card discovery, microphone stream handling, and sensor registration to background threads.",
+  "heroAlt": "A PlayStation Portable console lying on a table next to an Android phone running an emulator",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "ANR",
+    "UI thread",
+    "emulator performance",
+    "sensor handling",
+    "microphone",
+    "SD card"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23524",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Why the UI thread was stalling on startup"
+    },
+    {
+      "type": "paragraph",
+      "text": "Google Play ANR reports showed four distinct operations blocking the main thread during `onCreate`. The app theme launched with a black navigation bar and default status bar color, forcing `updateSystemUiVisibility` to issue two binder calls to change them. `getSdCardPaths` ran `statfs` on every parent directory of each external files directory. Opening the Oboe microphone input stream happened on the UI thread when recording started. Finally, the first call to the sensor service to enumerate sensors could hang on slower devices. Each of these synchronous operations risked exceeding the 5-second ANR threshold."
+    },
+    {
+      "type": "heading",
+      "text": "How the work was moved to background threads"
+    },
+    {
+      "type": "paragraph",
+      "text": "The theme now declares the exact navigation and status bar colors in `styles.xml` so the first `updateSystemUiVisibility` call becomes a no-op. SD card paths are collected on a background thread and delivered via a message after startup; a new mutex protects the native storage list while the game browser recreates its views. Microphone start and stop requests are recorded as boolean flags (`wantInput`/`appliedInput`) and the existing audio control thread opens or closes the Oboe stream. Sensor manager acquisition, sensor enumeration, and listener registration/unregistration run sequentially on a dedicated `HandlerThread`, while sensor events continue to arrive on the main thread."
+    },
+    {
+      "type": "heading",
+      "text": "What players will notice on Android devices"
+    },
+    {
+      "type": "paragraph",
+      "text": "Startup no longer freezes while the emulator probes storage or talks to the sensor service, eliminating the ANRs that could kill the app before it draws a frame. The SD card button in the game browser appears shortly after launch instead of being missing or delayed. Microphone recording in homebrew demos starts and stops reliably, even after leaving and returning to the app. Visual appearance of the status and navigation bars is unchanged because the theme colors now match what the runtime code previously set."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and areas to watch"
+    },
+    {
+      "type": "paragraph",
+      "text": "The author tested on a Galaxy A21 confirming bars look identical, the SD card button appears post-startup, sensors unregister on stop and re-register on start, and the microphone demo records and stops correctly across home-screen transitions. Because the sensor and storage lists are now populated asynchronously, any code that reads them immediately after `onCreate` must handle the brief window where they are still empty. The mutex around `g_additionalStorageDirs` and the `HandlerThread` for sensors serialize access, so race conditions should be minimal, but future changes to sensor-dependent features should verify they wait for the sensor thread to finish initialization."
+    }
+  ]
+}

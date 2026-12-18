@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-gs-hw-alpha-discard-feedback-barriers",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Le rendu matériel GS de PCSX2 corrige le retour d'alpha discard avec des barrières",
+  "summary": "Le rendu matériel utilise désormais le retour pour l'alpha discard dans le rendu en deux passes AFAIL_RGB_ONLY, avec et sans récupération de framebuffer, résolvant une assertion qui faisait planter Battlefield 2: Modern Combat.",
+  "heroAlt": "Une console PlayStation 2 argentée avec une manette DualShock 2 posée dessus, photographiée sur une surface sombre.",
+  "searchKeywords": [
+    "PCSX2",
+    "rendu matériel GS",
+    "test alpha",
+    "alpha discard",
+    "boucle de retour",
+    "barrière",
+    "Battlefield 2 Modern Combat"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15327",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Une assertion bloquait un chemin de rendu valide"
+    },
+    {
+      "type": "paragraph",
+      "text": "La configuration de mélange à double source du rendu matériel contenait une assertion qui rejetait toute configuration nécessitant des barrières mémoire, même lorsque celles-ci étaient compatibles avec l'état de chevauchement des primitives actuel. Cela provoquait un plantage en version debug lorsque Battlefield 2: Modern Combat utilisait le mode d'échec alpha AFAIL_RGB_ONLY dans un scénario de rendu en deux passes. L'assertion traitait toutes les exigences de barrière comme incompatibles avec le mélange à double source, mais la contrainte réelle est plus étroite : le mélange à double source n'entre en conflit que lorsqu'une barrière complète est nécessaire, ou lorsqu'une seule barrière est nécessaire alors que les primitives peuvent chevaucher. La vérification précédente était donc trop conservatrice et empêchait une optimisation valide."
+    },
+    {
+      "type": "heading",
+      "text": "Une condition de barrière précise active le retour"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le correctif remplace l'assertion de barrière générale par une condition précise : le mélange à double source n'est désormais interdit que lorsque `require_full_barrier` est vrai, ou lorsque `require_one_barrier` est vrai et que le chevauchement des primitives n'est pas désactivé (`PRIM_OVERLAP_NO`). Cela correspond aux contraintes matérielles réelles et permet au rendu d'utiliser des boucles de retour pour l'alpha discard dans le rendu en deux passes AFAIL_RGB_ONLY, que la récupération de framebuffer soit active ou non. Auparavant, le retour n'était activé que lorsque la récupération de framebuffer était utilisée ; désormais, le même chemin fonctionne sans elle, élargissant les cas où le GPU peut résoudre le test alpha en interne au lieu de recourir au mélange logiciel."
+    },
+    {
+      "type": "heading",
+      "text": "Compatibilité et précision des jeux améliorées"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les joueurs ne rencontreront plus le plantage d'assertion dans Battlefield 2: Modern Combat lors de l'exécution d'une version debug, et le même correctif s'applique à tout autre titre qui repose sur AFAIL_RGB_ONLY avec un test alpha en deux passes. En maintenant l'alpha discard sur le GPU via le retour, l'émulateur évite un repli vers le mélange logiciel qui peut introduire des différences subtiles dans la précision et les performances du mélange. Ce changement rapproche également le comportement du rendu du pipeline réel de la PlayStation 2, où le test alpha et les opérations sur le framebuffer interagissent sans intervention du CPU."
+    },
+    {
+      "type": "heading",
+      "text": "La vérification se concentre sur le dump signalé"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'auteur de la pull request a fourni un dump GS de Battlefield 2: Modern Combat (SLUS-21026) comme cas de test principal. La vérification consiste à charger ce dump dans une version debug et à confirmer que l'assertion dans `SetupDualSourceBlend` ne se déclenche plus. Aucune autre régression spécifique n'est mentionnée, mais l'assertion modifiée touche un chemin de mélange central, donc les développeurs devraient surveiller d'éventuels nouveaux artefacts de mélange dans les jeux qui utilisent intensivement le mélange à double source avec des barrières mémoire. Le changement est strictement limité au chemin de code AFAIL_RGB_ONLY en deux passes et ne modifie pas les autres modes d'échec alpha."
+    }
+  ]
+}

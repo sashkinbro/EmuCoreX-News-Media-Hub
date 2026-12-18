@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-ui-thread-anr-fixes",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Android verschiebt Theme, Speicher, Mikrofon- und Sensor-Arbeit vom UI-Thread",
+  "summary": "Vier ANR-Auslöser, die aus Google Play-Berichten identifiziert wurden, werden behoben, indem die Initialisierung der Theme-Farben, die SD-Karten-Erkennung, die Mikrofon-Stream-Verarbeitung und die Sensor-Registrierung auf Hintergrund-Threads verlagert werden.",
+  "heroAlt": "Eine PlayStation Portable-Konsole liegt auf einem Tisch neben einem Android-Handy, auf dem ein Emulator läuft",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "ANR",
+    "UI-Thread",
+    "Emulator-Leistung",
+    "Sensor-Verarbeitung",
+    "Mikrofon",
+    "SD-Karte"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23524",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Warum der UI-Thread beim Start blockierte"
+    },
+    {
+      "type": "paragraph",
+      "text": "Google Play ANR-Berichte zeigten vier verschiedene Operationen, die den Haupt-Thread während `onCreate` blockierten. Das App-Theme startete mit einer schwarzen Navigationsleiste und der Standard-Farbe der Statusleiste, was `updateSystemUiVisibility` zwang, zwei Binder-Aufrufe auszugeben, um sie zu ändern. `getSdCardPaths` führte `statfs` für jedes übergeordnete Verzeichnis jedes externen Dateiverzeichnisses aus. Das Öffnen des Oboe-Mikrofon-Eingabestreams erfolgte auf dem UI-Thread, wenn die Aufnahme begann. Schließlich konnte der erste Aufruf des Sensor-Dienstes zum Aufzählen der Sensoren auf langsameren Geräten hängenbleiben. Jeder dieser synchronen Vorgänge riskierte, den 5-Sekunden-ANR-Schwellenwert zu überschreiten."
+    },
+    {
+      "type": "heading",
+      "text": "Wie die Arbeit auf Hintergrund-Threads verlagert wurde"
+    },
+    {
+      "type": "paragraph",
+      "text": "Das Theme deklariert nun die exakten Farben der Navigations- und Statusleiste in `styles.xml`, sodass der erste `updateSystemUiVisibility`-Aufruf zu einem No-Op wird. SD-Karten-Pfade werden auf einem Hintergrund-Thread gesammelt und nach dem Start über eine Nachricht zugestellt; ein neuer Mutex schützt die native Speicherliste, während der Spiel-Browser seine Ansichten neu erstellt. Mikrofon-Start- und Stopp-Anfragen werden als boolesche Flags (`wantInput`/`appliedInput`) aufgezeichnet, und der bestehende Audio-Control-Thread öffnet oder schließt den Oboe-Stream. Die Akquise des Sensor-Managers, die Sensor-Aufzählung und die Listener-Registrierung/-Abmeldung laufen sequenziell auf einem dedizierten `HandlerThread`, während Sensor-Ereignisse weiterhin auf dem Haupt-Thread eintreffen."
+    },
+    {
+      "type": "heading",
+      "text": "Was Spieler auf Android-Geräten bemerken werden"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Start friert nicht mehr ein, während der Emulator den Speicher prüft oder mit dem Sensor-Dienst kommuniziert, wodurch die ANRs beseitigt werden, die die App töten konnten, bevor sie einen Frame zeichnete. Der SD-Karten-Button im Spiel-Browser erscheint kurz nach dem Start, anstatt zu fehlen oder verzögert zu sein. Mikrofon-Aufnahmen in Homebrew-Demos starten und stoppen zuverlässig, auch nach dem Verlassen und Zurückkehren zur App. Die visuelle Erscheinung der Status- und Navigationsleisten ist unverändert, da die Theme-Farben nun mit dem übereinstimmen, was der Laufzeit-Code zuvor setzte."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikation und Bereiche, die zu beachten sind"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Autor testete auf einem Galaxy A21 und bestätigte, dass die Leisten identisch aussehen, der SD-Karten-Button nach dem Start erscheint, Sensoren beim Stopp abgemeldet und beim Start erneut registriert werden, und die Mikrofon-Demo korrekt über Home-Bildschirm-Übergänge hinweg aufnimmt und stoppt. Da die Sensor- und Speicherlisten nun asynchron befüllt werden, muss jeder Code, der sie unmittelbar nach `onCreate` liest, das kurze Zeitfenster behandeln, in dem sie noch leer sind. Der Mutex um `g_additionalStorageDirs` und der `HandlerThread` für Sensoren serialisieren den Zugriff, sodass Race Conditions minimal sein sollten, aber zukünftige Änderungen an sensorabhängigen Funktionen sollten prüfen, ob sie warten, bis der Sensor-Thread die Initialisierung abgeschlossen hat."
+    }
+  ]
+}

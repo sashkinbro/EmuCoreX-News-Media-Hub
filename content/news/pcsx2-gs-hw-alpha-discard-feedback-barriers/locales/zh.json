@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-gs-hw-alpha-discard-feedback-barriers",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 GS 硬件渲染器修复带屏障的 Alpha 丢弃反馈",
+  "summary": "硬件渲染器现在在 AFAIL_RGB_ONLY 双通道渲染中使用反馈进行 Alpha 丢弃，无论是否启用帧缓冲区获取，解决了导致《战地 2：现代战斗》崩溃的断言问题。",
+  "heroAlt": "一台银色 PlayStation 2 主机，上面放着一个 DualShock 2 手柄，拍摄于深色表面上。",
+  "searchKeywords": [
+    "PCSX2",
+    "GS 硬件渲染器",
+    "Alpha 测试",
+    "Alpha 丢弃",
+    "反馈循环",
+    "屏障",
+    "Battlefield 2 Modern Combat",
+    "战地 2：现代战斗"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 拉取请求 #15327",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "断言阻塞了有效的渲染路径"
+    },
+    {
+      "type": "paragraph",
+      "text": "硬件渲染器的双源混合设置包含一个断言，它会拒绝任何需要内存屏障的配置，即使这些屏障与当前的图元重叠状态兼容。当《战地 2：现代战斗》在双通道渲染场景中使用 AFAIL_RGB_ONLY Alpha 失败模式时，这导致了调试版本崩溃。该断言将所有屏障要求视为与双源混合不兼容，但实际约束更为狭窄：双源混合仅在需要完整屏障时，或在需要单个屏障且图元可能重叠时才会冲突。因此之前的检查过于保守，阻止了一个有效的优化。"
+    },
+    {
+      "type": "heading",
+      "text": "精确的屏障条件启用反馈"
+    },
+    {
+      "type": "paragraph",
+      "text": "该修复将笼统的屏障断言替换为精确条件：仅当 `require_full_barrier` 为真，或当 `require_one_barrier` 为真且图元重叠未被禁用（`PRIM_OVERLAP_NO`）时，才禁止双源混合。这符合实际硬件约束，并允许渲染器在 AFAIL_RGB_ONLY 双通道渲染中使用反馈循环进行 Alpha 丢弃，无论帧缓冲区获取是否处于激活状态。以前仅在使用帧缓冲区获取时才启用反馈；现在无需帧缓冲区获取也能走同一路径，扩展了 GPU 内部解决 Alpha 测试而非回退到软件混合的情况。"
+    },
+    {
+      "type": "heading",
+      "text": "游戏兼容性与准确性得到提升"
+    },
+    {
+      "type": "paragraph",
+      "text": "玩家在运行调试版本时将不再遇到《战地 2：现代战斗》的断言崩溃，同样的修复也适用于任何其他依赖 AFAIL_RGB_ONLY 进行双通道 Alpha 测试的标题。通过反馈将 Alpha 丢弃保留在 GPU 上，模拟器避免了可能引入混合精度和性能细微差异的软件混合回退。该变更还使渲染器的行为更接近 PlayStation 2 的实际流水线，其中 Alpha 测试和帧缓冲区操作无需 CPU 干预即可交互。"
+    },
+    {
+      "type": "heading",
+      "text": "验证聚焦于报告的转储"
+    },
+    {
+      "type": "paragraph",
+      "text": "拉取请求作者提供了来自《战地 2：现代战斗》（SLUS-21026）的 GS 转储作为主要测试用例。验证包括在调试版本中加载该转储，并确认 `SetupDualSourceBlend` 中的断言不再触发。未提及其他特定回归，但修改后的断言涉及核心混合路径，因此开发者应留意大量使用带内存屏障的双源混合的游戏中是否出现新的混合伪影。该变更仅限于 AFAIL_RGB_ONLY 双通道路径，不改变其他 Alpha 失败模式。"
+    }
+  ]
+}

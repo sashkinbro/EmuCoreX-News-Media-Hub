@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-gs-hw-alpha-discard-feedback-barriers",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "El renderizador de hardware GS de PCSX2 corrige la retroalimentación de descarte alfa con barreras",
+  "summary": "El renderizador de hardware ahora usa retroalimentación para el descarte alfa en el renderizado de dos pasadas AFAIL_RGB_ONLY tanto con como sin captura de framebuffer, resolviendo una aserción que provocaba un fallo en Battlefield 2: Modern Combat.",
+  "heroAlt": "Una consola PlayStation 2 plateada con un control DualShock 2 apoyado encima, fotografiada sobre una superficie oscura.",
+  "searchKeywords": [
+    "PCSX2",
+    "renderizador de hardware GS",
+    "prueba alfa",
+    "descarte alfa",
+    "bucle de retroalimentación",
+    "barrera",
+    "Battlefield 2 Modern Combat"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15327",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La aserción bloqueaba una ruta de renderizado válida"
+    },
+    {
+      "type": "paragraph",
+      "text": "La configuración de mezcla de doble fuente del renderizador de hardware contenía una aserción que rechazaba cualquier configuración que requiriera barreras de memoria, incluso cuando esas barreras eran compatibles con el estado actual de superposición de primitivas. Esto provocaba un fallo en la compilación de depuración cuando Battlefield 2: Modern Combat usaba el modo de fallo alfa AFAIL_RGB_ONLY en un escenario de renderizado de dos pasadas. La aserción trataba todos los requisitos de barrera como incompatibles con la mezcla de doble fuente, pero la restricción real es más estrecha: la mezcla de doble fuente solo entra en conflicto cuando se necesita una barrera completa, o cuando se necesita una sola barrera mientras las primitivas pueden superponerse. Por lo tanto, la comprobación anterior era demasiado conservadora y impedía una optimización válida."
+    },
+    {
+      "type": "heading",
+      "text": "Una condición de barrera precisa habilita la retroalimentación"
+    },
+    {
+      "type": "paragraph",
+      "text": "La corrección reemplaza la aserción general de barrera con una condición precisa: la mezcla de doble fuente ahora solo está prohibida cuando `require_full_barrier` es true, o cuando `require_one_barrier` es true y la superposición de primitivas no está deshabilitada (`PRIM_OVERLAP_NO`). Esto coincide con las restricciones reales del hardware y permite al renderizador usar bucles de retroalimentación para el descarte alfa en el renderizado de dos pasadas AFAIL_RGB_ONLY independientemente de si la captura del framebuffer está activa. Anteriormente, la retroalimentación solo se habilitaba cuando se usaba la captura del framebuffer; ahora el mismo camino funciona sin ella, ampliando los casos en los que la GPU puede resolver la prueba alfa internamente en lugar de recurrir a la mezcla por software."
+    },
+    {
+      "type": "heading",
+      "text": "Compatibilidad y precisión del juego mejoradas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Los jugadores ya no encontrarán el fallo por aserción en Battlefield 2: Modern Combat al ejecutar una compilación de depuración, y la misma corrección se aplica a cualquier otro título que dependa de AFAIL_RGB_ONLY con prueba alfa de dos pasadas. Al mantener el descarte alfa en la GPU mediante retroalimentación, el emulador evita un respaldo de mezcla por software que puede introducir diferencias sutiles en la precisión y el rendimiento de la mezcla. El cambio también acerca el comportamiento del renderizador al pipeline real de PlayStation 2, donde la prueba alfa y las operaciones de framebuffer interactúan sin intervención de la CPU."
+    },
+    {
+      "type": "heading",
+      "text": "La verificación se centra en el volcado reportado"
+    },
+    {
+      "type": "paragraph",
+      "text": "El autor de la solicitud de extracción proporcionó un volcado GS de Battlefield 2: Modern Combat (SLUS-21026) como caso de prueba principal. La verificación consiste en cargar ese volcado en una compilación de depuración y confirmar que la aserción en `SetupDualSourceBlend` ya no se dispara. No se mencionan otras regresiones específicas, pero la aserción modificada afecta una ruta de mezcla central, por lo que los desarrolladores deben estar atentos a cualquier nuevo artefacto de mezcla en juegos que usen intensivamente la mezcla de doble fuente con barreras de memoria. El cambio se limita estrictamente al camino de código de dos pasadas AFAIL_RGB_ONLY y no altera otros modos de fallo alfa."
+    }
+  ]
+}

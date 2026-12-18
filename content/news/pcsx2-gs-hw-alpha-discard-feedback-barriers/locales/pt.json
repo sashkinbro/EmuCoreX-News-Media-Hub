@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-gs-hw-alpha-discard-feedback-barriers",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Renderizador de Hardware GS do PCSX2 Corrige Feedback de Descarte Alfa com Barreiras",
+  "summary": "O renderizador de hardware agora usa feedback para descarte alfa na renderização de duas passagens AFAIL_RGB_ONLY tanto com quanto sem busca de framebuffer, resolvendo uma asserção que causava falha no Battlefield 2: Modern Combat.",
+  "heroAlt": "Um console PlayStation 2 prateado com um controle DualShock 2 repousando sobre ele, fotografado sobre uma superfície escura.",
+  "searchKeywords": [
+    "PCSX2",
+    "renderizador de hardware GS",
+    "teste alfa",
+    "descarte alfa",
+    "loop de feedback",
+    "barreira",
+    "Battlefield 2 Modern Combat"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Pull request #15327 do PCSX2",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Asserção bloqueava caminho de renderização válido"
+    },
+    {
+      "type": "paragraph",
+      "text": "A configuração de mesclagem de fonte dupla do renderizador de hardware continha uma asserção que rejeitava qualquer configuração que exigisse barreiras de memória, mesmo quando essas barreiras eram compatíveis com o estado atual de sobreposição de primitivas. Isso causava uma falha na compilação de depuração quando Battlefield 2: Modern Combat usava o modo de falha alfa AFAIL_RGB_ONLY em um cenário de renderização de duas passagens. A asserção tratava todos os requisitos de barreira como incompatíveis com a mesclagem de fonte dupla, mas a restrição real é mais estreita: a mesclagem de fonte dupla só entra em conflito quando uma barreira completa é necessária, ou quando uma única barreira é necessária enquanto as primitivas podem se sobrepor. A verificação anterior era, portanto, muito conservadora e impedia uma otimização válida."
+    },
+    {
+      "type": "heading",
+      "text": "Condição precisa de barreira habilita feedback"
+    },
+    {
+      "type": "paragraph",
+      "text": "A correção substitui a asserção geral de barreira por uma condição precisa: a mesclagem de fonte dupla agora só é proibida quando `require_full_barrier` é verdadeiro, ou quando `require_one_barrier` é verdadeiro e a sobreposição de primitivas não está desabilitada (`PRIM_OVERLAP_NO`). Isso corresponde às restrições reais do hardware e permite que o renderizador use loops de feedback para descarte alfa na renderização de duas passagens AFAIL_RGB_ONLY independentemente de a busca de framebuffer estar ativa. Anteriormente, o feedback só era habilitado quando a busca de framebuffer era usada; agora o mesmo caminho funciona sem ela, expandindo os casos em que a GPU pode resolver o teste alfa internamente em vez de recorrer à mesclagem por software."
+    },
+    {
+      "type": "heading",
+      "text": "Compatibilidade e precisão dos jogos melhoradas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Os jogadores não encontrarão mais a falha de asserção no Battlefield 2: Modern Combat ao executar uma compilação de depuração, e a mesma correção se aplica a qualquer outro título que dependa de AFAIL_RGB_ONLY com teste alfa de duas passagens. Ao manter o descarte alfa na GPU por meio de feedback, o emulador evita um fallback de mesclagem por software que pode introduzir diferenças sutis na precisão e no desempenho da mesclagem. A mudança também aproxima o comportamento do renderizador do pipeline real do PlayStation 2, onde o teste alfa e as operações de framebuffer interagem sem intervenção da CPU."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação foca no dump relatado"
+    },
+    {
+      "type": "paragraph",
+      "text": "O autor do pull request forneceu um dump GS do Battlefield 2: Modern Combat (SLUS-21026) como caso de teste principal. A verificação consiste em carregar esse dump em uma compilação de depuração e confirmar que a asserção em `SetupDualSourceBlend` não é mais acionada. Nenhuma outra regressão específica é mencionada, mas a asserção modificada toca um caminho central de mesclagem, então os desenvolvedores devem ficar atentos a quaisquer novos artefatos de mesclagem em jogos que usam intensivamente mesclagem de fonte dupla com barreiras de memória. A mudança tem escopo restrito ao caminho de código de duas passagens AFAIL_RGB_ONLY e não altera outros modos de falha alfa."
+    }
+  ]
+}

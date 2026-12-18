@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-ui-thread-anr-fixes",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Android traslada el tema, almacenamiento, micrófono y trabajo de sensores fuera del hilo de UI",
+  "summary": "Cuatro desencadenantes de ANR identificados a partir de informes de Google Play se resuelven desplazando la inicialización del color del tema, el descubrimiento de la tarjeta SD, el manejo del flujo del micrófono y el registro de sensores a hilos en segundo plano.",
+  "heroAlt": "Una consola PlayStation Portable sobre una mesa junto a un teléfono Android ejecutando un emulador",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "ANR",
+    "hilo de UI",
+    "rendimiento del emulador",
+    "manejo de sensores",
+    "micrófono",
+    "tarjeta SD"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP solicitud de extracción #23524",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Por qué el hilo de UI se bloqueaba al inicio"
+    },
+    {
+      "type": "paragraph",
+      "text": "Los informes de ANR de Google Play mostraron cuatro operaciones distintas que bloqueaban el hilo principal durante `onCreate`. El tema de la aplicación se iniciaba con una barra de navegación negra y el color predeterminado de la barra de estado, lo que obligaba a `updateSystemUiVisibility` a realizar dos llamadas de binder para cambiarlas. `getSdCardPaths` ejecutaba `statfs` en cada directorio padre de cada directorio de archivos externos. La apertura del flujo de entrada del micrófono Oboe ocurría en el hilo de UI cuando comenzaba la grabación. Finalmente, la primera llamada al servicio de sensores para enumerar sensores podía bloquearse en dispositivos más lentos. Cada una de estas operaciones síncronas corría el riesgo de superar el umbral de ANR de 5 segundos."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo se trasladó el trabajo a hilos en segundo plano"
+    },
+    {
+      "type": "paragraph",
+      "text": "El tema ahora declara los colores exactos de la barra de navegación y la barra de estado en `styles.xml`, de modo que la primera llamada a `updateSystemUiVisibility` se convierte en una no-op. Las rutas de la tarjeta SD se recopilan en un hilo en segundo plano y se entregan mediante un mensaje después del inicio; un nuevo mutex protege la lista de almacenamiento nativo mientras el navegador de juegos recrea sus vistas. Las solicitudes de inicio y detención del micrófono se registran como banderas booleanas (`wantInput`/`appliedInput`) y el hilo de control de audio existente abre o cierra el flujo Oboe. La adquisición del administrador de sensores, la enumeración de sensores y el registro/cancelación de registro de escuchas se ejecutan secuencialmente en un `HandlerThread` dedicado, mientras que los eventos de sensores continúan llegando al hilo principal."
+    },
+    {
+      "type": "heading",
+      "text": "Qué notarán los jugadores en dispositivos Android"
+    },
+    {
+      "type": "paragraph",
+      "text": "El inicio ya no se congela mientras el emulador sondea el almacenamiento o se comunica con el servicio de sensores, eliminando los ANR que podían cerrar la aplicación antes de dibujar un fotograma. El botón de tarjeta SD en el navegador de juegos aparece poco después del lanzamiento en lugar de estar ausente o retrasado. La grabación del micrófono en demos homebrew inicia y se detiene de forma fiable, incluso al salir y volver a la aplicación. La apariencia visual de las barras de estado y navegación no cambia porque los colores del tema ahora coinciden con los que el código de tiempo de ejecución establecía anteriormente."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y aspectos a vigilar"
+    },
+    {
+      "type": "paragraph",
+      "text": "El autor probó en un Galaxy A21 confirmando que las barras se ven idénticas, el botón de tarjeta SD aparece después del inicio, los sensores se anulan al detenerse y se registran nuevamente al iniciarse, y la demo del micrófono graba y se detiene correctamente durante las transiciones a la pantalla de inicio. Dado que las listas de sensores y almacenamiento ahora se poblan de forma asíncrona, cualquier código que las lea inmediatamente después de `onCreate` debe manejar la breve ventana en la que aún están vacías. El mutex alrededor de `g_additionalStorageDirs` y el `HandlerThread` para sensores serializan el acceso, por lo que las condiciones de carrera deberían ser mínimas, pero los futuros cambios en funciones dependientes de sensores deben verificar que esperen a que el hilo de sensores termine la inicialización."
+    }
+  ]
+}

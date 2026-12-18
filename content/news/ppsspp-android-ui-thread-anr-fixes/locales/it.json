@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-ui-thread-anr-fixes",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Android sposta tema, storage, microfono e sensori fuori dal thread UI",
+  "summary": "Quattro trigger ANR identificati dai report di Google Play vengono risolti spostando l'inizializzazione dei colori del tema, la scoperta della scheda SD, la gestione dello stream del microfono e la registrazione dei sensori su thread in background.",
+  "heroAlt": "Una console PlayStation Portable su un tavolo accanto a un telefono Android che esegue un emulatore",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "ANR",
+    "thread UI",
+    "prestazioni emulatore",
+    "gestione sensori",
+    "microfono",
+    "scheda SD"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23524",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Perché il thread UI si bloccava all'avvio"
+    },
+    {
+      "type": "paragraph",
+      "text": "I report ANR di Google Play mostravano quattro operazioni distinte che bloccavano il thread principale durante `onCreate`. Il tema dell'app veniva avviato con una barra di navigazione nera e il colore predefinito della barra di stato, costringendo `updateSystemUiVisibility` a emettere due chiamate binder per modificarli. `getSdCardPaths` eseguiva `statfs` su ogni directory padre di ciascuna directory dei file esterni. L'apertura dello stream di input del microfono Oboe avveniva sul thread UI quando iniziava la registrazione. Infine, la prima chiamata al servizio dei sensori per enumerare i sensori poteva bloccarsi sui dispositivi più lenti. Ognuna di queste operazioni sincrone rischiava di superare la soglia ANR di 5 secondi."
+    },
+    {
+      "type": "heading",
+      "text": "Come il lavoro è stato spostato sui thread in background"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il tema ora dichiara i colori esatti della barra di navigazione e della barra di stato in `styles.xml` in modo che la prima chiamata a `updateSystemUiVisibility` diventi un no-op. I percorsi delle schede SD vengono raccolti su un thread in background e consegnati tramite un messaggio dopo l'avvio; un nuovo mutex protegge l'elenco di storage nativo mentre il browser dei giochi ricrea le sue viste. Le richieste di avvio e arresto del microfono vengono registrate come flag booleani (`wantInput`/`appliedInput`) e il thread di controllo audio esistente apre o chiude lo stream Oboe. L'acquisizione del gestore dei sensori, l'enumerazione dei sensori e la registrazione/annullamento della registrazione degli listener vengono eseguiti in sequenza su un `HandlerThread` dedicato, mentre gli eventi dei sensori continuano ad arrivare sul thread principale."
+    },
+    {
+      "type": "heading",
+      "text": "Cosa noteranno i giocatori sui dispositivi Android"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'avvio non si blocca più mentre l'emulatore esamina lo storage o comunica con il servizio dei sensori, eliminando gli ANR che potevano terminare l'app prima che disegnasse un frame. Il pulsante della scheda SD nel browser dei giochi appare poco dopo l'avvio invece di essere assente o ritardato. La registrazione del microfono nelle demo homebrew inizia e si arresta in modo affidabile, anche dopo aver lasciato e essere tornati all'app. L'aspetto visivo delle barre di stato e di navigazione è invariato perché i colori del tema ora corrispondono a quelli impostati precedentemente dal codice di runtime."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e aree da monitorare"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'autore ha testato su un Galaxy A21 confermando che le barre appaiono identiche, il pulsante della scheda SD appare dopo l'avvio, i sensori si deregistrano all'arresto e si registrano di nuovo all'avvio, e la demo del microfono registra e si arresta correttamente durante le transizioni dalla schermata principale. Poiché gli elenchi dei sensori e dello storage vengono ora popolati in modo asincrono, qualsiasi codice che li legga immediatamente dopo `onCreate` deve gestire la breve finestra in cui sono ancora vuoti. Il mutex attorno a `g_additionalStorageDirs` e l'`HandlerThread` per i sensori serializzano l'accesso, quindi le race condition dovrebbero essere minime, ma future modifiche alle funzionalità dipendenti dai sensori dovrebbero verificare che attendano il completamento dell'inizializzazione del thread dei sensori."
+    }
+  ]
+}

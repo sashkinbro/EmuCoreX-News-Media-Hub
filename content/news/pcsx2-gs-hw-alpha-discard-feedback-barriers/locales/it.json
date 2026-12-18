@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-gs-hw-alpha-discard-feedback-barriers",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Il renderer hardware GS di PCSX2 corregge il feedback di scarto alpha con le barriere",
+  "summary": "Il renderer hardware ora utilizza il feedback per lo scarto alpha nel rendering a due passaggi AFAIL_RGB_ONLY sia con che senza framebuffer fetch, risolvendo un'asserzione che faceva crashare Battlefield 2: Modern Combat.",
+  "heroAlt": "Una console PlayStation 2 argentata con un controller DualShock 2 appoggiato sopra, fotografata su una superficie scura.",
+  "searchKeywords": [
+    "PCSX2",
+    "renderer hardware GS",
+    "test alpha",
+    "scarto alpha",
+    "ciclo di feedback",
+    "barriera",
+    "Battlefield 2 Modern Combat"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "Pull request PCSX2 #15327",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "L'asserzione bloccava un percorso di rendering valido"
+    },
+    {
+      "type": "paragraph",
+      "text": "La configurazione di blending a doppia sorgente del renderer hardware conteneva un'asserzione che rifiutava qualsiasi configurazione che richiedesse barriere di memoria, anche quando queste erano compatibili con lo stato di sovrapposizione delle primitive corrente. Ciò causava un crash in una build di debug quando Battlefield 2: Modern Combat utilizzava la modalità di fallimento alpha AFAIL_RGB_ONLY in uno scenario di rendering a due passaggi. L'asserzione trattava tutti i requisiti di barriera come incompatibili con il blending a doppia sorgente, ma il vincolo reale è più ristretto: il blending a doppia sorgente confligge solo quando è necessaria una barriera completa, o quando è necessaria una singola barriera mentre le primitive possono sovrapporsi. Il controllo precedente era quindi troppo conservativo e impediva un'ottimizzazione valida."
+    },
+    {
+      "type": "heading",
+      "text": "Una condizione di barriera precisa abilita il feedback"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correzione sostituisce l'asserzione generica sulle barriere con una condizione precisa: il blending a doppia sorgente è ora vietato solo quando `require_full_barrier` è true, oppure quando `require_one_barrier` è true e la sovrapposizione delle primitive non è disabilitata (`PRIM_OVERLAP_NO`). Questo corrisponde ai vincoli hardware reali e permette al renderer di utilizzare cicli di feedback per lo scarto alpha nel rendering a due passaggi AFAIL_RGB_ONLY indipendentemente dal fatto che il framebuffer fetch sia attivo. In precedenza il feedback era abilitato solo quando si usava il framebuffer fetch; ora lo stesso percorso funziona senza di esso, ampliando i casi in cui la GPU può risolvere internamente il test alpha invece di ricorrere al blending software."
+    },
+    {
+      "type": "heading",
+      "text": "Compatibilità e accuratezza dei giochi migliorate"
+    },
+    {
+      "type": "paragraph",
+      "text": "I giocatori non incontreranno più il crash dell'asserzione in Battlefield 2: Modern Combat durante l'esecuzione di una build di debug, e la stessa correzione si applica a qualsiasi altro titolo che si basi su AFAIL_RGB_ONLY con test alpha a due passaggi. Mantenendo lo scarto alpha sulla GPU tramite feedback, l'emulatore evita un fallback al blending software che può introdurre sottili differenze nella precisione e nelle prestazioni del blending. La modifica avvicina anche il comportamento del renderer alla pipeline reale della PlayStation 2, dove il test alpha e le operazioni sul framebuffer interagiscono senza intervento della CPU."
+    },
+    {
+      "type": "heading",
+      "text": "La verifica si concentra sul dump segnalato"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'autore della pull request ha fornito un dump GS di Battlefield 2: Modern Combat (SLUS-21026) come caso di test principale. La verifica consiste nel caricare quel dump in una build di debug e confermare che l'asserzione in `SetupDualSourceBlend` non viene più attivata. Non sono menzionate altre regressioni specifiche, ma l'asserzione modificata tocca un percorso di blending fondamentale, quindi gli sviluppatori dovrebbero monitorare eventuali nuovi artefatti di blending in giochi che fanno un uso intensivo del blending a doppia sorgente con barriere di memoria. La modifica ha un ambito ristretto al percorso di codice a due passaggi AFAIL_RGB_ONLY e non altera altre modalità di fallimento alpha."
+    }
+  ]
+}

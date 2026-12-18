@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-ui-thread-anr-fixes",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Android 将主题、存储、麦克风和传感器工作移出 UI 线程",
+  "summary": "通过将主题颜色初始化、SD 卡发现、麦克风流处理和传感器注册移至后台线程，解决了从 Google Play 报告中识别出的四个 ANR 触发因素。",
+  "heroAlt": "一台 PlayStation Portable 掌机放在桌子上，旁边是一台运行模拟器的 Android 手机",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "ANR",
+    "UI 线程",
+    "模拟器性能",
+    "传感器处理",
+    "麦克风",
+    "SD 卡"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP 拉取请求 #23524",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "为什么 UI 线程在启动时会停滞"
+    },
+    {
+      "type": "paragraph",
+      "text": "Google Play ANR 报告显示，在 `onCreate` 期间有四个不同的操作阻塞了主线程。应用主题启动时带有黑色导航栏和默认状态栏颜色，迫使 `updateSystemUiVisibility` 发出两次 binder 调用来更改它们。`getSdCardPaths` 在每个外部文件目录的每个父目录上运行 `statfs`。录制开始时，在 UI 线程上打开 Oboe 麦克风输入流。最后，首次调用传感器服务以枚举传感器可能会在较慢的设备上挂起。这些同步操作中的每一个都有可能超过 5 秒的 ANR 阈值。"
+    },
+    {
+      "type": "heading",
+      "text": "如何将工作移至后台线程"
+    },
+    {
+      "type": "paragraph",
+      "text": "主题现在在 `styles.xml` 中声明确切的导航栏和状态栏颜色，使得首次 `updateSystemUiVisibility` 调用变为无操作。SD 卡路径在后台线程上收集，并在启动后通过消息传递；一个新的互斥锁在游戏浏览器重新创建其视图时保护原生存储列表。麦克风启动和停止请求被记录为布尔标志（`wantInput`/`appliedInput`），现有的音频控制线程打开或关闭 Oboe 流。传感器管理器获取、传感器枚举以及监听器注册/注销在专用的 `HandlerThread` 上按顺序运行，而传感器事件继续在主线程上到达。"
+    },
+    {
+      "type": "heading",
+      "text": "玩家在 Android 设备上将注意到什么"
+    },
+    {
+      "type": "paragraph",
+      "text": "启动时不再因模拟器探测存储或与传感器服务通信而冻结，消除了可能在应用绘制帧之前杀死应用的 ANR。游戏浏览器中的 SD 卡按钮在启动后不久出现，而不是缺失或延迟。自制演示中的麦克风录制可靠地开始和停止，即使在离开并返回应用后也是如此。状态栏和导航栏的视觉外观保持不变，因为主题颜色现在与运行时代码之前设置的颜色相匹配。"
+    },
+    {
+      "type": "heading",
+      "text": "验证和需关注的领域"
+    },
+    {
+      "type": "paragraph",
+      "text": "作者在 Galaxy A21 上测试，确认栏外观相同，SD 卡按钮在启动后出现，传感器在停止时注销并在启动时重新注册，麦克风演示在主屏幕切换时正确录制和停止。由于传感器和存储列表现在是异步填充的，任何在 `onCreate` 后立即读取它们的代码都必须处理它们仍为空的短暂窗口。`g_additionalStorageDirs` 周围的互斥锁和用于传感器的 `HandlerThread` 序列化访问，因此竞争条件应极少，但未来对依赖传感器的功能的更改应验证它们是否等待传感器线程完成初始化。"
+    }
+  ]
+}

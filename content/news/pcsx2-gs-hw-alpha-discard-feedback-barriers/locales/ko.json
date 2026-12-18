@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-gs-hw-alpha-discard-feedback-barriers",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 GS 하드웨어 렌더러, 배리어를 이용한 알파 디스카드 피드백 수정",
+  "summary": "이제 하드웨어 렌더러는 프레임버퍼 페치 사용 여부와 관계없이 AFAIL_RGB_ONLY 투패스 렌더링에서 알파 디스카드에 피드백을 사용하며, Battlefield 2: Modern Combat을 충돌시킨 어설션을 해결했습니다.",
+  "heroAlt": "어두운 표면 위에 은색 PlayStation 2 콘솔과 그 위에 놓인 DualShock 2 컨트롤러가 촬영된 사진.",
+  "searchKeywords": [
+    "PCSX2",
+    "GS 하드웨어 렌더러",
+    "알파 테스트",
+    "알파 디스카드",
+    "피드백 루프",
+    "배리어",
+    "Battlefield 2: Modern Combat"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "graphics": "그래픽스"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15327",
+    "implementation": "패치 및 리뷰"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "어설션이 유효한 렌더링 경로를 차단했습니다."
+    },
+    {
+      "type": "paragraph",
+      "text": "하드웨어 렌더러의 듀얼 소스 블렌딩 설정에는 현재 프리미티브 오버랩 상태와 호환되는 경우에도 메모리 배리어를 필요로 하는 모든 구성을 거부하는 어설션이 포함되어 있었습니다. 이로 인해 Battlefield 2: Modern Combat이 투패스 렌더링 시나리오에서 AFAIL_RGB_ONLY 알파 실패 모드를 사용할 때 디버그 빌드에서 충돌이 발생했습니다. 이 어설션은 모든 배리어 요구사항을 듀얼 소스 블렌딩과 호환되지 않는 것으로 간주했지만, 실제 제약은 더 좁습니다: 듀얼 소스 블렌딩은 전체 배리어가 필요하거나, 프리미티브가 오버랩될 수 있는 상태에서 단일 배리어가 필요할 때만 충돌합니다. 따라서 이전 검사는 지나치게 보수적이어서 유효한 최적화를 막았습니다."
+    },
+    {
+      "type": "heading",
+      "text": "정확한 배리어 조건으로 피드백 활성화"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 수정은 포괄적인 배리어 어설션을 정확한 조건으로 대체합니다: 이제 듀얼 소스 블렌딩은 `require_full_barrier`가 true이거나, `require_one_barrier`가 true이면서 프리미티브 오버랩이 비활성화되지 않은 경우(`PRIM_OVERLAP_NO`가 아닌 경우)에만 금지됩니다. 이는 실제 하드웨어 제약과 일치하며, 프레임버퍼 페치 활성화 여부와 관계없이 렌더러가 AFAIL_RGB_ONLY 투패스 렌더링에서 알파 디스카드에 피드백 루프를 사용할 수 있게 합니다. 이전에는 프레임버퍼 페치가 사용될 때만 피드백이 활성화되었으나, 이제 동일한 경로가 없이도 작동하여 GPU가 소프트웨어 블렌딩으로 폴백하는 대신 내부적으로 알파 테스트를 해결할 수 있는 경우가 늘어났습니다."
+    },
+    {
+      "type": "heading",
+      "text": "게임 호환성과 정확도 향상"
+    },
+    {
+      "type": "paragraph",
+      "text": "이제 플레이어는 디버그 빌드 실행 시 Battlefield 2: Modern Combat에서 어설션 충돌을 겪지 않으며, 동일한 수정 사항이 투패스 알파 테스팅에 AFAIL_RGB_ONLY를 의존하는 다른 모든 타이틀에도 적용됩니다. 피드백을 통해 알파 디스카드를 GPU에 유지함으로써, 에뮬레이터는 블렌딩 정밀도와 성능에 미세한 차이를 초래할 수 있는 소프트웨어 블렌딩 폴백을 피합니다. 이 변경은 또한 알파 테스팅과 프레임버퍼 연산이 CPU 개입 없이 상호작용하는 PlayStation 2의 실제 파이프라인에 렌더러의 동작을 더 가깝게 만듭니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증은 보고된 덤프에 집중"
+    },
+    {
+      "type": "paragraph",
+      "text": "풀 리퀘스트 작성자는 Battlefield 2: Modern Combat (SLUS-21026)의 GS 덤프를 주요 테스트 케이스로 제공했습니다. 검증은 해당 덤프를 디버그 빌드에서 로드하고 `SetupDualSourceBlend`의 어설션이 더 이상 트리거되지 않음을 확인하는 것으로 구성됩니다. 다른 특정 회귀는 언급되지 않았지만, 수정된 어설션이 핵심 블렌딩 경로에 영향을 미치므로 메모리 배리어와 함께 듀얼 소스 블렌딩을 많이 사용하는 게임에서 새로운 블렌딩 아티팩트가 나타나는지 개발자들이 주의해야 합니다. 이 변경은 AFAIL_RGB_ONLY 투패스 코드 경로로 좁게 한정되며 다른 알파 실패 모드는 변경하지 않습니다."
+    }
+  ]
+}

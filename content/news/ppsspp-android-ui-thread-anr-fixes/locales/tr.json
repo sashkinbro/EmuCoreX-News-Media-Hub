@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-ui-thread-anr-fixes",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Android Tema, Depolama, Mikrofon ve Sensör İşlerini UI İş Parçacığından Taşıdı",
+  "summary": "Google Play raporlarından tespit edilen dört ANR tetikleyicisi, tema rengi başlatma, SD kart keşfi, mikrofon akışı işleme ve sensör kaydını arka plan iş parçacıklarına taşıyarak çözüldü.",
+  "heroAlt": "Bir masa üzerinde, bir emülatör çalıştıran bir Android telefonun yanında yatan bir PlayStation Portable konsolu",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "ANR",
+    "UI thread",
+    "emulator performance",
+    "sensor handling",
+    "microphone",
+    "SD card",
+    "PPSSPP",
+    "Android"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP çekme isteği #23524",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Neden UI iş parçacığı başlangıçta donuyordu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Google Play ANR raporları, `onCreate` sırasında ana iş parçacığını bloke eden dört farklı işlemi gösterdi. Uygulama teması siyah bir gezinme çubuğu ve varsayılan durum çubuğu rengiyle başlatıldı, bu da `updateSystemUiVisibility`'in bunları değiştirmek için iki binder çağrısı yapmasına neden oldu. `getSdCardPaths`, her harici dosya dizininin her üst dizininde `statfs` çalıştırdı. Oboe mikrofon giriş akışını açma, kayıt başladığında UI iş parçacığında gerçekleşti. Son olarak, sensörleri numaralandırmak için sensör servisine yapılan ilk çağrı, daha yavaş cihazlarda takılabiliyordu. Bu senkron işlemlerin her biri 5 saniyelik ANR eşiğini aşma riski taşıyordu."
+    },
+    {
+      "type": "heading",
+      "text": "İşler arka plan iş parçacıklarına nasıl taşındı"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tema artık `styles.xml` dosyasında tam gezinme çubuğu ve durum çubuğu renklerini bildirdiği için, ilk `updateSystemUiVisibility` çağrısı bir no-op (boş işlem) haline geldi. SD kart yolları bir arka plan iş parçacığında toplanıyor ve başlangıçtan sonra bir mesaj aracılığıyla teslim ediliyor; yeni bir mutex, oyun tarayıcısı görünümlerini yeniden oluştururken yerel depolama listesini koruyor. Mikrofon başlatma ve durdurma istekleri boolean bayraklar olarak (`wantInput`/`appliedInput`) kaydediliyor ve mevcut ses kontrol iş parçacığı Oboe akışını açıyor veya kapatıyor. Sensör yöneticisi edinimi, sensör numaralandırması ve dinleyici kaydı/kayıt silme, özel bir `HandlerThread` üzerinde sıralı olarak çalışıyor, sensör olayları ise ana iş parçacığında gelmeye devam ediyor."
+    },
+    {
+      "type": "heading",
+      "text": "Oyuncular Android cihazlarda ne fark edecek"
+    },
+    {
+      "type": "paragraph",
+      "text": "Başlangıç artık emülatör depolamayı sorgularken veya sensör servisiyle konuşurken donmuyor, bu da uygulamayı bir kare çizmeden önce öldürebilecek ANR'ları ortadan kaldırıyor. Oyun tarayıcısındaki SD kart düğmesi, eksik veya gecikmeli olmak yerine başlangıçtan kısa bir süre sonra görünüyor. Ev yapımı demolardaki mikrofon kaydı, uygulamadan çıkılıp tekrar girildikten bile olsa güvenilir bir şekilde başlıyor ve duruyor. Durum ve gezinme çubuklarının görsel görünümü değişmedi çünkü tema renkleri artık çalışma zamanı kodunun önceden ayarladığı şeyle eşleşiyor."
+    },
+    {
+      "type": "heading",
+      "text": "Doğrulama ve dikkat edilmesi gereken alanlar"
+    },
+    {
+      "type": "paragraph",
+      "text": "Yazar, Galaxy A21'de test ederek çubukların aynı göründüğünü, SD kart düğmesinin başlangıçtan sonra göründüğünü, sensörlerin durdurulduğunda kaydının silindiğini ve başlatıldığında yeniden kaydedildiğini, mikrofon demosunun ana ekran geçişlerinde doğru kaydedip durdurduğunu onayladı. Sensör ve depolama listeleri artık asenkron doldurulduğu için, `onCreate` sonrası hemen onları okuyan herhangi bir kod, henüz boş oldukları kısa pencereyi işlemelidir. `g_additionalStorageDirs` etrafındaki mutex ve sensörler için `HandlerThread` erişimi serileştirdiği için yarış koşulları minimal olmalı, ancak sensöre bağımlı özelliklerdeki gelecek değişiklikler, sensör iş parçacığının başlatmayı bitirmesini beklediklerini doğrulamalıdır."
+    }
+  ]
+}

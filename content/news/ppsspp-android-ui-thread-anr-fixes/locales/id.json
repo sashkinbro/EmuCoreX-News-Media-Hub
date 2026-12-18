@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-ui-thread-anr-fixes",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Android Memindahkan Pekerjaan Tema, Penyimpanan, Mikrofon, dan Sensor ke Luar Thread UI",
+  "summary": "Empat pemicu ANR yang teridentifikasi dari laporan Google Play diselesaikan dengan memindahkan inisialisasi warna tema, penemuan kartu SD, penanganan aliran mikrofon, dan pendaftaran sensor ke thread latar belakang.",
+  "heroAlt": "Konsol PlayStation Portable berbaring di meja di samping ponsel Android yang menjalankan emulator",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "ANR",
+    "UI thread",
+    "performa emulator",
+    "penanganan sensor",
+    "mikrofon",
+    "kartu SD"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23524",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mengapa thread UI macet saat startup"
+    },
+    {
+      "type": "paragraph",
+      "text": "Laporan ANR Google Play menunjukkan empat operasi berbeda yang memblokir thread utama selama `onCreate`. Tema aplikasi diluncurkan dengan bilah navigasi hitam dan warna bilah status default, memaksa `updateSystemUiVisibility` untuk mengeluarkan dua panggilan binder guna mengubahnya. `getSdCardPaths` menjalankan `statfs` pada setiap direktori induk dari setiap direktori file eksternal. Membuka aliran input mikrofon Oboe terjadi pada thread UI saat perekaman dimulai. Terakhir, panggilan pertama ke layanan sensor untuk menghitung sensor bisa macet pada perangkat yang lebih lambat. Masing-masing operasi sinkron ini berisiko melebihi batas ANR 5 detik."
+    },
+    {
+      "type": "heading",
+      "text": "Cara pekerjaan dipindahkan ke thread latar belakang"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tema kini mendeklarasikan warna bilah navigasi dan bilah status yang tepat di `styles.xml` sehingga panggilan `updateSystemUiVisibility` pertama menjadi no-op. Jalur kartu SD dikumpulkan pada thread latar belakang dan dikirimkan melalui pesan setelah startup; mutex baru melindungi daftar penyimpanan native sementara browser game membuat ulang tampilannya. Permintaan mulai dan berhenti mikrofon dicatat sebagai flag boolean (`wantInput`/`appliedInput`) dan thread kontrol audio yang sudah ada membuka atau menutup aliran Oboe. Akuisisi manajer sensor, penghitungan sensor, dan pendaftaran/penghapusan pendengar berjalan berurutan pada `HandlerThread` khusus, sementara peristiwa sensor terus tiba di thread utama."
+    },
+    {
+      "type": "heading",
+      "text": "Apa yang akan dirasakan pemain di perangkat Android"
+    },
+    {
+      "type": "paragraph",
+      "text": "Startup tidak lagi beku saat emulator memeriksa penyimpanan atau berbicara dengan layanan sensor, menghilangkan ANR yang bisa mematikan aplikasi sebelum menggambar frame. Tombol kartu SD di browser game muncul sebentar setelah peluncuran, bukan hilang atau tertunda. Perekaman mikrofon di demo homebrew mulai dan berhenti dengan andal, bahkan setelah keluar dan kembali ke aplikasi. Tampilan visual bilah status dan navigasi tidak berubah karena warna tema sekarang cocok dengan yang sebelumnya ditetapkan oleh kode runtime."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan area yang perlu diperhatikan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Penulis menguji di Galaxy A21 mengonfirmasi bilah terlihat identik, tombol kartu SD muncul pasca-startup, sensor membatalkan pendaftaran saat berhenti dan mendaftar ulang saat mulai, serta demo mikrofon merekam dan berhenti dengan benar di seluruh transisi layar utama. Karena daftar sensor dan penyimpanan kini diisi secara asinkron, kode apa pun yang membacanya segera setelah `onCreate` harus menangani jendela singkat di mana mereka masih kosong. Mutex di sekitar `g_additionalStorageDirs` dan `HandlerThread` untuk sensor menserialisasi akses, sehingga kondisi balap seharusnya minimal, tetapi perubahan mendatang pada fitur yang bergantung pada sensor harus memverifikasi bahwa mereka menunggu thread sensor menyelesaikan inisialisasi."
+    }
+  ]
+}

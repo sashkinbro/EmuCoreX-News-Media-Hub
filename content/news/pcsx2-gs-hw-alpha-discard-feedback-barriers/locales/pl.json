@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-gs-hw-alpha-discard-feedback-barriers",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Renderer sprzętowy GS PCSX2 naprawia feedback alpha discard za pomocą barier",
+  "summary": "Renderer sprzętowy teraz używa feedbacku do odrzucania alfa w renderowaniu dwuprzepustkowym AFAIL_RGB_ONLY zarówno z, jak i bez pobierania z bufora ramki (framebuffer fetch), rozwiązując asercję, która powodowała awarię Battlefield 2: Modern Combat.",
+  "heroAlt": "Srebrna konsola PlayStation 2 z kontrolerem DualShock 2 położonym na górze, sfotografowana na ciemnej powierzchni.",
+  "searchKeywords": [
+    "PCSX2",
+    "GS hardware renderer",
+    "alpha test",
+    "alpha discard",
+    "feedback loop",
+    "barrier",
+    "Battlefield 2 Modern Combat",
+    "test alfa",
+    "odrzucanie alfa",
+    "pętla zwrotna"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Pull request #15327 PCSX2",
+    "implementation": "Patch i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Asercja blokowała poprawną ścieżkę renderowania"
+    },
+    {
+      "type": "paragraph",
+      "text": "Konfiguracja dual source blending w rendererze sprzętowym zawierała asercję, która odrzucała każdą konfigurację wymagającą barier pamięci, nawet gdy te bariery były kompatybilne z aktualnym stanem nakładania się prymitywów. Powodowało to awarię w kompilacji debug (debug-build), gdy Battlefield 2: Modern Combat używał trybu alpha fail AFAIL_RGB_ONLY w scenariuszu renderowania dwuprzepustkowego. Asercja traktowała wszystkie wymagania barier jako niekompatybilne z dual source blending, podczas gdy realne ograniczenie jest węższe: dual source blending konfliktuje tylko wtedy, gdy potrzebna jest pełna bariera (full barrier), lub gdy potrzebna jest pojedyncza bariera (one barrier) a prymitywy mogą się nakładać. Poprzedni test był zbyt konserwatywny i uniemożliwiał poprawną optymalizację."
+    },
+    {
+      "type": "heading",
+      "text": "Precyzyjny warunek bariery włącza feedback"
+    },
+    {
+      "type": "paragraph",
+      "text": "Naprawa zastępuje ogólną asercję barier precyzyjnym warunkiem: dual source blending jest teraz zabroniony tylko wtedy, gdy `require_full_barrier` jest true, lub gdy `require_one_barrier` jest true i nakładanie się prymitywów nie jest wyłączone (`PRIM_OVERLAP_NO`). To odpowiada rzeczywistym ograniczeniom sprzętowym i pozwala rendererowi na używanie pętli zwrotnych (feedback loops) do odrzucania alfa w renderowaniu dwuprzepustkowym AFAIL_RGB_ONLY niezależnie od tego, czy framebuffer fetch jest aktywny. Poprzednio feedback był włączony tylko przy użyciu framebuffer fetch; teraz ta sama ścieżka działa bez niego, rozszerzając przypadki, w których GPU może wewnętrznie rozwiązać test alfa zamiast rezygnować na rzecz blendowania programowego."
+    },
+    {
+      "type": "heading",
+      "text": "Kompatybilność gier i dokładność ulepszone"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gracze nie będą już napotykać awarii asercji w Battlefield 2: Modern Combat przy uruchamianiu kompilacji debug, a ta sama naprawa dotyczy każdego innego tytułu, który polega na AFAIL_RGB_ONLY z dwuprzepustkowym testem alfa. Dzięki utrzymaniu odrzucania alfa na GPU poprzez feedback, emulator unika rezerwy blendowania programowego, która może wprowadzać subtelne różnice w precyzji blendowania i wydajności. Zmiana ta również zbliża zachowanie renderera do rzeczywistego potoku PlayStation 2, gdzie test alfa i operacje na buforze ramki wchodzą w interakcję bez ingerencji CPU."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja skupiona na zgłoszonym zrzucie"
+    },
+    {
+      "type": "paragraph",
+      "text": "Autor pull request dostarczył zrzut GS z Battlefield 2: Modern Combat (SLUS-21026) jako główny przypadek testowy. Weryfikacja polega na załadowaniu tego zrzutu w kompilacji debug i potwierdzeniu, że asercja w `SetupDualSourceBlend` nie jest już wyzwalana. Nie wspomniano o innych konkretnych regresjach, ale zmodyfikowana asercja dotyka kluczowej ścieżki blendowania, więc deweloperzy powinni uważać na ewentualne nowe artefakty blendowania w grach intensywnie używających dual source blending z barierami pamięci. Zmiena jest wąsko ograniczona do ścieżki kodu AFAIL_RGB_ONLY dwuprzepustkowej i nie zmienia innych trybów alpha fail."
+    }
+  ]
+}

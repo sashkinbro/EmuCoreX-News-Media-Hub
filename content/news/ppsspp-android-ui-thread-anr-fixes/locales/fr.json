@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-ui-thread-anr-fixes",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Android : thème, stockage, Mic et capteurs déplacés hors du thread UI",
+  "summary": "Quatre déclencheurs d'ANR identifiés à partir des rapports Google Play sont résolus en déplaçant l'initialisation des couleurs du thème, la découverte de la carte SD, la gestion du flux microphone et l'enregistrement des capteurs vers des threads d'arrière-plan.",
+  "heroAlt": "Une console PlayStation Portable posée sur une table à côté d'un téléphone Android exécutant un émulateur",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "ANR",
+    "UI thread",
+    "performance de l'émulateur",
+    "gestion des capteurs",
+    "microphone",
+    "carte SD"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23524",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Pourquoi le thread UI se bloquait au démarrage"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les rapports ANR de Google Play montraient quatre opérations distinctes bloquant le thread principal pendant `onCreate`. Le thème de l'application se lançait avec une barre de navigation noire et une couleur de barre d'état par défaut, forçant `updateSystemUiVisibility` à effectuer deux appels binder pour les modifier. `getSdCardPaths` exécutait `statfs` sur chaque répertoire parent de chaque répertoire de fichiers externes. L'ouverture du flux d'entrée microphone Oboe se produisait sur le thread UI au démarrage de l'enregistrement. Enfin, le premier appel au service de capteurs pour énumérer les capteurs pouvait se bloquer sur les appareils plus lents. Chacune de ces opérations synchrones risquait de dépasser le seuil d'ANR de 5 secondes."
+    },
+    {
+      "type": "heading",
+      "text": "Comment le travail a été déplacé vers des threads d'arrière-plan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le thème déclare désormais les couleurs exactes de la barre de navigation et de la barre d'état dans `styles.xml`, de sorte que le premier appel à `updateSystemUiVisibility` devienne une no-op. Les chemins de la carte SD sont collectés sur un thread d'arrière-plan et transmis via un message après le démarrage ; un nouveau mutex protège la liste de stockage native pendant que le navigateur de jeux recrée ses vues. Les demandes de démarrage et d'arrêt du microphone sont enregistrées sous forme de drapeaux booléens (`wantInput`/`appliedInput`) et le thread de contrôle audio existant ouvre ou ferme le flux Oboe. L'acquisition du gestionnaire de capteurs, l'énumération des capteurs et l'enregistrement/désenregistrement des écouteurs s'exécutent séquentiellement sur un `HandlerThread` dédié, tandis que les événements de capteurs continuent d'arriver sur le thread principal."
+    },
+    {
+      "type": "heading",
+      "text": "Ce que les joueurs remarqueront sur les appareils Android"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le démarrage ne gèle plus pendant que l'émulateur sonde le stockage ou communique avec le service de capteurs, éliminant les ANR qui pouvaient tuer l'application avant qu'elle n'affiche une image. Le bouton de la carte SD dans le navigateur de jeux apparaît peu après le lancement au lieu d'être absent ou retardé. L'enregistrement microphone dans les démos homebrew démarre et s'arrête de manière fiable, même après avoir quitté et réouvert l'application. L'apparence visuelle des barres d'état et de navigation reste inchangée car les couleurs du thème correspondent désormais à ce que le code d'exécution définissait auparavant."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et points à surveiller"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'auteur a testé sur un Galaxy A21, confirmant que les barres ont l'air identiques, que le bouton de la carte SD apparaît après le démarrage, que les capteurs se désenregistrent à l'arrêt et se réenregistrent au démarrage, et que la démo microphone enregistre et s'arrête correctement lors des transitions vers l'écran d'accueil. Comme les listes de capteurs et de stockage sont désormais peuplées de manière asynchrone, tout code qui les lit immédiatement après `onCreate` doit gérer la brève fenêtre où elles sont encore vides. Le mutex autour de `g_additionalStorageDirs` et le `HandlerThread` pour les capteurs sérialisent l'accès, donc les conditions de course devraient être minimes, mais les futures modifications des fonctionnalités dépendant des capteurs devraient vérifier qu'elles attendent la fin de l'initialisation du thread de capteurs."
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-android-ui-thread-anr-fixes",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Android přesouvá práci s motivem, úložištěm, mikrofonem a senzory z UI vlákna",
+  "summary": "Čtyři spouštěče ANR identifikované z reportů Google Play byly vyřešeny přesunutím inicializace barev motivu, zjišťování SD karet, zpracování mikrofonového streamu a registrace senzorů na pozadí.",
+  "heroAlt": "Konzole PlayStation Portable ležící na stole vedle telefonu s Androidem spouštějícím emulátor",
+  "searchKeywords": [
+    "PPSSPP",
+    "Android",
+    "ANR",
+    "UI vlákno",
+    "výkon emulátoru",
+    "zpracování senzorů",
+    "mikrofon",
+    "SD karta"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23524",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Proč UI vlákno zamrzlo při startu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Reporty ANR z Google Play ukázaly čtyři odlišné operace blokující hlavní vlákno během `onCreate`. Motiv aplikace se spustil s černým navigačním panelem a výchozí barvou stavového panelu, což nutilo `updateSystemUiVisibility` vydat dva binderové volání pro jejich změnu. `getSdCardPaths` spustil `statfs` na každém nadřazeném adresáři každého externího adresáře souborů. Otevření vstupního streamu mikrofonu Oboe proběhlo na UI vláknu při startu nahrávání. Nakonec první volání služby senzorů pro výčet senzorů mohlo zaseknout se na pomalejších zařízeních. Každá z těchto synchronních operací riskovala překročení prahu ANR 5 sekund."
+    },
+    {
+      "type": "heading",
+      "text": "Jak byla práce přesunuta na pozadí"
+    },
+    {
+      "type": "paragraph",
+      "text": "Motiv nyní deklaruje přesné barvy navigačního a stavového panelu v `styles.xml`, takže první volání `updateSystemUiVisibility` se stane no-op. Cesty k SD kartám jsou shromažďovány na pozadí a doručeny přes zprávu po startu; nový mutex chrání nativní seznam úložiště, zatímco prohlížeč her znovu vytváří své pohledy. Požadavky na start a stop mikrofonu jsou zaznamenány jako boolean příznaky (`wantInput`/`appliedInput`) a existující audio kontrolní vlákno otevírá nebo zavírá Oboe stream. Získání správce senzorů, výčet senzorů a registrace/odregistrace posluchačů probíhají sekvenčně na dedikovaném `HandlerThread`, zatímco události senzorů nadále přicházejí na hlavní vlákno."
+    },
+    {
+      "type": "heading",
+      "text": "Co hráči uvidí na zařízeních s Androidem"
+    },
+    {
+      "type": "paragraph",
+      "text": "Start už nezamrzá, zatímco emulátor prohledává úložiště nebo komunikuje se službou senzorů, čímž eliminuje ANR, které mohly zabít aplikaci dřív, než vykreslí snímek. Tlačítko SD karty v prohlížeči her se objeví krátce po startu namísto aby chybělo nebo bylo zpožděno. Nahrávání mikrofonu v homebrew demech startuje a zastavuje spolehlivě, i po opuštění a návratu do aplikace. Vizualita stavového a navigačního panelu je beze změny, protože barvy motivu nyní odpovídají tomu, co dříve nastavoval běhový kód."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a oblasti k pozoru"
+    },
+    {
+      "type": "paragraph",
+      "text": "Autor testoval na Galaxy A21 a potvrdil, že panely vypadají identicky, tlačítko SD karty se objeví po startu, senzory se odregistrují při zastavení a zaregistrují při startu, a mikrofonová demo nahrává a zastavuje správně při přechodech na domovskou obrazovku. Protože se seznamy senzorů a úložiště nyní plní asynchronně, jakýkoli kód, který je čte hned po `onCreate`, musí zacházet s krátkým oknem, kdy jsou stále prázdné. Mutex kolem `g_additionalStorageDirs` a `HandlerThread` pro senzory serializují přístup, takže race conditions by měly být minimální, ale budoucí změny funkcí závislých na senzorech by měly ověřit, že čekají na dokončení inicializace senzorového vlákna."
+    }
+  ]
+}

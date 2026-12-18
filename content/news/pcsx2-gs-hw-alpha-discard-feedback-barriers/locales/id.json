@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-gs-hw-alpha-discard-feedback-barriers",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 GS Hardware Renderer Memperbaiki Feedback Alpha Discard dengan Barrier",
+  "summary": "Renderer perangkat keras kini menggunakan feedback untuk alpha discard pada rendering dua-pass AFAIL_RGB_ONLY baik dengan maupun tanpa framebuffer fetch, menyelesaikan assertion yang menyebabkan crash pada Battlefield 2: Modern Combat.",
+  "heroAlt": "Konsol PlayStation 2 berwarna perak dengan controller DualShock 2 di atasnya, difotokan pada permukaan gelap.",
+  "searchKeywords": [
+    "PCSX2",
+    "GS hardware renderer",
+    "renderer perangkat keras GS",
+    "alpha test",
+    "uji alpha",
+    "alpha discard",
+    "pembuangan alpha",
+    "feedback loop",
+    "loop feedback",
+    "barrier"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15327",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Assertion memblokir jalur rendering yang valid"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pengaturan dual source blending pada renderer perangkat keras mengandung assertion yang menolak konfigurasi apa pun yang memerlukan memory barrier, bahkan ketika barrier tersebut kompatibel dengan status primitive overlap saat ini. Hal ini menyebabkan crash pada debug-build ketika Battlefield 2: Modern Combat menggunakan mode alpha fail AFAIL_RGB_ONLY dalam skenario rendering dua-pass. Assertion memperlakukan semua kebutuhan barrier sebagai tidak kompatibel dengan dual source blending, padahal kendala sebenarnya lebih sempit: dual source blending hanya bertentangan ketika full barrier dibutuhkan, atau ketika single barrier dibutuhkan sementara primitive dapat tumpang tindih. Oleh karena itu, pemeriksaan sebelumnya terlalu konservatif dan mencegah optimisasi yang valid."
+    },
+    {
+      "type": "heading",
+      "text": "Kondisi barrier yang presisi mengaktifkan feedback"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perbaikan menggantikan assertion barrier yang menyeluruh dengan kondisi yang presisi: dual source blending kini hanya dilarang ketika `require_full_barrier` bernilai true, atau ketika `require_one_barrier` bernilai true dan primitive overlap tidak dinonaktifkan (`PRIM_OVERLAP_NO`). Hal ini sesuai dengan kendala perangkat keras sebenarnya dan memungkinkan renderer menggunakan feedback loop untuk alpha discard pada rendering dua-pass AFAIL_RGB_ONLY terlepas dari apakah framebuffer fetch aktif. Sebelumnya feedback hanya diaktifkan saat framebuffer fetch digunakan; kini jalur yang sama berfungsi tanpa framebuffer fetch, memperluas kasus di mana GPU dapat menyelesaikan alpha testing secara internal alih-alih fallback ke software blending."
+    },
+    {
+      "type": "heading",
+      "text": "Kompatibilitas dan akurasi game ditingkatkan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pemain tidak akan lagi mengalami crash assertion di Battlefield 2: Modern Combat saat menjalankan debug build, dan perbaikan yang sama berlaku untuk judul lain yang mengandalkan AFAIL_RGB_ONLY dengan alpha testing dua-pass. Dengan mempertahankan alpha discard di GPU melalui feedback, emulator menghindari fallback software blending yang dapat menimbulkan perbedaan halus dalam presisi dan performa blending. Perubahan ini juga mendekatkan perilaku renderer ke pipeline PlayStation 2 yang sebenarnya, di mana alpha testing dan operasi framebuffer berinteraksi tanpa intervensi CPU."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi berfokus pada dump yang dilaporkan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Penulis pull request menyediakan GS dump dari Battlefield 2: Modern Combat (SLUS-21026) sebagai kasus uji utama. Verifikasi terdiri dari memuat dump tersebut di debug build dan mengonfirmasi assertion di `SetupDualSourceBlend` tidak lagi terpicu. Tidak ada regresi spesifik lain yang disebutkan, namun assertion yang dimodifikasi menyentuh jalur blending inti, sehingga pengembang harus memperhatikan artefak blending baru apa pun di game yang banyak menggunakan dual source blending dengan memory barriers. Perubahan ini secara sempit mencakup jalur kode dua-pass AFAIL_RGB_ONLY dan tidak mengubah mode alpha fail lain."
+    }
+  ]
+}

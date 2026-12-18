@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-gs-hw-alpha-discard-feedback-barriers",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Hardwarový renderer GS v PCSX2 opravuje zpětnou vazbu alpha discard pomocí bariér",
+  "summary": "Hardwarový renderer nyní používá zpětnou vazbu pro alpha discard v dvouprůchodovém renderingu AFAIL_RGB_ONLY jak s, tak bez framebuffer fetch, čímž řeší aserci, která způsobovala pád Battlefield 2: Modern Combat.",
+  "heroAlt": "Stříbrná konzole PlayStation 2 s ovladačem DualShock 2 položeným na vrchu, vyfotografovaná na tmavém povrchu.",
+  "searchKeywords": [
+    "PCSX2",
+    "GS hardware renderer",
+    "hardwarový renderer GS",
+    "alpha test",
+    "alpha testování",
+    "alpha discard",
+    "alpha zahození",
+    "feedback loop",
+    "zpětná vazba",
+    "barrier"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15327",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Aserce blokovala platnou renderovací cestu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Nastavení dual source blendingu hardwarového rendereru obsahovalo aserci, která odmítla jakoukoli konfiguraci vyžadující paměťové bariéry, i když byly tyto bariéry kompatibilní se současným stavem překrytí primitiv. To způsobilo pád debug buildu, když Battlefield 2: Modern Combat použil mód alpha fail AFAIL_RGB_ONLY ve scénáři dvouprůchodového renderingu. Aserce považovala všechny požadavky na bariéry za nekompatibilní s dual source blendingem, ale skutečné omezení je úžší: dual source blending koliduje pouze tehdy, když je potřeba plná bariéra, nebo když je potřeba jedna bariéra a primitiva se mohou překrývat. Předchozí kontrola byla tedy příliš konzervativní a zabránila platné optimalizaci."
+    },
+    {
+      "type": "heading",
+      "text": "Přesná podmínka bariéry umožňuje zpětnou vazbu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oprava nahrazuje celkovou aserci bariéry přesnou podmínkou: dual source blending je nyní zakázán pouze tehdy, když je `require_full_barrier` true, nebo když je `require_one_barrier` true a překrytí primitiv není zakázáno (`PRIM_OVERLAP_NO`). To odpovídá skutečným hardwarovým omezením a umožňuje rendereru používat smyčky zpětné vazby pro alpha discard v dvouprůchodovém renderingu AFAIL_RGB_ONLY bez ohledu na to, zda je framebuffer fetch aktivní. Dříve byla zpětná vazba povolena pouze při použití framebuffer fetch; nyní stejná cesta funguje i bez ní, což rozšiřuje případy, kdy GPU může vyřešit alpha testování interně místo fallbacku na software blending."
+    },
+    {
+      "type": "heading",
+      "text": "Kompatibilita her a přesnost vylepšeny"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hráči už nenarazí na pád aserce v Battlefield 2: Modern Combat při spuštění debug buildu, a stejná oprava se vztahuje na jakýkoli jiný titul, který spoléhá na AFAIL_RGB_ONLY s dvouprůchodovým alpha testováním. Zachováním alpha discard na GPU přes zpětnou vazbu emulátor vyhne fallbacku na software blending, který by mohl zavést jemné rozdíly v přesnosti a výkonu blendingu. Změna také přibližuje chování rendereru skutečnému pipeline PlayStation 2, kde alpha testování a operace s framebufferem interagují bez zásahu CPU."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikace se zaměřuje na nahlášený dump"
+    },
+    {
+      "type": "paragraph",
+      "text": "Autor pull requestu poskytl GS dump z Battlefield 2: Modern Combat (SLUS-21026) jako primární testovací případ. Verifikace spočívá v načtení tohoto dumpu v debug buildu a potvrzení, že aserce v `SetupDualSourceBlend` se již nespouští. Nejsou zmíněny žádné jiné specifické regrese, ale upravená aserce dotýká základní blendovací cesty, takže vývojáři by měli sledovat jakékoli nové blendovací artefakty ve hrách, které intenzivně používají dual source blending s paměťovými bariérami. Změna je úzce zaměřena na kódovou cestu AFAIL_RGB_ONLY dvouprůchodového renderingu a nemění jiné módy alpha fail."
+    }
+  ]
+}

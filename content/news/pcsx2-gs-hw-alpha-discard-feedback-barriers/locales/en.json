@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-gs-hw-alpha-discard-feedback-barriers",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 GS Hardware Renderer Fixes Alpha Discard Feedback with Barriers",
+  "summary": "The hardware renderer now uses feedback for alpha discard in AFAIL_RGB_ONLY two-pass rendering both with and without framebuffer fetch, resolving an assertion that crashed Battlefield 2: Modern Combat.",
+  "heroAlt": "A silver PlayStation 2 console with a DualShock 2 controller resting on top, photographed on a dark surface.",
+  "searchKeywords": [
+    "PCSX2",
+    "GS hardware renderer",
+    "alpha test",
+    "alpha discard",
+    "feedback loop",
+    "barrier",
+    "Battlefield 2 Modern Combat"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15327",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Assertion blocked valid rendering path"
+    },
+    {
+      "type": "paragraph",
+      "text": "The hardware renderer's dual source blending setup contained an assertion that rejected any configuration requiring memory barriers, even when those barriers were compatible with the current primitive overlap state. This caused a debug-build crash when Battlefield 2: Modern Combat used the AFAIL_RGB_ONLY alpha fail mode in a two-pass rendering scenario. The assertion treated all barrier requirements as incompatible with dual source blending, but the real constraint is narrower: dual source blending only conflicts when a full barrier is needed, or when a single barrier is needed while primitives can overlap. The previous check was therefore too conservative and prevented a valid optimization."
+    },
+    {
+      "type": "heading",
+      "text": "Precise barrier condition enables feedback"
+    },
+    {
+      "type": "paragraph",
+      "text": "The fix replaces the blanket barrier assertion with a precise condition: dual source blending is now only forbidden when `require_full_barrier` is true, or when `require_one_barrier` is true and primitive overlap is not disabled (`PRIM_OVERLAP_NO`). This matches the actual hardware constraints and allows the renderer to use feedback loops for alpha discard in AFAIL_RGB_ONLY two-pass rendering regardless of whether framebuffer fetch is active. Previously feedback was only enabled when framebuffer fetch was used; now the same path works without it, expanding the cases where the GPU can resolve alpha testing internally instead of falling back to software blending."
+    },
+    {
+      "type": "heading",
+      "text": "Game compatibility and accuracy improved"
+    },
+    {
+      "type": "paragraph",
+      "text": "Players will no longer encounter the assertion crash in Battlefield 2: Modern Combat when running a debug build, and the same fix applies to any other title that relies on AFAIL_RGB_ONLY with two-pass alpha testing. By keeping the alpha discard on the GPU through feedback, the emulator avoids a software blending fallback that can introduce subtle differences in blending precision and performance. The change also brings the renderer's behavior closer to the PlayStation 2's actual pipeline, where alpha testing and framebuffer operations interact without CPU intervention."
+    },
+    {
+      "type": "heading",
+      "text": "Verification focuses on the reported dump"
+    },
+    {
+      "type": "paragraph",
+      "text": "The pull request author provided a GS dump from Battlefield 2: Modern Combat (SLUS-21026) as the primary test case. Verification consists of loading that dump in a debug build and confirming the assertion in `SetupDualSourceBlend` no longer triggers. No other specific regressions are mentioned, but the modified assertion touches a core blending path, so developers should watch for any new blending artifacts in games that heavily use dual source blending with memory barriers. The change is narrowly scoped to the AFAIL_RGB_ONLY two-pass code path and does not alter other alpha fail modes."
+    }
+  ]
+}
