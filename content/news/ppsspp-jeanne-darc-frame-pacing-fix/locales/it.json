@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-jeanne-darc-frame-pacing-fix",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP risolve il frame pacing irregolare di Jeanne d'Arc con un hook mirato del frame limiter",
+  "summary": "Un nuovo hook in PPSSPP stabilizza il timing dei frame di Jeanne d'Arc intercettando il ciclo di attesa vblank del gioco, fornendo un pacing costante a 30 fps o 60 fps invece della precedente cadenza vblank irregolare 3-1.",
+  "heroAlt": "Una console portatile PlayStation Portable argento appoggiata su una superficie scura, che mostra il suo LCD widescreen e la disposizione dei controlli.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Jeanne d'Arc",
+    "frame pacing",
+    "frame pacing",
+    "vblank",
+    "frame limiter",
+    "limitatore di frame",
+    "emulation accuracy",
+    "accuratezza emulazione",
+    "PSP emulator"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "compatibility": "Compatibilità"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23510",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La causa radice dei 30 fps a scatti di Jeanne d'Arc"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jeanne d'Arc misura ogni frame dall'inizio del precedente. All'inizio di un frame registra il vcount del frame precedente come `last` e calcola il suo time step da `now - last`. Prima di fare il flip del display, gira in un ciclo di attesa finché `vcount - last > 2`, poi si sincronizza con il Graphics Engine e chiama `sceDisplayWaitVblankCB`. Quella system call ritorna immediatamente mentre si trova ancora dentro il vblank dove l'attesa è terminata. Se la sincronizzazione GE sfora quel vblank decide se il flip avviene nello stesso vblank o in quello successivo, producendo un pattern alternato di tre vblank poi un vblank tra i frame — un 30 fps irregolare — o un singolo intervallo vblank quando la sincronizzazione risulta veloce, che appare come 60 fps. L'esistente workaround `DrawSyncEatCycles` non poteva trattenere il flip in modo affidabile perché l'handler vblank del gioco forza il rilascio del thread principale da qualsiasi attesa, inclusa `sceGeDrawSync`."
+    },
+    {
+      "type": "heading",
+      "text": "Come il nuovo hook impone una cadenza costante"
+    },
+    {
+      "type": "paragraph",
+      "text": "La fix installa una funzione sostitutiva, identificata dall'hash hard-coded `0x83a867988f0c9048`, all'entry point del ciclo di attesa del gioco. Quando l'hook scatta, sovrascrive l'attesa in modo che termini sempre esattamente due vblank dopo l'inizio del frame corrente quando l'utente ha abilitato \"Limit framerate to 30 fps\", o un vblank dopo quando quell'opzione è disabilitata. Poiché il gioco deriva il suo simulation time step dal numero di vblank trascorsi dal frame precedente — due a 30 fps, uno a 60 fps — la velocità di gioco rimane identica in entrambe le modalità. Questo rispecchia il comportamento delle patch 60 Hz della community, ma lo ottiene dentro l'emulatore senza modificare il codice del gioco."
+    },
+    {
+      "type": "heading",
+      "text": "Cosa noteranno i giocatori in pratica"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dalla schermata del titolo fino al gameplay, ogni frame ora avanza con uno step costante di due vblank a 30 fps o un vblank a 60 fps, eliminando il micro-stutter causato dal pattern 3-1. Il cambiamento rimuove anche Jeanne d'Arc dalla lista di compatibilità `DrawSyncEatCycles` e aggiunge tutte le varianti regionali — UCAS40129, UCJS10048, UCKS45033, UCJS18014, UCUS98700, NPJG00032, e la demo UCJX90019 — a `RequireBufferedRendering`, assicurando che l'hook del frame pacing giri con il rendering path che si aspetta. I savestate creati prima della fix ne beneficeranno immediatamente perché l'hook opera sul ciclo di attesa live invece di fare affidamento su timing state salvati."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e considerazioni rimanenti"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'autore ha testato da un cold boot alla schermata del titolo e da savestate mid-game con entrambe le impostazioni del frame-limiter attive, confermando un valore di step uniforme in ogni frame. Nessun altro titolo condivide lo stesso hash, quindi l'hook è isolato a Jeanne d'Arc. Gli utenti che prima facevano affidamento sull'impostazione `DrawSyncEatCycles` per questo gioco ora possono disabilitarla. L'unica domanda aperta è se casi limite — come scene con carico GE pesante — potrebbero ancora causare lo sforo della sincronizzazione oltre la finestra vblank prevista, ma la sostituzione deterministica dell'attesa rende ciò improbabile. Il cambiamento può essere validato abilitando il grafico dei frame-time nell'overlay di debug di PPSSPP e osservando una linea piatta a 33,3 ms o 16,7 ms per frame."
+    }
+  ]
+}

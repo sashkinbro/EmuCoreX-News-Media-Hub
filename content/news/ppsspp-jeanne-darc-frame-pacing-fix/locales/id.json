@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-jeanne-darc-frame-pacing-fix",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Memperbaiki Frame Pacing Tidak Merata Jeanne d'Arc Dengan Hook Frame Limiter Terarah",
+  "summary": "Hook baru di PPSSPP menstabilkan timing frame Jeanne d'Arc dengan mengintersep loop tunggu vblank game, memberikan pacing 30 fps atau 60 fps yang konsisten alih-alih kadens vblank 3-1 tidak teratur sebelumnya.",
+  "heroAlt": "Konsol genggam PlayStation Portable berwarna perak beristirahat di permukaan gelap, menampilkan LCD lebar dan tata letak kontrolnya.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Jeanne d'Arc",
+    "pacing frame",
+    "vblank",
+    "pembatas frame",
+    "akurasi emulasi",
+    "emulator PSP"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "compatibility": "Kompatibilitas"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23510",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Penyebab utama stuttering 30 fps pada Jeanne d'Arc"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jeanne d'Arc mengukur setiap frame dari awal frame sebelumnya. Di awal frame, ia mencatat vcount frame sebelumnya sebagai `last` dan menghitung langkah waktunya dari `now - last`. Sebelum membalik tampilan, ia berputar dalam loop tunggu hingga `vcount - last > 2`, lalu menyinkronkan dengan Graphics Engine dan memanggil `sceDisplayWaitVblankCB`. Panggilan sistem itu mengembalikan segera saat masih di dalam vblank di mana tunggu berakhir. Apakah sinkronisasi GE melampaui vblank itu menentukan apakah flip terjadi di vblank yang sama atau yang berikutnya, menghasilkan pola bergantian tiga vblank lalu satu vblank antar frame — 30 fps tidak merata — atau interval vblank tunggal ketika sinkronisasi terjadi cepat, yang terlihat seperti 60 fps. Workaround `DrawSyncEatCycles` yang ada tidak dapat dengan andal menahan flip kembali karena handler vblank game sendiri memaksa melepaskan thread utama dari tunggu apa pun, termasuk `sceGeDrawSync`."
+    },
+    {
+      "type": "heading",
+      "text": "Cara hook baru menegakkan kadens yang stabil"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perbaikan memasang fungsi pengganti, diidentifikasi oleh hash hard-coded `0x83a867988f0c9048`, di titik masuk loop tunggu game. Saat hook aktif, ia menggantikan tunggu sehingga selalu berakhir tepat dua vblank setelah awal frame saat ini ketika pengguna mengaktifkan \"Limit framerate to 30 fps\", atau satu vblank setelahnya ketika opsi itu mati. Karena game menurunkan langkah waktu simulasi dari jumlah vblank yang berlalu sejak frame sebelumnya — dua pada 30 fps, satu pada 60 fps — kecepatan gameplay tetap identik di kedua mode. Ini mencerminkan perilaku patch 60 Hz komunitas, tapi mencapainya di dalam emulator tanpa memodifikasi kode game."
+    },
+    {
+      "type": "heading",
+      "text": "Apa yang akan pemain perhatikan dalam praktiknya"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dari layar judul hingga gameplay, setiap frame sekarang maju dengan langkah konsisten dua vblank pada 30 fps atau satu vblank pada 60 fps, menghilangkan micro-stutter yang disebabkan pola 3-1. Perubahan ini juga menghapus Jeanne d'Arc dari daftar kompatibilitas `DrawSyncEatCycles` dan menambahkan semua varian regional — UCAS40129, UCJS10048, UCKS45033, UCJS18014, UCUS98700, NPJG00032, dan demo UCJX90019 — ke `RequireBufferedRendering`, memastikan hook frame pacing berjalan dengan jalur rendering yang diharapkannya. Savestate yang dibuat sebelum perbaikan akan segera mendapat manfaat karena hook beroperasi pada loop tunggu langsung alih-alih mengandalkan state timing tersimpan."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan pertimbangan tersisa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Penulis menguji dari cold boot di layar judul dan dari savestate tengah game dengan kedua pengaturan frame-limiter aktif, mengonfirmasi nilai langkah seragam di setiap frame. Tidak ada judul lain yang berbagi hash yang sama, jadi hook terisolasi pada Jeanne d'Arc. Pengguna yang sebelumnya mengandalkan pengaturan `DrawSyncEatCycles` untuk game ini sekarang dapat menonaktifkannya. Satu-satunya pertanyaan terbuka adalah apakah kasus tepi — seperti adegan beban GE berat — masih bisa menyebabkan sinkronisasi melebihi jendela vblank yang dimaksud, tapi penggantian tunggu deterministik membuat itu tidak mungkin. Perubahan dapat divalidasi dengan mengaktifkan grafik frame-time di debug overlay PPSSPP dan mengamati garis datar pada 33,3 ms atau 16,7 ms per frame."
+    }
+  ]
+}

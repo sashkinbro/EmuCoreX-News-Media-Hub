@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-jeanne-darc-frame-pacing-fix",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP naprawia nierówny czas klatek w Jeanne d'Arc za pomocą celowanego haka limitera klatek",
+  "summary": "Nowy hak w PPSSPP stabilizuje czas klatek w Jeanne d'Arc, przechwytując pętlę oczekiwania vblank gry, dostarczając spójne tempo 30 fps lub 60 fps zamiast poprzedniego nieregularnego rytmu 3-1 vblank.",
+  "heroAlt": "Srebrna konsola przenośna PlayStation Portable spoczywająca na ciemnej powierzchni, pokazująca swój panoramiczny ekran LCD i układ sterowania.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Jeanne d'Arc",
+    "pacing klatek",
+    "vblank",
+    "limiter klatek",
+    "dokładność emulacji",
+    "emulator PSP"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "compatibility": "Kompatybilność"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23510",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Przyczyna główna przycięć 30 fps w Jeanne d'Arc"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jeanne d'Arc mierzy każdą klatkę od początku poprzedniej. Na początku klatki zapisuje vcount poprzedniej klatki jako `last` i oblicza krok czasowy z `now - last`. Przed przełączeniem wyświetlacza kręci się w pętli oczekiwania, aż `vcount - last > 2`, następnie synchronizuje się z silnikiem graficznym i wywołuje `sceDisplayWaitVblankCB`. To wywołanie systemowe natychmiast zwraca sterowanie, będąc wciąż wewnątrz vblanku, w którym skończyło się oczekiwanie. To, czy synchronizacja GE wylewa się poza ten vblank, decyduje, czy przełączenie nastąpi w tym samym vblanku, czy w następnym, tworząc naprzemienny wzorzec trzech vblanków, a potem jednego vblanku między klatkami — nierówny 30 fps — lub pojedynczy interwał vblanku, gdy synchronizacja zdarzy się być szybka, co wygląda jak 60 fps. Istniejące obejście `DrawSyncEatCycles` nie mogło wiarygodnie opóźnić przełączenia, ponieważ własny handler vblank gry zmusza wątek główny do wyjścia z każdego oczekiwania, w tym `sceGeDrawSync`."
+    },
+    {
+      "type": "heading",
+      "text": "Jak nowy hak wymusza stały rytm"
+    },
+    {
+      "type": "paragraph",
+      "text": "Naprawa instaluje funkcję zastępczą, zidentyfikowaną na sztywno haszem `0x83a867988f0c9048`, w punkcie wejścia pętli oczekiwania gry. Gdy hak się uruchomi, nadpisuje oczekiwanie tak, by zawsze kończyło się dokładnie dwa vblanki po początku bieżącej klatki, gdy użytkownik ma włączoną opcję \"Limit framerate to 30 fps\", lub jeden vblank po, gdy ta opcja jest wyłączona. Ponieważ gra wylicza krok czasowy symulacji z liczby vblanków upłyniętych od poprzedniej klatki — dwa przy 30 fps, jeden przy 60 fps — prędkość rozgrywki pozostaje identyczna w obu trybach. To odzwierciedla zachowanie społecznościowych łatek 60 Hz, ale realizuje to wewnątrz emulatora bez modyfikowania kodu gry."
+    },
+    {
+      "type": "heading",
+      "text": "Co gracze zauważą w praktyce"
+    },
+    {
+      "type": "paragraph",
+      "text": "Od ekranu tytułowego przez rozgrywkę, każda klatka teraz przesuwa się o stały krok dwóch vblanków przy 30 fps lub jednego vblanku przy 60 fps, eliminując mikro-przyczenia spowodowane wzorcem 3-1. Zmiana usuwa również Jeanne d'Arc z listy kompatybilności `DrawSyncEatCycles` i dodaje wszystkie warianty regionalne — UCAS40129, UCJS10048, UCKS45033, UCJS18014, UCUS98700, NPJG00032 oraz demo UCJX90019 — do `RequireBufferedRendering`, zapewniając, że hak pacingu klatek działa ze ścieżką renderowania, którą oczekuje. Stany zapisu utworzone przed naprawą od razu skorzystają, ponieważ hak działa na żywej pętli oczekiwania, a nie polega na zapisanym stanie czasowym."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i pozostałe kwestie"
+    },
+    {
+      "type": "paragraph",
+      "text": "Autor przetestował od zimnego startu na ekranie tytułowym i ze stanów zapisu z połowy gry z oboma ustawieniami limitera klatek aktywnymi, potwierdzając jednolitą wartość kroku w każdej klatce. Żadne inne tytuły nie dzielą tego samego hasha, więc hak jest izolowany do Jeanne d'Arc. Użytkownicy, którzy dotychczas polegali na ustawieniu `DrawSyncEatCycles` dla tej gry, mogą je teraz wyłączyć. Jedynym otwartym pytaniem jest, czy jakiekolwiek przypadki brzegowe — takie jak sceny z dużym obciążeniem GE — mogłyby nadal spowodować przekroczenie przeznaczonego okna vblank przez synchronizację, ale deterministyczne zastąpienie oczekiwania sprawia, że jest to mało prawdopodobne. Zmianę można zweryfikować, włączając wykres czasu klatki w nakładce debugowania PPSSPP i obserwując płaską linię na poziomie 33,3 ms lub 16,7 ms na klatkę."
+    }
+  ]
+}

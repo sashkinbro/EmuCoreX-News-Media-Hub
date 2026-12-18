@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-jeanne-darc-frame-pacing-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP 通过针对性的帧限制器钩子修复了《Jeanne d'Arc》的不均匀帧节奏",
+  "summary": "PPSSPP 中的新钩子通过拦截游戏的 vblank 等待循环，稳定了《Jeanne d'Arc》的帧时序，提供一致的 30 fps 或 60 fps 节奏，取代了之前不规则的 3-1 vblank 节奏。",
+  "heroAlt": "一台银色的 PlayStation Portable 手持游戏机放置在深色表面上，显示其宽屏 LCD 和控制布局。",
+  "searchKeywords": [
+    "PPSSPP",
+    "Jeanne d'Arc",
+    "帧节奏",
+    "vblank",
+    "帧限制器",
+    "模拟准确性",
+    "PSP 模拟器"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "compatibility": "兼容性"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP 拉取请求 #23510",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "《Jeanne d'Arc》30 fps 卡顿的根本原因"
+    },
+    {
+      "type": "paragraph",
+      "text": "《Jeanne d'Arc》从上一帧开始测量每一帧。在一帧开始时，它将上一帧的 vcount 记录为 `last`，并从 `now - last` 计算时间步长。在翻转显示之前，它会在等待循环中自旋，直到 `vcount - last > 2`，然后与图形引擎同步并调用 `sceDisplayWaitVblankCB`。该系统调用会在等待结束的 vblank 仍在进行时立即返回。GE 同步是否溢出该 vblank 决定了翻转发生在同一个 vblank 还是下一个 vblank，从而在帧之间产生交替的三个 vblank 然后一个 vblank 的模式——不均匀的 30 fps——或者当同步恰好很快时出现单个 vblank 间隔，看起来像 60 fps。现有的 `DrawSyncEatCycles` 变通方法无法可靠地阻止翻转，因为游戏自己的 vblank 处理程序会强制从任何等待中释放主线程，包括 `sceGeDrawSync`。"
+    },
+    {
+      "type": "heading",
+      "text": "新钩子如何强制稳定的节奏"
+    },
+    {
+      "type": "paragraph",
+      "text": "该修复在游戏等待循环的入口点安装了一个替换函数，该函数由硬编码哈希 `0x83a867988f0c9048` 标识。当钩子触发时，它会覆盖等待，使其始终在当前帧开始后恰好两个 vblank 结束（当用户启用了“将帧率限制为 30 fps”时），或在一个 vblank 后结束（当该选项关闭时）。因为游戏从自上一帧以来经过的 vblank 数量派生其模拟时间步长——30 fps 时为两个，60 fps 时为一个——所以游戏速度在两种模式下保持相同。这镜像了社区 60 Hz 补丁的行为，但在模拟器内部实现，无需修改游戏代码。"
+    },
+    {
+      "type": "heading",
+      "text": "玩家在实际游戏中将注意到的变化"
+    },
+    {
+      "type": "paragraph",
+      "text": "从标题画面到游戏过程中，每一帧现在都以一致的步长推进：30 fps 时为两个 vblank，60 fps 时为一个 vblank，消除了由 3-1 模式引起的微卡顿。该更改还将《Jeanne d'Arc》从 `DrawSyncEatCycles` 兼容性列表中移除，并将所有区域版本——UCAS40129、UCJS10048、UCKS45033、UCJS18014、UCUS98700、NPJG00032 以及演示版 UCJX90019——添加到 `RequireBufferedRendering`，确保帧节奏钩子在其预期的渲染路径上运行。修复前创建的存档状态将立即受益，因为钩子作用于实时等待循环，而不依赖保存的时序状态。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与剩余考量"
+    },
+    {
+      "type": "paragraph",
+      "text": "作者从标题画面的冷启动和中途游戏存档状态下测试了两种帧限制器设置均启用的情况，确认每一帧都具有统一的步长值。没有其他标题共享相同的哈希，因此该钩子仅隔离于《Jeanne d'Arc》。之前依赖此游戏的 `DrawSyncEatCycles` 设置的用户现在可以将其禁用。唯一的悬而未决的问题是，是否存在边缘情况——例如高 GE 负载场景——仍可能导致同步超出预期的 vblank 窗口，但确定性的等待替换使这种情况不太可能。可以通过在 PPSSPP 的调试覆盖层中启用帧时间图表来验证该更改，观察每帧 33.3 ms 或 16.7 ms 的平线。"
+    }
+  ]
+}

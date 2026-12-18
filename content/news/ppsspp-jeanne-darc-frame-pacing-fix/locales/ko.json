@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-jeanne-darc-frame-pacing-fix",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP, 잔 다르크(Jeanne d'Arc)의 고르지 못한 프레임 페이싱을 타겟 프레임 리미터 훅으로 수정",
+  "summary": "PPSSPP의 새로운 훅이 게임의 vblank 대기 루프를 가로채 잔 다르크의 프레임 타이밍을 안정화하여, 이전의 불규칙한 3-1 vblank 케이던스 대신 일관된 30fps 또는 60fps 페이싱을 제공합니다.",
+  "heroAlt": "어두운 표면 위에 놓인 은색 플레이스테이션 포터블 휴대용 콘솔로, 와이드스크린 LCD와 컨트롤 레이아웃이 보입니다.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Jeanne d'Arc",
+    "잔 다르크",
+    "frame pacing",
+    "프레임 페이싱",
+    "vblank",
+    "frame limiter",
+    "프레임 리미터",
+    "emulation accuracy",
+    "에뮬레이션 정확도"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "compatibility": "호환성"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP 풀 리퀘스트 #23510",
+    "implementation": "패치 및 리뷰"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "잔 다르크의 끊기는 30fps의 근본 원인"
+    },
+    {
+      "type": "paragraph",
+      "text": "잔 다르크는 이전 프레임의 시작부터 각 프레임을 측정합니다. 프레임 시작 시 이전 프레임의 vcount를 `last`로 기록하고 `now - last`로부터 타임 스텝을 계산합니다. 디스플레이를 플립하기 전에 `vcount - last > 2`가 될 때까지 대기 루프에서 스핀한 다음, 그래픽스 엔진(GE)과 동기화하고 `sceDisplayWaitVblankCB`를 호출합니다. 이 시스템 콜은 대기가 끝난 vblank 안에 있는 동안 즉시 반환합니다. GE 동기화가 해당 vblank를 넘어가느냐에 따라 플립이 같은 vblank에서 일어나거나 다음 vblank에서 일어나게 되어, 프레임 사이에 3개의 vblank 다음 1개의 vblank가 번갈아 나타나는 패턴(불규칙한 30fps)이 생성되거나, 동기화가 우연히 빠를 때 단일 vblank 간격(60fps처럼 보임)이 발생합니다. 기존 `DrawSyncEatCycles` 워크어라운드는 게임 자체의 vblank 핸들러가 `sceGeDrawSync`를 포함한 모든 대기에서 메인 스레드를 강제로 해제하기 때문에 플립을 안정적으로 억제할 수 없었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "새로운 훅이 일정한 케이던스를 강제하는 방식"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 수정은 게임의 대기 루프 진입점에 하드코딩된 해시 `0x83a867988f0c9048`로 식별되는 대체 함수를 설치합니다. 훅이 발동하면 사용자가 \"30fps로 프레임 제한\"을 활성화한 경우 현재 프레임 시작으로부터 정확히 2 vblank 후에, 비활성화한 경우 1 vblank 후에 대기가 항상 종료되도록 오버라이드합니다. 게임이 이전 프레임 이후 경과한 vblank 수(30fps에서 2, 60fps에서 1)로부터 시뮬레이션 타임 스텝을 도출하기 때문에, 두 모드 모두에서 게임플레이 속도는 동일하게 유지됩니다. 이는 커뮤니티 60Hz 패치의 동작을 반영하지만, 게임 코드를 수정하지 않고 에뮬레이터 내부에서 이를 달성합니다."
+    },
+    {
+      "type": "heading",
+      "text": "플레이어가 실제로 체감할 변화"
+    },
+    {
+      "type": "paragraph",
+      "text": "타이틀 화면부터 게임플레이까지, 이제 모든 프레임이 30fps에서 2 vblank, 60fps에서 1 vblank의 일정한 스텝으로 진행되어 3-1 패턴으로 인한 미세 끊김을 제거합니다. 이 변경은 또한 잔 다르크를 `DrawSyncEatCycles` 호환성 목록에서 제거하고, 모든 지역 변종(UCAS40129, UCJS10048, UCKS45033, UCJS18014, UCUS98700, NPJG00032, 데모 UCJX90019)을 `RequireBufferedRendering`에 추가하여 프레임 페이싱 훅이 예상하는 렌더링 경로에서 실행되도록 보장합니다. 수정 전 세이브스테이트도 훅이 저장된 타이밍 상태에 의존하지 않고 라이브 대기 루프에서 작동하므로 즉시 혜택을 받습니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 남은 고려 사항"
+    },
+    {
+      "type": "paragraph",
+      "text": "작성자는 타이틀 화면에서 콜드 부트와 중간 게임 세이브스테이트로부터 두 프레임 리미터 설정 모두 활성화한 상태에서 테스트하여, 모든 프레임에서 균일한 스텝 값을 확인했습니다. 다른 타이틀은 동일한 해시를 공유하지 않으므로 훅은 잔 다르크에만 격리됩니다. 이전에 이 게임을 위해 `DrawSyncEatCycles` 설정에 의존했던 사용자는 이제 이를 비활성화할 수 있습니다. 남은 유일한 의문은 무거운 GE 로드 장면과 같은 에지 케이스에서 동기화가 여전히 의도된 vblank 윈도우를 초과할 수 있는지 여부이지만, 결정론적 대기 대체로 인해 그럴 가능성은 낮습니다. PPSSPP의 디버그 오버레이에서 프레임 타임 그래프를 활성화하고 프레임당 33.3ms 또는 16.7ms의 평탄한 선을 관찰함으로써 변경 사항을 검증할 수 있습니다."
+    }
+  ]
+}

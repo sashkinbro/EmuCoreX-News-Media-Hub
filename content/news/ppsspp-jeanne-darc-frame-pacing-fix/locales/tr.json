@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-jeanne-darc-frame-pacing-fix",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP, Hedefli Kare Sınırlayıcı Kancası ile Jeanne d'Arc'ın Düzensiz Kare Hizalamasını Düzeltiyor",
+  "summary": "PPSSPP'deki yeni bir kanca, oyunun vblank bekleme döngüsünü yakalayarak Jeanne d'Arc'ın kare zamanlamasını kararlı hale getiriyor, önceki düzensiz 3-1 vblank temposu yerine tutarlı 30 fps veya 60 fps hızı sağlıyor.",
+  "heroAlt": "Koyu bir yüzeyde duran gümüş renkli PlayStation Portable el konsolu, geniş ekran LCD'sini ve kontrol düzenini gösteriyor.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Jeanne d'Arc",
+    "frame pacing (kare hizalama)",
+    "vblank",
+    "frame limiter (kare sınırlayıcı)",
+    "emulation accuracy (emülasyon doğruluğu)",
+    "PSP emulator (PSP emülatörü)"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "compatibility": "Uyumluluk"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23510",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Jeanne d'Arc'ın Takırdamalı 30 fps'nin Temel Nedeni"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jeanne d'Arc her kareyi önceki karenin başlangıcından ölçer. Bir karenin başında önceki karenin vcount değerini `last` olarak kaydeder ve zaman adımını `now - last` olarak hesaplar. Ekranı değiştirmeden önce `vcount - last > 2` olana kadar bir bekleme döngüsünde döner, ardından Grafik Motoru ile senkronize olur ve `sceDisplayWaitVblankCB` fonksiyonunu çağırır. Bu sistem çağrısı, beklemenin sona erdiği vblank içindeyken hemen döner. GE senkronizasyonu o vblank'in ötesine taşarsa kare değişimi aynı vblank'te yoksa bir sonraki vblank'te gerçekleşir, bu da kareler arasında üç vblank sonra bir vblank gelmesi şeklinde alternatif bir desen — düzensiz 30 fps — veya senkronizasyon tesadüfen hızlıysa tek bir vblank aralığı üretir, bu da 60 fps gibi görünür. Mevcut `DrawSyncEatCycles` geçici çözümü, oyunun kendi vblank işleyicisinin ana iş parçacığını `sceGeDrawSync` dahil herhangi bir beklemeden zorla serbest bırakması nedeniyle kare değişimini güvenilir şekilde geciktiremedi."
+    },
+    {
+      "type": "heading",
+      "text": "Yeni Kanca Nasıl Sabit Bir Tempo Sağlıyor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Düzeltme, sabit kodlu hash `0x83a867988f0c9048` ile tanımlanan bir değiştirme fonksiyonunu, oyunun bekleme döngüsünün giriş noktasına kurar. Kanca tetiklendiğinde, kullanıcı \"Kare hızını 30 fps'e sınırla\" seçeneğini etkinleştirmişse beklemeyi her zaman mevcut karenin başlangıcından tam iki vblank sonra, etkinleştirilmemişse bir vblank sonra sona ermeye zorlar. Oyun simülasyon zaman adımını önceki kareden bu yana geçen vblank sayısından türettiği için — 30 fps'te iki, 60 fps'te bir — oyun hızı her iki modda da aynı kalır. Bu, topluluk 60 Hz yamalarının davranışını yansıtır, ancak oyun kodunu değiştirmeden emülatör içinde bunu başarır."
+    },
+    {
+      "type": "heading",
+      "text": "Oyuncular Pratikte Ne Fark Edecek"
+    },
+    {
+      "type": "paragraph",
+      "text": "Başlık ekranından oyun içine kadar, her kare artık 30 fps'te iki vblank veya 60 fps'te bir vblank olacak şekilde tutarlı bir adımla ilerliyor, 3-1 deseninin neden olduğu mikro takırdamayı ortadan kaldırıyor. Değişiklik ayrıca Jeanne d'Arc'ı `DrawSyncEatCycles` uyumluluk listesinden çıkarıyor ve tüm bölgesel varyantları — UCAS40129, UCJS10048, UCKS45033, UCJS18014, UCUS98700, NPJG00032 ve demo UCJX90019 — `RequireBufferedRendering` listesine ekliyor, bu da kare hizalama kancasının beklediği render yolu ile çalışmasını sağlıyor. Düzeltmeden önce oluşturulan kayıtlı durumlar (savestates) hemen fayda sağlıyor çünkü kanca kaydedilmiş zamanlama durumuna güvenmek yerine canlı bekleme döngüsünde çalışıyor."
+    },
+    {
+      "type": "heading",
+      "text": "Doğrulama ve Kalan Hususlar"
+    },
+    {
+      "type": "paragraph",
+      "text": "Yazar, hem başlık ekranında soğuk başlatma ile hem de oyun içi kayıtlı durumlardan, her iki kare sınırlayıcı ayarı da etkinken test yaparak, her karede einheit bir adım değerini onayladı. Başka hiçbir oyun aynı hash'i paylaşmıyor, bu yüzden kanca sadece Jeanne d'Arc'a özgü. Bu oyun için daha önce `DrawSyncEatCycles` ayarına güvenen kullanıcılar artık onu devre dışı bırakabilirler. Tek açık soru, ağır GE yükü sahneleri gibi kenar durumların senkronizasyonun hâlâ planlanan vblank penceresini aşıp aşmayacağıdır, ancak deterministik bekleme değiştirmesi bunu olası hale getirmiyor. Değişiklik, PPSSPP'nin hata ayıklama yer paylaşımındaki kare-zaman grafiğini etkinleştirerek ve her kare için 33.3 ms veya 16.7 ms'de düz bir çizgi gözlemleyerek doğrulanabilir."
+    }
+  ]
+}

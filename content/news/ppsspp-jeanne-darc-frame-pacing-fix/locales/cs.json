@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-jeanne-darc-frame-pacing-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP opravuje nerovnoměrné tempo snímků v Jeanne d'Arc cíleným hookem limitérů snímků",
+  "summary": "Nový hook v PPSSPP stabilizuje časování snímků v Jeanne d'Arc zachycením herní smyčky čekání na vblank, což zajišťuje konzistentní tempo 30 fps nebo 60 fps místo předchozího nepravidelného 3-1 vblank kadence.",
+  "heroAlt": "Stříbrná ruční konzole PlayStation Portable spočívající na tmavém povrchu, ukazující její širokoúhlý LCD a rozložení ovládání.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Jeanne d'Arc",
+    "frame pacing",
+    "tempo snímků",
+    "vblank",
+    "frame limiter",
+    "limitér snímků",
+    "emulation accuracy",
+    "přesnost emulace",
+    "PSP emulator"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "compatibility": "Compatibility"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23510",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Kořenová příčina sekání 30 fps ve hře Jeanne d'Arc"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jeanne d'Arc měří každý snímek od začátku předchozího. Na začátku snímku zaznamená vcount předchozího snímku jako `last` a vypočítá jeho časový krok z `now - last`. Před přepnutím displeje se točí ve smyčce čekání, dokud `vcount - last > 2`, pak se synchronizuje s Graphics Engine a volá `sceDisplayWaitVblankCB`. Ten systémový volání vrátí řízení okamžitě, zatímco je stále uvnitř vblanku, kde čekání skončilo. Zda synchronizace GE přesáhne ten vblank rozhoduje, zda přepnutí proběhne ve stejném vblanku nebo v dalším, což vytváří střídavý vzor tří vblanků pak jednoho vblanku mezi snímky — nerovnoměrných 30 fps — nebo jednoho vblankového intervalu, když se synchronizace stane být rychlá, což vypadá jako 60 fps. Stávající workaround `DrawSyncEatCycles` nemohl spolehlivě zadržet přepnutí zpět, protože vlastní vblank handler hry nutně uvolňuje hlavní vlákno z jakéhokoli čekání, včetně `sceGeDrawSync`."
+    },
+    {
+      "type": "heading",
+      "text": "Jak nový hook vynucuje stabilní tempo"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oprava instaluje náhradní funkci, identifikovanou pevně zakódovaným hashem `0x83a867988f0c9048`, na vstupní bod herní smyčky čekání. Když se hook spustí, přepíše čekání tak, aby vždy skončilo přesně dva vblanky po začátku aktuálního snímku, když má uživatel povoleno \"Omezit framerate na 30 fps\", nebo jeden vblank po, když je tato volba vypnutá. Protože hra odvodí svůj simulační časový krok z počtu vblanků uplynulých od předchozího snímku — dva při 30 fps, jeden při 60 fps — herní rychlost zůstává v obou modech identická. To zrcadlí chování komunitních 60 Hz patchů, ale dosahuje to uvnitř emulátoru bez úpravy herního kódu."
+    },
+    {
+      "type": "heading",
+      "text": "Co hráči v praxi pozorují"
+    },
+    {
+      "type": "paragraph",
+      "text": "Od titulní obrazovky přes hru, každý snímek nyní pokrokuje konzistentním krokem dvou vblanků při 30 fps nebo jednoho vblanku při 60 fps, čímž eliminuje mikro-sekání způsobené 3-1 vzorem. Změna také odstraní Jeanne d'Arc ze seznamu kompatibility `DrawSyncEatCycles` a přidá všechny regionální varianty — UCAS40129, UCJS10048, UCKS45033, UCJS18014, UCUS98700, NPJG00032 a demo UCJX90019 — do `RequireBufferedRendering`, což zajistí, že hook pro tempo snímků poběží s renderovacím cestou, kterou očekává. Savestaty vytvořené před opravou budou mít okamžitý prospěch, protože hook operuje na živé smyčce čekání spíše než spoléhá na uložený časový stav."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a zbývající úvahy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Autor testoval z cold bootu na titulní obrazovce i z mid-game savestatů s oběma nastaveními frame-limiteru aktivními, potvrzující jednotnou hodnotu kroku v každém snímku. Žádné jiné tituly nesdílej stejný hash, takže hook je izolován na Jeanne d'Arc. Uživatelé, kteří dosud spoléhali na nastavení `DrawSyncEatCycles` pro tuto hru, ho nyní mohou zakázat. Jediná otevřená otázka je, zda nějaké okrajové případy — jako scény s těžkým zátěží GE — by stále mohly způsobit, že synchronizace přesáhne zamýšlené vblankové okno, ale deterministická náhrada čekání to činí málo pravděpodobným. Změnu lze ověřit povolením grafu času snímku v debug overlay PPSSPP a pozorováním ploché čáry buď na 33,3 ms nebo 16,7 ms na snímek."
+    }
+  ]
+}
