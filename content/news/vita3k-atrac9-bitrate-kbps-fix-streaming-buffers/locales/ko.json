@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-atrac9-bitrate-kbps-fix-streaming-buffers",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K, ATRAC9 비트레이트 단위 수정으로 여러 게임의 음악 루핑 복구",
+  "summary": "단일 라인 수정으로 보고된 ATRAC9 비트레이트를 초당 비트에서 초당 킬로비트로 변경하여 실제 PlayStation Vita 동작과 일치시키고, 여러 타이틀에서 루프 지점에서 음악이 멈추던 문제를 해결했습니다.",
+  "heroAlt": "어두운 표면 위에 놓인 PlayStation Vita 휴대용 콘솔, OLED 화면과 아날로그 스틱이 보입니다.",
+  "searchKeywords": [
+    "Vita3K",
+    "ATRAC9",
+    "오디오 디코딩",
+    "비트레이트",
+    "음악 루핑",
+    "PlayStation Vita 에뮬레이션",
+    "SceAudiodec"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "audio": "오디오"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 풀 리퀘스트 #4664",
+    "implementation": "패치 및 리뷰"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "무엇이 문제였는가"
+    },
+    {
+      "type": "paragraph",
+      "text": "커밋 d60022982 이후 Vita3K의 `sceAudiodecCreateDecoder` 구현은 ATRAC9 비트레이트를 초당 비트(예: 168000) 단위로 반환했지만, 실제 PlayStation Vita 하드웨어는 같은 필드를 초당 킬로비트(168) 단위로 보고합니다. 이 필드를 읽어 스트리밍 링 버퍼 크기를 계산하는 게임들은 실제 하드웨어가 제공하는 것보다 약 1000배 더 큰 버퍼를 계산하게 됩니다. Harukanaru Toki no Naka de Ultimate (PCSG01157)와 Kin'iro no Corda 3 Full Voice Special (PCSG01211)에서 음악 스트리머는 링 버퍼가 완전히 비워질 때까지 기다렸다가 리필하는데, 에뮬레이터가 게임에게 버퍼가 거대하다고 알려주었기 때문에 트랙이 루프 지점에 도달했을 때 리필이 제때 도착하지 않아 재생이 영구적으로 중단되었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "변경 사항의 작동 원리"
+    },
+    {
+      "type": "paragraph",
+      "text": "수정은 `SceAudiodecUser.cpp`의 한 줄 수정입니다: `DecoderQuery::BIT_RATE`가 반환하는 값이 이제 `info.bit_rate` 필드에 기록되기 전에 1000으로 나누어집니다. 이 변환은 해당 필드가 ATRAC9 코덱에 대해서만 채워지기 때문에 ATRAC9에만 적용됩니다. 다른 오디오 포맷은 건드리지 않으며, 디코더의 내부 동작도 변경되지 않습니다. 이 조정은 에뮬레이터가 보고하는 단위를 Vita SDK 문서와 영향을 받는 게임들이 기대하는 값과 일치시킵니다."
+    },
+    {
+      "type": "heading",
+      "text": "플레이어에게 미치는 영향"
+    },
+    {
+      "type": "paragraph",
+      "text": "수정된 단위로 게임이 계산하는 스트리밍 버퍼 크기가 실제 링 버퍼 용량과 일치하게 됩니다. PCSG01157과 PCSG01211의 음악 트랙이 이제 첫 루프 지점에서 멈추는 대신 반복 재생됩니다. 기여자 erobug의 PCSG00921 독립 테스트에서도 동일한 루핑 동작 복구가 확인되었으며, 리소스 측 실험에서는 `smpl.loop_end` 이후 1024 샘플을 유지하면 중단을 방지하지만 1023 샘플은 방지하지 못하는 것으로 나타나, 과대 계산된 버퍼로 인한 언더런과 일치합니다. Android와 macOS 빌드 모두에서 이 수정이 적용됩니다."
+    },
+    {
+      "type": "heading",
+      "text": "한계와 검증"
+    },
+    {
+      "type": "paragraph",
+      "text": "초당 킬로비트 단위는 게임들의 자체 버퍼 공식과 테스트에서 관찰된 하드웨어 동작으로부터 추론된 것이며, 공식 SDK 문서나 하드웨어 레지스터 덤프로 정확한 단위가 확인된 것은 아닙니다. 변경 사항은 ATRAC9에만 국한되므로 다른 코덱은 영향을 받지 않습니다. 사용자는 PCSG01157이나 PCSG01211을 로드하고 음악 트랙이 루프 지점에 도달하도록 하여 수정 사항을 검증할 수 있습니다—재생이 매끄럽게 계속되어야 합니다. 향후 작업으로는 `sceAudiodecCreateDecoder` 출력의 하드웨어 캡처를 통해 이 필드를 확실히 문서화하는 것이 포함될 수 있습니다."
+    }
+  ]
+}

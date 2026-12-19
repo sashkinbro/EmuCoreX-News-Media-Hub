@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-atrac9-bitrate-kbps-fix-streaming-buffers",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K korrigiert ATRAC9-Bitrate-Einheiten, um Musik-Looping in mehreren Spielen wiederherzustellen",
+  "summary": "Eine Einzeiler-Korrektur ändert die gemeldete ATRAC9-Bitrate von Bits pro Sekunde in Kilobits pro Sekunde, passt sie an das Verhalten der echten PlayStation Vita an und behebt Musik, die an Loop-Punkten in mehreren Titeln stoppte.",
+  "heroAlt": "Eine PlayStation Vita Handheld-Konsole ruht auf einer dunklen Oberfläche und zeigt ihren OLED-Bildschirm und Analogsticks.",
+  "searchKeywords": [
+    "Vita3K",
+    "ATRAC9",
+    "Audiodeskodierung",
+    "Bitrate",
+    "Musik-Looping",
+    "PlayStation Vita Emulation",
+    "SceAudiodec"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Vita3K Pull Request #4664",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Was falsch war"
+    },
+    {
+      "type": "paragraph",
+      "text": "Seit Commit d60022982 gab die `sceAudiodecCreateDecoder`-Implementierung von Vita3K die ATRAC9-Bitrate in Bits pro Sekunde zurück (zum Beispiel 168000), während die tatsächliche PlayStation-Vita-Hardware dasselbe Feld in Kilobits pro Sekunde meldet (168). Spiele, die dieses Feld zum Dimensionieren ihrer Streaming-Ringpuffer auslesen, berechneten daher einen Puffer, der etwa tausendmal größer war als der, den die echte Hardware bereitstellt. In Harukanaru Toki no Naka de Ultimate (PCSG01157) und Kin'iro no Corda 3 Full Voice Special (PCSG01211) wartet der Musik-Streamer, bis der Ringpuffer vollständig geleert ist, bevor er ihn wieder auffüllt; da der Emulator dem Spiel mitteilte, der Puffer sei riesig, traf die Auffüllung nie rechtzeitig ein, wenn der Track seinen Loop-Punkt erreichte, und die Wiedergabe stoppte dauerhaft."
+    },
+    {
+      "type": "heading",
+      "text": "Wie die Änderung funktioniert"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Fix ist eine Einzeiler-Änderung in `SceAudiodecUser.cpp`: Der von `DecoderQuery::BIT_RATE` zurückgegebene Wert wird nun durch 1000 geteilt, bevor er in das Feld `info.bit_rate` geschrieben wird. Diese Konvertierung gilt nur für ATRAC9, da das Feld ausschließlich für diesen Codec befüllt wird. Keine anderen Audioformate werden berührt, und die interne Funktionsweise des Decoders bleibt unverändert. Die Anpassung bringt die vom Emulator gemeldete Einheit in Einklang mit dem, was das Vita SDK dokumentiert, und was die betroffenen Spiele erwarten."
+    },
+    {
+      "type": "heading",
+      "text": "Was es für Spieler bedeutet"
+    },
+    {
+      "type": "paragraph",
+      "text": "Mit der korrigierten Einheit stimmt die vom Spiel berechnete Streaming-Puffergröße mit der tatsächlichen Ringpufferkapazität überein. Musiktitel in PCSG01157 und PCSG01211 loopen nun wiederholt, anstatt am ersten Loop-Punkt anzuhalten. Unabhängige Tests des Beitragenden erobug an PCSG00921 bestätigten die gleiche Wiederherstellung des Looping-Verhaltens, und ein ressourcenseitiges Experiment zeigte, dass das Beibehalten von 1024 Samples nach `smpl.loop_end` den Stopp ebenfalls verhindert, während 1023 Samples dies nicht tun – konsistent mit einem Underrun, verursacht durch die überdimensionierte Pufferberechnung. Sowohl Android- als auch macOS-Builds weisen den Fix auf."
+    },
+    {
+      "type": "heading",
+      "text": "Einschränkungen und Verifikation"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Kilobits-pro-Sekunde-Einheit wurde aus der eigenen Pufferformel der Spiele und aus im Test beobachtetem Hardwareverhalten abgeleitet; keine offizielle SDK-Dokumentation oder Hardware-Register-Auszug wurde zitiert, um die genaue Einheit zu bestätigen. Die Änderung beschränkt sich ausschließlich auf ATRAC9, sodass andere Codecs unberührt bleiben. Benutzer können den Fix verifizieren, indem sie PCSG01157 oder PCSG01211 laden und einen Musiktitel seinen Loop-Punkt erreichen lassen – die Wiedergabe sollte nahtlos fortgesetzt werden. Zukünftige Arbeiten könnten eine Hardware-Aufzeichnung der `sceAudiodecCreateDecoder`-Ausgabe umfassen, um das Feld definitiv zu dokumentieren."
+    }
+  ]
+}

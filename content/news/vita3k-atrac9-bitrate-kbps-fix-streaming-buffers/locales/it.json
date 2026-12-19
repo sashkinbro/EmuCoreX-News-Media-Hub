@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-atrac9-bitrate-kbps-fix-streaming-buffers",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K corregge le unità del bit rate ATRAC9 per ripristinare il looping musicale in più giochi",
+  "summary": "Una correzione di una sola riga cambia il bit rate ATRAC9 segnalato da bit al secondo a kilobit al secondo, allineandosi al comportamento della vera PlayStation Vita e risolvendo la musica che si fermava ai punti di loop in diversi titoli.",
+  "heroAlt": "Una console portatile PlayStation Vita appoggiata su una superficie scura, che mostra il suo schermo OLED e gli stick analogici.",
+  "searchKeywords": [
+    "Vita3K",
+    "ATRAC9",
+    "decodifica audio",
+    "bit rate",
+    "looping musicale",
+    "emulazione PlayStation Vita",
+    "SceAudiodec"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4664",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Cosa non andava"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dal commit d60022982, l'implementazione di `sceAudiodecCreateDecoder` di Vita3K restituiva il bit rate ATRAC9 in bit al secondo (ad esempio 168000), mentre l'hardware reale della PlayStation Vita riporta lo stesso campo in kilobit al secondo (168). I giochi che leggono questo campo per dimensionare i loro buffer ad anello di streaming calcolavano quindi un buffer circa mille volte più grande di quello fornito dall'hardware reale. In Harukanaru Toki no Naka de Ultimate (PCSG01157) e Kin'iro no Corda 3 Full Voice Special (PCSG01211), lo streamer musicale attende che il buffer ad anello sia completamente vuoto prima di riempirlo nuovamente; poiché l'emulatore diceva al gioco che il buffer era enorme, il riempimento non arrivava mai in tempo quando il brano raggiungeva il suo punto di loop, e la riproduzione si fermava permanentemente."
+    },
+    {
+      "type": "heading",
+      "text": "Come funziona la modifica"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correzione è una modifica di una sola riga in `SceAudiodecUser.cpp`: il valore restituito da `DecoderQuery::BIT_RATE` viene ora diviso per 1000 prima di essere scritto nel campo `info.bit_rate`. Questa conversione si applica solo ad ATRAC9 perché il campo viene popolato esclusivamente per quel codec. Nessun altro formato audio viene toccato, e il funzionamento interno del decoder rimane invariato. L'aggiustamento allinea l'unità riportata dall'emulatore con quanto documentato dall'SDK Vita e con quanto si aspettano i giochi interessati."
+    },
+    {
+      "type": "heading",
+      "text": "Cosa cambia per i giocatori"
+    },
+    {
+      "type": "paragraph",
+      "text": "Con l'unità corretta, la dimensione del buffer di streaming calcolata dal gioco corrisponde alla capacità reale del buffer ad anello. I brani musicali in PCSG01157 e PCSG01211 ora fanno il loop ripetutamente invece di arrestarsi al primo punto di loop. Test indipendenti del contributore erobug su PCSG00921 hanno confermato lo stesso ripristino del comportamento di looping, e un esperimento lato risorse ha mostrato che mantenere 1024 campioni dopo `smpl.loop_end` previene anche l'arresto, mentre 1023 campioni non lo fanno—coerente con un underrun causato dal calcolo del buffer sovradimensionato. Le build Android e macOS mostrano entrambe la correzione."
+    },
+    {
+      "type": "heading",
+      "text": "Limiti e verifica"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'unità in kilobit al secondo è dedotta dalla formula del buffer dei giochi stessi e dal comportamento hardware osservato nei test; nessuna documentazione ufficiale dell'SDK o dump dei registri hardware è stata citata per confermare l'unità esatta. La modifica è limitata ad ATRAC9, quindi gli altri codec non sono interessati. Gli utenti possono verificare la correzione caricando PCSG01157 o PCSG01211 e lasciando che un brano musicale raggiunga il suo punto di loop—la riproduzione dovrebbe continuare senza interruzioni. Lavori futuri potrebbero includere una cattura hardware dell'output di `sceAudiodecCreateDecoder` per documentare definitivamente il campo."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-atrac9-bitrate-kbps-fix-streaming-buffers",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K naprawia jednostki bit rate ATRAC9, aby przywrócić zapętlanie muzyki w wielu grach",
+  "summary": "Korekta w jednej linii zmienia zgłaszany bit rate ATRAC9 z bitów na sekundę na kilobity na sekundę, co odpowiada rzeczywistemu zachowaniu PlayStation Vita i naprawia muzykę, która zatrzymywała się w punktach zapętlenia w kilku tytułach.",
+  "heroAlt": "Konsola przenośna PlayStation Vita spoczywająca na ciemnej powierzchni, pokazująca swój ekran OLED i analogowe suwaki.",
+  "searchKeywords": [
+    "Vita3K",
+    "ATRAC9",
+    "dekodowanie audio",
+    "przepływność bitowa",
+    "zapętlanie muzyki",
+    "emulacja PlayStation Vita",
+    "SceAudiodec"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4664",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co było nie tak"
+    },
+    {
+      "type": "paragraph",
+      "text": "Od commitu d60022982 implementacja `sceAudiodecCreateDecoder` w Vita3K zwracała bit rate ATRAC9 w bitach na sekundę (na przykład 168000), podczas gdy rzeczywisty sprzęt PlayStation Vita zgłasza to samo pole w kilobitach na sekundę (168). Gry odczytujące to pole w celu ustalenia rozmiaru swoich cyklicznych buforów strumieniowych obliczały zatem bufor około tysiąc razy większy niż ten dostarczany przez prawdziwy sprzęt. W grach Harukanaru Toki no Naka de Ultimate (PCSG01157) i Kin'iro no Corda 3 Full Voice Special (PCSG01211) strumieniownik muzyki czeka, aż cykliczny bufor zostanie całkowicie opróżniony, zanim go uzupełni; ponieważ emulator poinformował grę, że bufor jest ogromny, uzupełnienie nigdy nie nadążało nadążyć, gdy utwór osiągnął punkt zapętlenia, co powodowało trwałe zatrzymanie odtwarzania."
+    },
+    {
+      "type": "heading",
+      "text": "Jak działa zmiana"
+    },
+    {
+      "type": "paragraph",
+      "text": "Naprawa to modyfikacja w jednej linii w pliku `SceAudiodecUser.cpp`: wartość zwracana przez `DecoderQuery::BIT_RATE` jest teraz dzielona przez 1000 przed zapisaniem do pola `info.bit_rate`. Ta konwersja dotyczy wyłącznie ATRAC9, ponieważ to pole jest wypełniane tylko dla tego kodeka. Żadne inne formaty audio nie zostały zmienione, a wewnętrzne działanie dekodera pozostaje bez zmian. Korekta dopasowuje jednostkę zgłaszana przez emulator do tej udokumentowanej w Vita SDK oraz oczekiwanej przez dotknięte gry."
+    },
+    {
+      "type": "heading",
+      "text": "Co to zmienia dla graczy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dzięki skorygowanej jednostce rozmiar bufora strumieniowego obliczany przez grę zgadza się z rzeczywistą pojemnością cyklicznego bufora. Utwory muzyczne w PCSG01157 i PCSG01211 teraz zapętlają się wielokrotnie zamiast zatrzymywać się w pierwszym punkcie zapętlenia. Niezależne testy współtwórcy erobug na PCSG00921 potwierdziły ten sam przywrócony mechanizm zapętlania, a eksperyment po stronie zasobów pokazał, że zachowanie 1024 próbek po `smpl.loop_end` również zapobiega zatrzymaniu, podczas gdy 1023 próbek nie – co jest spójne z niedoborem (underrun) spowodowanym przez obliczenie nadmiernie dużego bufora. Poprawka widoczna jest w kompilacjach na Androida i macOS."
+    },
+    {
+      "type": "heading",
+      "text": "Ograniczenia i weryfikacja"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jednostka kilobitów na sekundę została wywnioskowana z własnego wzoru gry na bufor oraz z zachowania sprzętu obserwowanego w testach; nie cytowano oficjalnej dokumentacji SDK ani zrzutu rejestrów sprzętowych, aby potwierdzić dokładną jednostkę. Zmiana dotyczy wyłącznie ATRAC9, więc inne kodeki pozostają niezmienione. Użytkownicy mogą zweryfikować poprawkę, ładując PCSG01157 lub PCSG01211 i pozwalając utworem muzycznemu osiągnąć punkt zapętlenia – odtwarzanie powinno kontynuować się bez przerwy. Przyszła praca może obejmować przechwycenie sprzętowe wyjścia `sceAudiodecCreateDecoder`, aby ostatecznie udokumentować to pole."
+    }
+  ]
+}

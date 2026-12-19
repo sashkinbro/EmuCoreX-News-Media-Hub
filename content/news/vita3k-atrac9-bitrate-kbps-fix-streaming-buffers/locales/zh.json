@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-atrac9-bitrate-kbps-fix-streaming-buffers",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K 修复 ATRAC9 比特率单位以恢复多款游戏中的音乐循环",
+  "summary": "单行修正将报告的 ATRAC9 比特率从每秒比特改为每秒千比特，匹配真实 PlayStation Vita 行为，修复了多款游戏中音乐在循环点停止的问题。",
+  "heroAlt": "一台 PlayStation Vita 掌机放置在深色表面上，显示其 OLED 屏幕和模拟摇杆。",
+  "searchKeywords": [
+    "Vita3K",
+    "ATRAC9",
+    "音频解码",
+    "比特率",
+    "音乐循环",
+    "PlayStation Vita 模拟",
+    "SceAudiodec"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "audio": "音频"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 拉取请求 #4664",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "问题所在"
+    },
+    {
+      "type": "paragraph",
+      "text": "自提交 d60022982 起，Vita3K 的 `sceAudiodecCreateDecoder` 实现以每秒比特为单位返回 ATRAC9 比特率（例如 168000），而实际 PlayStation Vita 硬件以每秒千比特为单位报告同一字段（168）。读取此字段以确定流式环形缓冲区大小的游戏因此计算出的缓冲区比真实硬件提供的大约一千倍。在《遥远时空中 Ultimate》（PCSG01157）和《金色琴弦 3 Full Voice Special》（PCSG01211）中，音乐流式播放器会等待环形缓冲区完全清空后再重新填充；因为模拟器告诉游戏缓冲区巨大，当曲目到达循环点时重新填充永远无法及时到来，导致播放永久停止。"
+    },
+    {
+      "type": "heading",
+      "text": "变更原理"
+    },
+    {
+      "type": "paragraph",
+      "text": "该修复是 `SceAudiodecUser.cpp` 中的单行修改：`DecoderQuery::BIT_RATE` 返回的值在写入 `info.bit_rate` 字段前现在除以 1000。此转换仅适用于 ATRAC9，因为该字段仅为该编解码器填充。其他音频格式不受影响，解码器内部操作保持不变。此调整使模拟器报告的单位与 Vita SDK 文档及受影响游戏的预期一致。"
+    },
+    {
+      "type": "heading",
+      "text": "对玩家的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "修正单位后，游戏计算的流式缓冲区大小与真实环形缓冲区容量匹配。PCSG01157 和 PCSG01211 中的音乐曲目现在会反复循环，而不是在第一个循环点停止。贡献者 erobug 在 PCSG00921 上的独立测试确认了相同的循环行为恢复，资源端实验显示，在 `smpl.loop_end` 后保留 1024 个采样也能防止停止，而 1023 个采样则不能——这与由过大缓冲区计算导致的欠载一致。Android 和 macOS 版本均包含此修复。"
+    },
+    {
+      "type": "heading",
+      "text": "局限与验证"
+    },
+    {
+      "type": "paragraph",
+      "text": "每秒千比特单位是从游戏自身的缓冲区公式和测试中观察到的硬件行为推断得出的；未引用官方 SDK 文档或硬件寄存器转储来确认确切单位。该变更仅针对 ATRAC9，因此其他编解码器不受影响。用户可通过加载 PCSG01157 或 PCSG01211 并让音乐曲目到达循环点来验证修复——播放应无缝继续。未来工作可能包括捕获 `sceAudiodecCreateDecoder` 的硬件输出以明确记录该字段。"
+    }
+  ]
+}

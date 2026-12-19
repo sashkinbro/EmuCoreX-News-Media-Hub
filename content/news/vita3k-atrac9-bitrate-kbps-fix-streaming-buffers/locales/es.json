@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-atrac9-bitrate-kbps-fix-streaming-buffers",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K corrige las unidades de tasa de bits ATRAC9 para restaurar el bucle de música en varios juegos",
+  "summary": "Una corrección de una sola línea cambia la tasa de bits ATRAC9 reportada de bits por segundo a kilobits por segundo, coincidiendo con el comportamiento real de PlayStation Vita y arreglando la música que se detenía en los puntos de bucle en varios títulos.",
+  "heroAlt": "Una consola portátil PlayStation Vita descansando sobre una superficie oscura, mostrando su pantalla OLED y palancas analógicas.",
+  "searchKeywords": [
+    "Vita3K",
+    "ATRAC9",
+    "decodificación de audio",
+    "tasa de bits",
+    "bucle de música",
+    "emulación de PlayStation Vita",
+    "SceAudiodec"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Solicitud de extracción #4664 de Vita3K",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Qué estaba mal"
+    },
+    {
+      "type": "paragraph",
+      "text": "Desde el commit d60022982, la implementación de `sceAudiodecCreateDecoder` de Vita3K devolvía la tasa de bits ATRAC9 en bits por segundo (por ejemplo, 168000), mientras que el hardware real de PlayStation Vita reporta el mismo campo en kilobits por segundo (168). Los juegos que leen este campo para dimensionar sus búferes de anillo de streaming calculaban, por tanto, un búfer aproximadamente mil veces mayor que el que proporciona el hardware real. En Harukanaru Toki no Naka de Ultimate (PCSG01157) y Kin'iro no Corda 3 Full Voice Special (PCSG01211), el streamer de música espera a que el búfer de anillo esté completamente vacío antes de rellenarlo; como el emulador le decía al juego que el búfer era enorme, el relleno nunca llegaba a tiempo cuando la pista alcanzaba su punto de bucle, y la reproducción se detenía permanentemente."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo funciona el cambio"
+    },
+    {
+      "type": "paragraph",
+      "text": "La solución es una modificación de una sola línea en `SceAudiodecUser.cpp`: el valor devuelto por `DecoderQuery::BIT_RATE` ahora se divide por 1000 antes de escribirse en el campo `info.bit_rate`. Esta conversión solo se aplica a ATRAC9 porque el campo se rellena exclusivamente para ese códec. No se tocan otros formatos de audio, y la operación interna del decodificador permanece sin cambios. El ajuste alinea la unidad reportada por el emulador con lo que documenta el SDK de Vita y lo que esperan los juegos afectados."
+    },
+    {
+      "type": "heading",
+      "text": "Qué afecta a los jugadores"
+    },
+    {
+      "type": "paragraph",
+      "text": "Con la unidad corregida, el tamaño del búfer de streaming calculado por el juego coincide con la capacidad real del búfer de anillo. Las pistas de música en PCSG01157 y PCSG01211 ahora se repiten en bucle en lugar de detenerse en el primer punto de bucle. Pruebas independientes del colaborador erobug en PCSG00921 confirmaron la misma restauración del comportamiento de bucle, y un experimento del lado de los recursos mostró que mantener 1024 muestras después de `smpl.loop_end` también evita la detención, mientras que 1023 muestras no lo hace—consistente con un underrun causado por el cálculo de búfer sobredimensionado. Las compilaciones de Android y macOS exhiben la corrección."
+    },
+    {
+      "type": "heading",
+      "text": "Límites y verificación"
+    },
+    {
+      "type": "paragraph",
+      "text": "La unidad de kilobits por segundo se infiere de la propia fórmula de búfer de los juegos y del comportamiento del hardware observado en las pruebas; no se ha citado documentación oficial del SDK ni volcado de registros de hardware para confirmar la unidad exacta. El cambio se limita solo a ATRAC9, por lo que otros códecs no se ven afectados. Los usuarios pueden verificar la corrección cargando PCSG01157 o PCSG01211 y dejando que una pista de música alcance su punto de bucle—la reproducción debería continuar sin interrupciones. Los trabajos futuros podrían incluir una captura de hardware de la salida de `sceAudiodecCreateDecoder` para documentar el campo definitivamente."
+    }
+  ]
+}

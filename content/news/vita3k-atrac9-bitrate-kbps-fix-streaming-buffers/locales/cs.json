@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-atrac9-bitrate-kbps-fix-streaming-buffers",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K opravuje jednotky bitového tempa ATRAC9 pro obnovení smyčkování hudby ve více hrách",
+  "summary": "Jednorádková oprava mění hlášené bitové tempo ATRAC9 z bitů za sekundu na kilobity za sekundu, což odpovídá chování skutečné PlayStation Vita a opravuje hudbu, která se zastavovala v bodech smyčky v několika titulech.",
+  "heroAlt": "Rukojmí konzol PlayStation Vita ležící na tmavém povrchu, ukazující jeho OLED displej a analogové hůlky.",
+  "searchKeywords": [
+    "Vita3K",
+    "ATRAC9",
+    "audio decoding",
+    "dekódování zvuku",
+    "bit rate",
+    "bitové tempo",
+    "music looping",
+    "smyčkování hudby",
+    "PlayStation Vita emulation",
+    "emulace PlayStation Vita"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "audio": "Zvuk"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4664",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co bylo špatně"
+    },
+    {
+      "type": "paragraph",
+      "text": "Od commitu d60022982 implementace `sceAudiodecCreateDecoder` ve Vita3K vracela bitové tempo ATRAC9 v bitech za sekundu (například 168000), zatímco skutečný hardware PlayStation Vita hlásí stejné pole v kilobitech za sekundu (168). Hry, které toto pole čtou pro určení velikosti svých proudových kruhových bufferů, proto vypočítaly buffer zhruba tisíckrát větší než ten, který poskytuje skutečný hardware. Ve hrách Harukanaru Toki no Naka de Ultimate (PCSG01157) a Kin'iro no Corda 3 Full Voice Special (PCSG01211) hudébní streamer čeká, dokud se kruhový buffer úplně nevyprázdní, než se znovu naplní; protože emulátor hlásil hře, že buffer je obrovský, znovu naplnění nikdy nestihlo přijít včas, když stopa dosáhla svého bodu smyčky, a přehrávání se trvale zastavilo."
+    },
+    {
+      "type": "heading",
+      "text": "Jak změna funguje"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oprava je jednorádkovou úpravou v souboru `SceAudiodecUser.cpp`: hodnota vrácená `DecoderQuery::BIT_RATE` je nyní dělena 1000 před zapsáním do pole `info.bit_rate`. Tato konverze se vztahuje pouze na ATRAC9, protože toto pole je plněno výhradně pro tento kodek. Žádné jiné audio formáty nejsou dotčeny a vnitřní fungování dekodéru zůstává beze změny. Tato úprava zarovnává jednotku hlášenou emulátorem s tím, co dokumentuje Vita SDK a co očekávají ovlivněné hry."
+    },
+    {
+      "type": "heading",
+      "text": "Co to znamená pro hráče"
+    },
+    {
+      "type": "paragraph",
+      "text": "Se správnou jednotkou se velikost streamovacího bufferu vypočítaná hrou shoduje s skutečnou kapacitou kruhového bufferu. Hudébní stopy v PCSG01157 a PCSG01211 se nyní opakovaně smyčkovají místo zastavení u prvního bodu smyčky. Nezávislé testování přispěvatele erobug na PCSG00921 potvrdilo stejné obnovení chování smyčkování, a experiment na straně zdrojů ukázal, že uchování 1024 vzorků po `smpl.loop_end` také zabraňuje zastavení, zatímco 1023 vzorků ne – konzistentně s podtečením (underrun) způsobeným přepočítanou velikostí bufferu. Sestavení pro Android i macOS obě tuto opravu obsahují."
+    },
+    {
+      "type": "heading",
+      "text": "Omezení a ověření"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jednotka kilobitů za sekundu je odvozena z vlastního vzorce bufferu her a z chování hardware pozorovaného při testování; žádná oficiální dokumentace SDK ani výpis hardwarových registrů nebyla citována k potvrzení přesné jednotky. Změna se týká pouze ATRAC9, takže ostatní kodeky nejsou ovlivněny. Uživatelé mohou opravu ověřit načtením PCSG01157 nebo PCSG01211 a necháním hudební stopy dosáhnout jejího bodu smyčky – přehrávání by mělo pokračovat bezproblémově. Budoucí práce může zahrnovat hardwarové zachycení výstupu `sceAudiodecCreateDecoder` pro definitivní dokumentaci tohoto pole."
+    }
+  ]
+}

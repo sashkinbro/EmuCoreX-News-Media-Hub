@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-atrac9-bitrate-kbps-fix-streaming-buffers",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Memperbaiki Satuan Bit Rate ATRAC9 untuk Memulihkan Looping Musik di Beberapa Game",
+  "summary": "Koreksi satu baris mengubah bit rate ATRAC9 yang dilaporkan dari bit per detik menjadi kilobit per detik, cocok dengan perilaku PlayStation Vita asli dan memperbaiki musik yang berhenti di titik loop di beberapa judul.",
+  "heroAlt": "Konsol genggam PlayStation Vita beristirahat di permukaan gelap, menampilkan layar OLED dan stick analog-nya.",
+  "searchKeywords": [
+    "Vita3K",
+    "ATRAC9",
+    "dekode audio",
+    "bit rate",
+    "looping musik",
+    "emulasi PlayStation Vita",
+    "SceAudiodec"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Pull request Vita3K #4664",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Apa yang Salah"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sejak commit d60022982, implementasi `sceAudiodecCreateDecoder` Vita3K mengembalikan bit rate ATRAC9 dalam bit per detik (misalnya 168000) sedangkan perangkat keras PlayStation Vita sebenarnya melaporkan bidang yang sama dalam kilobit per detik (168). Game yang membaca bidang ini untuk menentukan ukuran buffer cincin streaming mereka dengan demikian menghitung buffer sekitar seribu kali lebih besar dari yang disediakan perangkat keras asli. Di Harukanaru Toki no Naka de Ultimate (PCSG01157) dan Kin'iro no Corda 3 Full Voice Special (PCSG01211), pemutar musik menunggu hingga buffer cincin benar-benar kosong sebelum mengisi ulang; karena emulator memberitahu game bahwa buffer sangat besar, pengisian ulang tidak pernah tiba tepat waktu saat trek mencapai titik loop, dan pemutaran berhenti permanen."
+    },
+    {
+      "type": "heading",
+      "text": "Cara Perubahan Bekerja"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perbaikan tersebut adalah modifikasi satu baris di `SceAudiodecUser.cpp`: nilai yang dikembalikan oleh `DecoderQuery::BIT_RATE` kini dibagi 1000 sebelum ditulis ke bidang `info.bit_rate`. Konversi ini hanya berlaku untuk ATRAC9 karena bidang tersebut hanya diisi untuk kodek tersebut. Format audio lain tidak disentuh, dan operasi internal decoder tetap tidak berubah. Penyesuaian ini menyelaraskan unit yang dilaporkan emulator dengan yang terdokumentasikan di Vita SDK dan yang diharapkan oleh game-game yang terpengaruh."
+    },
+    {
+      "type": "heading",
+      "text": "Dampaknya bagi Pemain"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dengan unit yang dikoreksi, ukuran buffer streaming yang dihitung game cocok dengan kapasitas buffer cincin asli. Trek musik di PCSG01157 dan PCSG01211 kini berulang (loop) berulang kali alih-alih berhenti di titik loop pertama. Pengujian independen oleh kontributor erobug pada PCSG00921 mengonfirmasi pemulihan perilaku looping yang sama, dan eksperimen sisi sumber daya menunjukkan bahwa mempertahankan 1024 sampel setelah `smpl.loop_end` juga mencegah penghentian, sedangkan 1023 sampel tidak—konsisten dengan underrun yang disebabkan oleh perhitungan buffer berlebihan. Build Android dan macOS keduanya menunjukkan perbaikan ini."
+    },
+    {
+      "type": "heading",
+      "text": "Batasan dan Verifikasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Unit kilobit-per-detik disimpulkan dari rumus buffer game itu sendiri dan dari perilaku perangkat keras yang diamati dalam pengujian; tidak ada dokumentasi SDK resmi atau dump register perangkat keras yang dikutip untuk mengonfirmasi unit yang pasti. Perubahan ini hanya mencakup ATRAC9, sehingga kodek lain tidak terpengaruh. Pengguna dapat memverifikasi perbaikan dengan memuat PCSG01157 atau PCSG01211 dan membiarkan trek musik mencapai titik loop—pemutaran seharusnya berlanjut lancar. Pekerjaan mendatang mungkin mencakup pengambilan perangkat keras dari output `sceAudiodecCreateDecoder` untuk mendokumentasikan bidang tersebut secara definitif."
+    }
+  ]
+}

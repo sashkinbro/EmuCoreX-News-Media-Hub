@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-atrac9-bitrate-kbps-fix-streaming-buffers",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Fixes ATRAC9 Bit Rate Units to Restore Music Looping in Multiple Games",
+  "summary": "A single-line correction changes the reported ATRAC9 bit rate from bits per second to kilobits per second, matching the real PlayStation Vita behavior and fixing music that stopped at loop points in several titles.",
+  "heroAlt": "A PlayStation Vita handheld console resting on a dark surface, showing its OLED screen and analog sticks.",
+  "searchKeywords": [
+    "Vita3K",
+    "ATRAC9",
+    "audio decoding",
+    "bit rate",
+    "music looping",
+    "PlayStation Vita emulation",
+    "SceAudiodec"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4664",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "What was wrong"
+    },
+    {
+      "type": "paragraph",
+      "text": "Since commit d60022982, Vita3K's `sceAudiodecCreateDecoder` implementation returned the ATRAC9 bit rate in bits per second (for example 168000) while the actual PlayStation Vita hardware reports the same field in kilobits per second (168). Games that read this field to size their streaming ring buffers therefore calculated a buffer roughly one thousand times larger than the real hardware provides. In Harukanaru Toki no Naka de Ultimate (PCSG01157) and Kin'iro no Corda 3 Full Voice Special (PCSG01211), the music streamer waits until the ring buffer is completely empty before refilling; because the emulator told the game the buffer was huge, the refill never arrived in time when the track reached its loop point, and playback stopped permanently."
+    },
+    {
+      "type": "heading",
+      "text": "How the change works"
+    },
+    {
+      "type": "paragraph",
+      "text": "The fix is a one-line modification in `SceAudiodecUser.cpp`: the value returned by `DecoderQuery::BIT_RATE` is now divided by 1000 before being written into the `info.bit_rate` field. This conversion only applies to ATRAC9 because the field is populated exclusively for that codec. No other audio formats are touched, and the decoder's internal operation remains unchanged. The adjustment aligns the emulator's reported unit with what the Vita SDK documents and what the affected games expect."
+    },
+    {
+      "type": "heading",
+      "text": "What it affects for players"
+    },
+    {
+      "type": "paragraph",
+      "text": "With the corrected unit, the streaming buffer size computed by the game matches the real ring buffer capacity. Music tracks in PCSG01157 and PCSG01211 now loop repeatedly instead of halting at the first loop point. Independent testing by contributor erobug on PCSG00921 confirmed the same restoration of looping behavior, and a resource-side experiment showed that keeping 1024 samples after `smpl.loop_end` also prevents the stop, while 1023 samples does not—consistent with an underrun caused by the oversized buffer calculation. Android and macOS builds both exhibit the fix."
+    },
+    {
+      "type": "heading",
+      "text": "Limits and verification"
+    },
+    {
+      "type": "paragraph",
+      "text": "The kilobits-per-second unit is inferred from the games' own buffer formula and from hardware behavior observed in testing; no official SDK documentation or hardware register dump has been cited to confirm the exact unit. The change is scoped to ATRAC9 only, so other codecs are unaffected. Users can verify the fix by loading PCSG01157 or PCSG01211 and letting a music track reach its loop point—playback should continue seamlessly. Future work may include a hardware capture of the `sceAudiodecCreateDecoder` output to document the field definitively."
+    }
+  ]
+}

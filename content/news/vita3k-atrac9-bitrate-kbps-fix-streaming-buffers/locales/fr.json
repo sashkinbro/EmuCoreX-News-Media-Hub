@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-atrac9-bitrate-kbps-fix-streaming-buffers",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K corrige les unités de débit binaire ATRAC9 pour restaurer la boucle musicale dans plusieurs jeux",
+  "summary": "Une correction sur une seule ligne modifie le débit binaire ATRAC9 signalé, le faisant passer de bits par seconde à kilobits par seconde, ce qui correspond au comportement réel de la PlayStation Vita et corrige la musique qui s'arrêtait aux points de boucle dans plusieurs titres.",
+  "heroAlt": "Une console portable PlayStation Vita posée sur une surface sombre, montrant son écran OLED et ses sticks analogiques.",
+  "searchKeywords": [
+    "Vita3K",
+    "ATRAC9",
+    "décodage audio",
+    "débit binaire",
+    "boucle musicale",
+    "émulation PlayStation Vita",
+    "SceAudiodec"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Demande de tirage Vita3K #4664",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Ce qui n'allait pas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Depuis le commit d60022982, l'implémentation de `sceAudiodecCreateDecoder` de Vita3K renvoyait le débit binaire ATRAC9 en bits par seconde (par exemple 168000), alors que le matériel réel de la PlayStation Vita signale le même champ en kilobits par seconde (168). Les jeux qui lisent ce champ pour dimensionner leurs tampons annulaires de streaming calculaient donc un tampon environ mille fois plus grand que ce que fournit le matériel réel. Dans Harukanaru Toki no Naka de Ultimate (PCSG01157) et Kin'iro no Corda 3 Full Voice Special (PCSG01211), le lecteur de musique attend que le tampon annulaire soit complètement vide avant de le recharger ; comme l'émulateur indiquait au jeu que le tampon était énorme, le rechargement n'arrivait jamais à temps lorsque la piste atteignait son point de boucle, et la lecture s'arrêtait définitivement."
+    },
+    {
+      "type": "heading",
+      "text": "Comment fonctionne le changement"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le correctif est une modification sur une seule ligne dans `SceAudiodecUser.cpp` : la valeur renvoyée par `DecoderQuery::BIT_RATE` est désormais divisée par 1000 avant d'être écrite dans le champ `info.bit_rate`. Cette conversion ne s'applique qu'à l'ATRAC9 car ce champ n'est renseigné que pour ce codec. Aucun autre format audio n'est modifié, et le fonctionnement interne du décodeur reste inchangé. Cet ajustement aligne l'unité signalée par l'émulateur avec ce que documente le SDK de la Vita et ce que les jeux concernés attendent."
+    },
+    {
+      "type": "heading",
+      "text": "Ce que cela change pour les joueurs"
+    },
+    {
+      "type": "paragraph",
+      "text": "Avec l'unité corrigée, la taille du tampon de streaming calculée par le jeu correspond à la capacité réelle du tampon annulaire. Les pistes musicales dans PCSG01157 et PCSG01211 bouclent désormais indéfiniment au lieu de s'arrêter au premier point de boucle. Des tests indépendants du contributeur erobug sur PCSG00921 ont confirmé la même restauration du comportement de boucle, et une expérience côté ressources a montré que conserver 1024 échantillons après `smpl.loop_end` empêche également l'arrêt, alors que 1023 échantillons ne le font pas — ce qui est cohérent avec un sous-débits causé par le calcul de tampon surdimensionné. Les versions Android et macOS bénéficient toutes deux du correctif."
+    },
+    {
+      "type": "heading",
+      "text": "Limites et vérification"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'unité en kilobits par seconde est déduite de la formule de tampon propre aux jeux et du comportement matériel observé lors des tests ; aucune documentation officielle du SDK ni aucun dump de registres matériels n'a été cité pour confirmer l'unité exacte. Le changement se limite à l'ATRAC9, les autres codecs ne sont donc pas affectés. Les utilisateurs peuvent vérifier le correctif en chargeant PCSG01157 ou PCSG01211 et en laissant une piste musicale atteindre son point de boucle — la lecture devrait se poursuivre sans interruption. De futurs travaux pourraient inclure une capture matérielle de la sortie de `sceAudiodecCreateDecoder` pour documenter ce champ de manière définitive."
+    }
+  ]
+}
