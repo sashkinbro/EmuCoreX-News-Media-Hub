@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-gles-utgard-mali-range-culling-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP 在 Utgard Mali GPU 上恢复范围剔除以改进 GLES 渲染",
+  "summary": "一个在 OpenGL ES 2.0 上下文中禁用所有 Mali GPU 范围剔除的回归问题已针对 Utgard 系列芯片（Mali-400、450、470）得到修复，解决了《Sengoku Cannon》和《Flatout》等游戏中的视觉伪影。",
+  "heroAlt": "一台银色的 PlayStation Portable 手持游戏机放置在深色表面上，展示其标志性的宽屏和控制布局。",
+  "searchKeywords": [
+    "PPSSPP",
+    "Mali-450",
+    "Mali-400",
+    "Mali-470",
+    "OpenGL ES",
+    "范围剔除",
+    "Utgard",
+    "模拟器"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP 拉取请求 #23596",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "破坏 Utgard Mali 渲染的回归问题"
+    },
+    {
+      "type": "paragraph",
+      "text": "针对问题 #23502 的先前修复解决了一个问题：在 OpenGL ES 2.0 上下文中运行的 Mali-T830（Midgard 架构）会将范围剔除中使用的 NaN 值转换为真实位置，导致被剔除的三角形在《God of War》等游戏中扇形散布到整个屏幕。该变通方法在 GLES 2.0 下完全禁用了所有 ARM Mali GPU 的范围剔除。然而，这种一刀切的方法错误地波及了较旧的 Utgard 系列 GPU——Mali-400、Mali-450 和 Mali-470——它们是仅支持 ES 2.0 的硬件，实际上在条件判断中能正确处理 NaN 值。没有范围剔除，这些 GPU 会产生明显更差的输出。"
+    },
+    {
+      "type": "heading",
+      "text": "修复如何区分 Utgard 与 Midgard"
+    },
+    {
+      "type": "paragraph",
+      "text": "该解决方案在 OpenGL 上下文初始化代码中添加了一个简单的型号字符串检查。当 GPU 厂商为 ARM 且上下文为 GLES 2.0 时，代码现在会检查 GL_EXTENSIONS 型号字符串：如果以 \"Mali-4\" 开头，则将 GPU 识别为 Utgard 架构，并不应用 BROKEN_NAN_IN_CONDITIONAL 错误标志。在 ES 2.0 上下文中的 Midgard 及更新的 Mali GPU（如 T830）继续获得变通方法。该检测依赖于驱动程序报告类似 \"Mali-450 MP\" 的型号字符串——这是在运行 Android 6 的华为 P8 lite 等设备上观察到的惯例。"
+    },
+    {
+      "type": "heading",
+      "text": "受影响游戏中的可见改进"
+    },
+    {
+      "type": "paragraph",
+      "text": "在 Mali-450 MP 设备上使用 30 个随机帧转储与 Vulkan 参考渲染器对比测试显示，此更改修复了两个明显的回归问题。在《Sengoku Cannon》中，天空之前渲染为覆盖约 75,000 像素的纯紫色块；恢复剔除后与参考渲染一致。在《Flatout》中，水面之前变为错误的纯蓝色（相差 62,000 像素），现在正确渲染，仅有 4 像素的差异。其他 28 个测试场景无变化，确认该修复具有针对性，且不会在 Utgard 硬件上引入新的回归。"
+    },
+    {
+      "type": "heading",
+      "text": "其他 Mali GPU 的范围与验证"
+    },
+    {
+      "type": "paragraph",
+      "text": "该更改明确保留了 ES 2.0 上下文中 Midgard GPU（如 T830）的变通方法，因为原始的 NaN 处理错误已在该硬件上得到确认。由于作者没有可用的 Midgard 设备，此 PR 中未对 Midgard 设备进行测试。运行 GLES 2.0 的较新 Mali GPU 用户应继续看到保护行为，而 Utgard 用户获得正确的范围剔除。文档文件 gpu-driver-bugs.md 已更新以注明 Utgard 例外。在更多 Utgard 设备（Mali-400、Mali-470）以及 ES 2.0 上下文中的 Midgard 硬件上进行验证将进一步确认边界条件。"
+    }
+  ]
+}

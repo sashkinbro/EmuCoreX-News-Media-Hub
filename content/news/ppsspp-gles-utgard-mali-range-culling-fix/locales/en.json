@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-gles-utgard-mali-range-culling-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Restores Range Culling on Utgard Mali GPUs for Better GLES Rendering",
+  "summary": "A regression that disabled range culling on all Mali GPUs in OpenGL ES 2.0 contexts has been corrected for Utgard-series chips (Mali-400, 450, 470), fixing visual artifacts in games like Sengoku Cannon and Flatout.",
+  "heroAlt": "A silver PlayStation Portable handheld console resting on a dark surface, showing its characteristic wide screen and control layout.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Mali-450",
+    "Mali-400",
+    "Mali-470",
+    "OpenGL ES",
+    "range culling",
+    "Utgard",
+    "emulator"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23596",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "The regression that broke Utgard Mali rendering"
+    },
+    {
+      "type": "paragraph",
+      "text": "A previous fix for issue #23502 addressed a problem where a Mali-T830 (Midgard architecture) running in an OpenGL ES 2.0 context would convert NaN values used in range culling into real positions, causing culled triangles to fan out across the screen in games like God of War. The workaround disabled range culling entirely for all ARM Mali GPUs when running under GLES 2.0. However, this blanket approach incorrectly caught the older Utgard-series GPUs — Mali-400, Mali-450, and Mali-470 — which are ES 2.0-only hardware and actually handle NaN values correctly in conditionals. Without range culling, these GPUs produced visibly worse output."
+    },
+    {
+      "type": "heading",
+      "text": "How the fix distinguishes Utgard from Midgard"
+    },
+    {
+      "type": "paragraph",
+      "text": "The solution adds a simple model-string check in the OpenGL context initialization code. When the GPU vendor is ARM and the context is GLES 2.0, the code now examines the GL_EXTENSIONS model string: if it starts with \"Mali-4\", the GPU is identified as Utgard architecture and the BROKEN_NAN_IN_CONDITIONAL bug flag is not applied. Midgard and later Mali GPUs (such as the T830) in ES 2.0 contexts continue to receive the workaround. The detection relies on the driver reporting a model string like \"Mali-450 MP\" — a convention observed on devices such as the Huawei P8 lite running Android 6."
+    },
+    {
+      "type": "heading",
+      "text": "Visible improvements in affected games"
+    },
+    {
+      "type": "paragraph",
+      "text": "Testing on a Mali-450 MP device with 30 random frame dumps compared against a Vulkan reference renderer showed two clear regressions fixed by this change. In Sengoku Cannon, the sky previously rendered as a solid purple block covering roughly 75,000 pixels; with culling restored it matches the reference. In Flatout, water that had turned an incorrect solid blue (62,000 pixels of difference) now renders correctly with only a 4-pixel variance. The other 28 tested scenes showed no change, confirming the fix is targeted and does not introduce new regressions on Utgard hardware."
+    },
+    {
+      "type": "heading",
+      "text": "Scope and verification for other Mali GPUs"
+    },
+    {
+      "type": "paragraph",
+      "text": "The change explicitly preserves the workaround for Midgard GPUs (like the T830) in ES 2.0 contexts, since the original NaN-handling bug was confirmed on that hardware. No testing was performed on a Midgard device in this PR because none was available to the author. Users on newer Mali GPUs running GLES 2.0 should continue to see the protective behavior, while Utgard users gain correct range culling. The documentation file gpu-driver-bugs.md has been updated to note the Utgard exception. Verification on additional Utgard devices (Mali-400, Mali-470) and on Midgard hardware in ES 2.0 contexts would further confirm the boundary conditions."
+    }
+  ]
+}

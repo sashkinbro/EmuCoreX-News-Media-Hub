@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-gles-utgard-mali-range-culling-fix",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP, Utgard Mali GPU에서 레인지 컬링 복원으로 GLES 렌더링 개선",
+  "summary": "OpenGL ES 2.0 컨텍스트에서 모든 Mali GPU의 레인지 컬링을 비활성화했던 회귀 현상이 Utgard 시리즈 칩(Mali-400, 450, 470)에 대해 수정되었으며, Sengoku Cannon 및 Flatout 같은 게임의 시각적 아티팩트가 해결되었습니다.",
+  "heroAlt": "어두운 표면 위에 놓인 은색 PlayStation Portable 휴대용 콘솔로, 특징적인 와이드 화면과 컨트롤 배열이 보입니다.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Mali-450",
+    "Mali-400",
+    "Mali-470",
+    "OpenGL ES",
+    "레인지 컬링",
+    "Utgard",
+    "에뮬레이터"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "graphics": "그래픽스"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP 풀 리퀘스트 #23596",
+    "implementation": "패치 및 리뷰"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Utgard Mali 렌더링을 망가뜨린 회귀 현상"
+    },
+    {
+      "type": "paragraph",
+      "text": "이슈 #23502에 대한 이전 수정은 OpenGL ES 2.0 컨텍스트에서 실행 중인 Mali-T830(Midgard 아키텍처)이 레인지 컬링에 사용된 NaN 값을 실제 위치로 변환하여, God of War 같은 게임에서 컬링된 삼각형이 화면 전체로 퍼져 나가는 문제를 해결했습니다. 이 우회책은 GLES 2.0에서 실행 시 모든 ARM Mali GPU의 레인지 컬링을 완전히 비활성화했습니다. 그러나 이 포괄적인 접근 방식은 ES 2.0 전용 하드웨어이며 조건문에서 NaN 값을 올바르게 처리하는 구형 Utgard 시리즈 GPU(Mali-400, Mali-450, Mali-470)를 잘못 포함시켰습니다. 레인지 컬링 없이 이 GPU들은 눈에 띄게 더 나쁜 출력을 생성했습니다."
+    },
+    {
+      "type": "heading",
+      "text": "수정 사항이 Utgard와 Midgard를 구분하는 방법"
+    },
+    {
+      "type": "paragraph",
+      "text": "해결책은 OpenGL 컨텍스트 초기화 코드에 간단한 모델 문자열 검사를 추가합니다. GPU 공급업체가 ARM이고 컨텍스트가 GLES 2.0인 경우, 코드는 이제 GL_EXTENSIONS 모델 문자열을 검사합니다: \"Mali-4\"로 시작하면 GPU를 Utgard 아키텍처로 식별하고 BROKEN_NAN_IN_CONDITIONAL 버그 플래그를 적용하지 않습니다. ES 2.0 컨텍스트의 Midgard 및 이후 Mali GPU(T830 등)는 계속해서 우회책을 적용받습니다. 이 감지는 드라이버가 \"Mali-450 MP\" 같은 모델 문자열을 보고하는 것에 의존합니다 — Android 6을 실행하는 Huawei P8 lite 같은 기기에서 관찰된 관례입니다."
+    },
+    {
+      "type": "heading",
+      "text": "영향을 받는 게임에서 눈에 띄는 개선 사항"
+    },
+    {
+      "type": "paragraph",
+      "text": "30개의 랜덤 프레임 덤프를 Vulkan 참조 렌더러와 비교한 Mali-450 MP 기기 테스트에서 이 변경으로 수정된 두 가지 명확한 회귀 현상이 나타났습니다. Sengoku Cannon에서 하늘이 이전에 약 75,000픽셀을 덮는 단색 보라색 블록으로 렌더링되었으나, 컬링이 복원되자 참조와 일치했습니다. Flatout에서 물이 잘못된 단색 파란색(62,000픽셀 차이)으로 변했었으나, 이제 4픽셀 차이만으로 올바르게 렌더링됩니다. 테스트된 다른 28개 장면은 변화가 없어, 이 수정이 표적화되어 있으며 Utgard 하드웨어에 새로운 회귀를 유발하지 않음을 확인했습니다."
+    },
+    {
+      "type": "heading",
+      "text": "다른 Mali GPU에 대한 범위 및 검증"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 변경은 원래 NaN 처리 버그가 해당 하드웨어에서 확인되었기 때문에 ES 2.0 컨텍스트에서 Midgard GPU(T830 등)에 대한 우회책을 명시적으로 보존합니다. 작성자가 사용할 수 있는 Midgard 기기가 없었기 때문에 이 PR에서 Midgard 기기 테스트는 수행되지 않았습니다. GLES 2.0을 실행하는 최신 Mali GPU 사용자는 계속해서 보호 동작을 볼 것이며, Utgard 사용자는 올바른 레인지 컬링을 얻게 됩니다. 문서 파일 gpu-driver-bugs.md가 Utgard 예외를 명시하도록 업데이트되었습니다. 추가 Utgard 기기(Mali-400, Mali-470) 및 ES 2.0 컨텍스트의 Midgard 하드웨어 검증으로 경계 조건이 더욱 확인될 것입니다."
+    }
+  ]
+}

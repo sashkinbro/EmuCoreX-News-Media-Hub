@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-gles-utgard-mali-range-culling-fix",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP ripristina il range culling sulle GPU Mali Utgard per un rendering GLES migliore",
+  "summary": "Una regressione che disabilitava il range culling su tutte le GPU Mali nei contesti OpenGL ES 2.0 è stata corretta per i chip della serie Utgard (Mali-400, 450, 470), risolvendo artefatti visivi in giochi come Sengoku Cannon e Flatout.",
+  "heroAlt": "Una console portatile PlayStation Portable argento appoggiata su una superficie scura, che mostra il suo caratteristico schermo largo e la disposizione dei controlli.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Mali-450",
+    "Mali-400",
+    "Mali-470",
+    "OpenGL ES",
+    "range culling",
+    "Utgard",
+    "emulatore"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23596",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La regressione che ha interrotto il rendering Mali Utgard"
+    },
+    {
+      "type": "paragraph",
+      "text": "Una correzione precedente per il problema #23502 affrontava un inconveniente per cui una Mali-T830 (architettura Midgard) in esecuzione in un contesto OpenGL ES 2.0 convertiva i valori NaN usati nel range culling in posizioni reali, facendo sì che i triangoli cullati si spandessero a ventaglio sullo schermo in giochi come God of War. La soluzione alternativa disabilitava completamente il range culling per tutte le GPU ARM Mali quando eseguite sotto GLES 2.0. Tuttavia, questo approccio generalizzato includeva erroneamente le GPU della serie Utgard più vecchie — Mali-400, Mali-450 e Mali-470 — che sono hardware solo ES 2.0 e gestiscono correttamente i valori NaN nelle condizioni. Senza range culling, queste GPU producevano un output visibilmente peggiore."
+    },
+    {
+      "type": "heading",
+      "text": "Come la correzione distingue Utgard da Midgard"
+    },
+    {
+      "type": "paragraph",
+      "text": "La soluzione aggiunge un semplice controllo della stringa del modello nel codice di inizializzazione del contesto OpenGL. Quando il fornitore della GPU è ARM e il contesto è GLES 2.0, il codice ora esamina la stringa del modello GL_EXTENSIONS: se inizia con \"Mali-4\", la GPU viene identificata come architettura Utgard e il flag di bug BROKEN_NAN_IN_CONDITIONAL non viene applicato. Le GPU Mali Midgard e successive (come la T830) in contesti ES 2.0 continuano a ricevere la soluzione alternativa. Il rilevamento si basa sul driver che riporta una stringa del modello come \"Mali-450 MP\" — una convenzione osservata su dispositivi come Huawei P8 lite con Android 6."
+    },
+    {
+      "type": "heading",
+      "text": "Miglioramenti visibili nei giochi interessati"
+    },
+    {
+      "type": "paragraph",
+      "text": "I test su un dispositivo Mali-450 MP con 30 dump di frame casuali confrontati con un renderer di riferimento Vulkan hanno mostrato due chiare regressioni corrette da questa modifica. In Sengoku Cannon, il cielo veniva precedentemente renderizzato come un blocco viola solido che copriva circa 75.000 pixel; con il culling ripristinato corrisponde al riferimento. In Flatout, l'acqua che era diventata di un blu solido errato (62.000 pixel di differenza) ora viene renderizzata correttamente con una varianza di soli 4 pixel. Le altre 28 scene testate non hanno mostrato cambiamenti, confermando che la correzione è mirata e non introduce nuove regressioni sull'hardware Utgard."
+    },
+    {
+      "type": "heading",
+      "text": "Ambito e verifica per altre GPU Mali"
+    },
+    {
+      "type": "paragraph",
+      "text": "La modifica preserva esplicitamente la soluzione alternativa per le GPU Midgard (come la T830) nei contesti ES 2.0, poiché il bug originale nella gestione dei NaN era stato confermato su quell'hardware. Nessun test è stato eseguito su un dispositivo Midgard in questa PR perché non era disponibile per l'autore. Gli utenti su GPU Mali più recenti che eseguono GLES 2.0 dovrebbero continuare a vedere il comportamento protettivo, mentre gli utenti Utgard ottengono il range culling corretto. Il file di documentazione gpu-driver-bugs.md è stato aggiornato per annotare l'eccezione Utgard. La verifica su ulteriori dispositivi Utgard (Mali-400, Mali-470) e su hardware Midgard in contesti ES 2.0 confermerebbe ulteriormente le condizioni di confine."
+    }
+  ]
+}
