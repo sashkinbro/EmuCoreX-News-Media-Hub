@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-blend-multipass-rework-extends-hardware-blending",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 重写 Blend Multipass 以实现更快、更准确的硬件混合",
+  "summary": "Blend Multipass 的一次重大重写用绘制调用取代了纹理复制，提升了 DirectX 11 和 OpenGL 上的性能，同时收紧了准确性检查，确保该优化仅在能忠实复现 PlayStation 2 混合行为时才会启用。",
+  "heroAlt": "一台银色的 PlayStation 2 主机水平放置，蓝色 LED 电源指示灯亮起，前面板的手柄端口清晰可见。",
+  "searchKeywords": [
+    "PCSX2",
+    "Blend Multipass",
+    "硬件混合",
+    "DirectX 11",
+    "OpenGL",
+    "模拟准确性",
+    "渲染优化",
+    "混合多通道",
+    "纹理屏障",
+    "绘制调用"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15298",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "为什么旧的 Blend Multipass 需要被替换"
+    },
+    {
+      "type": "paragraph",
+      "text": "PlayStation 2 的 Graphics Synthesizer 以现代 GPU 无法总能在单次绘制调用中复现的方式混合图元。PCSX2 的硬件渲染器长期使用一种名为 Blend Multipass 的回退方案：当模拟器检测到无法直接表达的混合模式时，会将工作拆分为多个通道。直到现在，该实现依赖一个简单的启用标志，且在缺乏纹理屏障的后端上，会在通道之间回退到完整的纹理复制。这些复制操作很慢，而且由于逻辑粗糙，优化有时会在无法完美匹配主机输出的情况下被激活，从而引入视觉伪影。"
+    },
+    {
+      "type": "heading",
+      "text": "重写如何改变机制"
+    },
+    {
+      "type": "paragraph",
+      "text": "该 Pull Request 用完整的 BlendState 对象替换了布尔启用标志，并新增了 require_full_barrier 位。现在每个渲染器（DirectX 11、DirectX 12、OpenGL、Vulkan）在提交第二次绘制调用时，都会接收显式的 blend_multipass_one_barrier 和 blend_multipass_full_barrier 参数。是否使用 Blend Multipass 的决策被集中在 GSRendererHW::EmulateBlending 中，仅当图元被证明不重叠、混合方程为基础模式、颜色钳制处于激活状态、且纹理屏障不可用时才会启用。这保证了优化仅在绘制调用能以可忽略的准确性损失替代复制时才运行。"
+    },
+    {
+      "type": "heading",
+      "text": "玩家在游戏中将注意到的变化"
+    },
+    {
+      "type": "paragraph",
+      "text": "在缺少纹理屏障的系统上——尤其是 DirectX 11 和旧版 OpenGL 驱动——许多此前回退到缓慢纹理复制的标题现在将改为执行第二次绘制调用。附带的测试列表显示了数十款替换了复制操作的游戏，涉及大量 Alpha 混合场景，如粒子特效、UI 覆盖层和半透明几何体。由复制操作引起的帧时间尖峰应当消失，而更严格的门控防止了 Blend Multipass 产生错误颜色或缺失透明度的回归。针对清除颜色硬件混合的错误修复也消除了一类背景颜色错误。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与剩余注意事项"
+    },
+    {
+      "type": "paragraph",
+      "text": "作者建议在各混合准确度级别下测试，特别是最高混合预设，并检查提供的游戏列表以查找回归。DirectX 12 和 Vulkan 路径已具备纹理屏障，因此它们仅获得更清晰的代码路径和清除颜色修复。OpenGL 和 DirectX 11 将获得性能提升。Vulkan 和 DirectX 12 代码中的一条 TODO 注释指出，Alpha 第二通道的 Blend Multipass 扩展尚未实现；用户应关注后续工作，该工作可能将优化扩展到大量 Alpha 测试的场景。"
+    }
+  ]
+}

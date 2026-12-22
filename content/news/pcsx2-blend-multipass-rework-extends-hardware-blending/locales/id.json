@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-blend-multipass-rework-extends-hardware-blending",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 Mengubah Blend Multipass untuk Blending Hardware Lebih Cepat, Lebih Akurat",
+  "summary": "Pengubahan besar pada blend multipass mengganti salinan tekstur dengan panggilan gambar, meningkatkan performa pada DirectX 11 dan OpenGL sambil memperketat pemeriksaan akurasi sehingga optimisasi hanya berjalan ketika dapat mereplikasi perilaku blending PlayStation 2 dengan setia.",
+  "heroAlt": "Konsol PlayStation 2 berwarna perak duduk horizontal dengan indikator daya LED birunya menyala, port kontroler terlihat di depan.",
+  "searchKeywords": [
+    "PCSX2",
+    "blend multipass",
+    "hardware blending",
+    "DirectX 11",
+    "OpenGL",
+    "emulation accuracy",
+    "rendering optimization",
+    "blending perangkat keras",
+    "akurasi emulasi",
+    "optimasi rendering"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15298",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mengapa blend multipass lama perlu diganti"
+    },
+    {
+      "type": "paragraph",
+      "text": "Graphics Synthesizer PlayStation 2 menggabungkan primitif dengan cara yang tidak selalu dapat direproduksi oleh GPU modern dalam satu panggilan gambar. Renderer hardware PCSX2 sudah lama menggunakan fallback yang disebut blend multipass: ketika emulator mendeteksi mode blending yang tidak dapat diekspresikan secara langsung, ia membagi pekerjaan menjadi beberapa pass. Hingga saat ini implementasi bergantung pada flag enable sederhana dan, pada backend yang tidak memiliki texture barrier, kembali ke salinan tekstur penuh antar pass. Salinan tersebut lambat dan, karena logikanya kasar, optimisasi terkadang aktif dalam kasus di mana ia tidak dapat sepenuhnya mencocokkan output konsol, mengrisikan artefak visual."
+    },
+    {
+      "type": "heading",
+      "text": "Bagaimana pengubahan mengubah mekanisme"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request mengganti flag enable boolean dengan objek BlendState penuh dan menambahkan bit require_full_barrier. Setiap renderer (DirectX 11, DirectX 12, OpenGL, Vulkan) kini menerima parameter blend_multipass_one_barrier dan blend_multipass_full_barrier yang eksplisit saat mengirimkan panggilan gambar kedua. Keputusan untuk menggunakan blend multipass dikumpulkan di GSRendererHW::EmulateBlending, yang hanya mengaktifkannya ketika primitif terbukti tidak tumpang tindih, persamaan blending bersifat dasar, color clamping aktif, dan texture barrier tidak tersedia. Ini menjamin optimisasi hanya berjalan ketika panggilan gambar dapat menggantikan salinan dengan kehilangan akurasi yang dapat diabaikan."
+    },
+    {
+      "type": "heading",
+      "text": "Apa yang akan diperhatikan pemain dalam game"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pada sistem di mana texture barrier tidak ada — terutama DirectX 11 dan driver OpenGL lama — banyak judul yang sebelumnya kembali ke salinan tekstur lambat kini akan mengeksekusi panggilan gambar kedua sebagai gantinya. Daftar uji yang dilampirkan menunjukkan puluhan game di mana salinan diganti, termasuk adegan dengan alpha blending berat seperti efek partikel, overlay UI, dan geometri transparan. Lonjakan frame-time yang disebabkan oleh operasi salinan seharusnya hilang, sementara gating yang lebih ketat mencegah regresi di mana blend multipass menghasilkan warna salah atau transparansi hilang. Perbaikan bug untuk clear-color hardware blending juga menghapus kelas kesalahan warna latar belakang."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan peringatan yang tersisa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Penulis merekomendasikan pengujian di seluruh tingkat akurasi blending, terutama preset blending maksimum, dan memeriksa daftar game yang disediakan untuk regresi. Jalur DirectX 12 dan Vulkan sudah memiliki texture barrier, sehingga mereka hanya melihat jalur kode yang lebih bersih dan perbaikan clear-color. OpenGL dan DirectX 11 mendapatkan peningkatan performa. Komentar TODO di kode Vulkan dan DirectX 12 mencatat bahwa perluasan blend multipass untuk alpha second pass belum diimplementasikan; pengguna harus memperhatikan pekerjaan lanjutan yang mungkin memperluas optimisasi ke adegan yang berat dengan alpha test."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-blend-multipass-rework-extends-hardware-blending",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 Reworks Blend Multipass for Faster, More Accurate Hardware Blending",
+  "summary": "A major rework of blend multipass replaces texture copies with draw calls, improving performance on DirectX 11 and OpenGL while tightening accuracy checks so the optimization only runs when it can faithfully replicate the PlayStation 2's blending behavior.",
+  "heroAlt": "A silver PlayStation 2 console sitting horizontally with its blue LED power indicator lit, controller ports visible on the front.",
+  "searchKeywords": [
+    "PCSX2",
+    "blend multipass",
+    "hardware blending",
+    "DirectX 11",
+    "OpenGL",
+    "emulation accuracy",
+    "rendering optimization"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15298",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Why the old blend multipass needed replacement"
+    },
+    {
+      "type": "paragraph",
+      "text": "The PlayStation 2's Graphics Synthesizer blends primitives in ways that modern GPUs cannot always reproduce in a single draw call. PCSX2's hardware renderers have long used a fallback called blend multipass: when the emulator detects a blend mode it cannot express directly, it splits the work into multiple passes. Until now the implementation relied on a simple enable flag and, on backends lacking texture barriers, fell back to full texture copies between passes. Those copies are slow and, because the logic was coarse, the optimization sometimes activated in cases where it could not perfectly match the console's output, risking visual artifacts."
+    },
+    {
+      "type": "heading",
+      "text": "How the rework changes the mechanism"
+    },
+    {
+      "type": "paragraph",
+      "text": "The pull request replaces the boolean enable flag with a full BlendState object and adds a require_full_barrier bit. Each renderer (DirectX 11, DirectX 12, OpenGL, Vulkan) now receives explicit blend_multipass_one_barrier and blend_multipass_full_barrier parameters when submitting the second draw call. The decision to use blend multipass is centralized in GSRendererHW::EmulateBlending, which only enables it when primitives are proven not to overlap, the blend equation is basic, color clamping is active, and texture barriers are unavailable. This guarantees the optimization runs only when a draw call can substitute the copy with negligible accuracy loss."
+    },
+    {
+      "type": "heading",
+      "text": "What players will notice in games"
+    },
+    {
+      "type": "paragraph",
+      "text": "On systems where texture barriers are missing — notably DirectX 11 and older OpenGL drivers — many titles that previously fell back to slow texture copies will now execute a second draw call instead. The attached test list shows dozens of games where copies were replaced, including scenes with heavy alpha blending such as particle effects, UI overlays, and translucent geometry. Frame-time spikes caused by the copy operations should disappear, while the stricter gating prevents the regression where blend multipass produced wrong colors or missing transparency. A bug fix for clear-color hardware blending also eliminates a class of background-color errors."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and remaining caveats"
+    },
+    {
+      "type": "paragraph",
+      "text": "The author recommends testing across blend accuracy levels, especially the maximum blending preset, and checking the provided game list for regressions. The DirectX 12 and Vulkan paths already have texture barriers, so they see only the cleaner code path and the clear-color fix. OpenGL and DirectX 11 gain the performance uplift. A TODO comment in the Vulkan and DirectX 12 code notes that blend multipass expansion for the alpha second pass is not yet implemented; users should watch for follow-up work that may extend the optimization to alpha-test-heavy scenes."
+    }
+  ]
+}

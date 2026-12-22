@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-blend-multipass-rework-extends-hardware-blending",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 riscrive Blend Multipass per un blending hardware più veloce e accurato",
+  "summary": "Una riscrittura importante di blend multipass sostituisce le copie di texture con chiamate di disegno, migliorando le prestazioni su DirectX 11 e OpenGL e rendendo più rigorosi i controlli di accuratezza in modo che l'ottimizzazione venga eseguita solo quando può replicare fedelmente il comportamento di blending della PlayStation 2.",
+  "heroAlt": "Una console PlayStation 2 argentata posizionata orizzontalmente con il suo indicatore LED di alimentazione blu acceso, porte del controller visibili sul frontale.",
+  "searchKeywords": [
+    "PCSX2",
+    "blend multipass",
+    "hardware blending",
+    "DirectX 11",
+    "OpenGL",
+    "accuratezza emulazione",
+    "ottimizzazione rendering"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15298",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Perché il vecchio blend multipass andava sostituito"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il Graphics Synthesizer della PlayStation 2 fonde le primitive in modi che le GPU moderne non possono sempre riprodurre in una singola chiamata di disegno. I renderer hardware di PCSX2 hanno a lungo utilizzato un fallback chiamato blend multipass: quando l'emulatore rileva una modalità di blending che non può esprimere direttamente, suddivide il lavoro in più passaggi. Fino a ora l'implementazione si basava su un semplice flag di attivazione e, sui backend privi di texture barrier, ricorreva a copie complete di texture tra un passaggio e l'altro. Quelle copie sono lente e, poiché la logica era grossolana, l'ottimizzazione a volte si attivava in casi in cui non poteva corrispondere perfettamente all'output della console, rischiando artefatti visivi."
+    },
+    {
+      "type": "heading",
+      "text": "Come la riscrittura cambia il meccanismo"
+    },
+    {
+      "type": "paragraph",
+      "text": "La pull request sostituisce il flag booleano di attivazione con un oggetto BlendState completo e aggiunge un bit require_full_barrier. Ogni renderer (DirectX 11, DirectX 12, OpenGL, Vulkan) ora riceve parametri espliciti blend_multipass_one_barrier e blend_multipass_full_barrier quando invia la seconda chiamata di disegno. La decisione di usare blend multipass è centralizzata in GSRendererHW::EmulateBlending, che lo attiva solo quando si dimostra che le primitive non si sovrappongono, l'equazione di blending è di base, il color clamping è attivo e le texture barrier non sono disponibili. Ciò garantisce che l'ottimizzazione venga eseguita solo quando una chiamata di disegno può sostituire la copia con una perdita di accuratezza trascurabile."
+    },
+    {
+      "type": "heading",
+      "text": "Cosa noteranno i giocatori nei giochi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sui sistemi in cui mancano le texture barrier — in particolare DirectX 11 e i driver OpenGL meno recenti — molti titoli che in precedenza ricorrevano a lente copie di texture ora eseguiranno invece una seconda chiamata di disegno. L'elenco di test allegato mostra decine di giochi in cui le copie sono state sostituite, incluse scene con pesante alpha blending come effetti particellari, sovrapposizioni UI e geometria traslucida. I picchi di frame-time causati dalle operazioni di copia dovrebbero scomparire, mentre il controllo più rigoroso previene la regressione per cui blend multipass produceva colori errati o trasparenza mancante. Una correzione per il clear-color hardware blending elimina anche una classe di errori sul colore di sfondo."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e avvertenze rimanenti"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'autore raccomanda di testare sui vari livelli di accuratezza del blending, in particolare il preset maximum blending, e di controllare l'elenco di giochi fornito per eventuali regressioni. I percorsi DirectX 12 e Vulkan dispongono già di texture barrier, quindi vedono solo il percorso di codice più pulito e la correzione del clear-color. OpenGL e DirectX 11 ottengono il miglioramento prestazionale. Un commento TODO nel codice Vulkan e DirectX 12 segnala che l'espansione di blend multipass per il secondo passaggio alpha non è ancora implementata; gli utenti dovrebbero tenere d'occhio lavori successivi che potrebbero estendere l'ottimizzazione alle scene con uso intensivo di alpha test."
+    }
+  ]
+}

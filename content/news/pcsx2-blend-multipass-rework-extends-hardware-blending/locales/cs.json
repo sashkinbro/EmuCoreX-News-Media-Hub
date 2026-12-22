@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-blend-multipass-rework-extends-hardware-blending",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 přepracovává Blend Multipass pro rychlejší a přesnější hardwarové blendování",
+  "summary": "Velká přepracování blend multipass nahradí kopírování textur voláním draw calls, což zlepší výkon na DirectX 11 a OpenGL a zároveň zpevní kontrolu přesnosti, aby se optimalizace spouštěla pouze tehdy, dokáže-li věrně napodobit chování blendování PlayStation 2.",
+  "heroAlt": "Stříbrná konzole PlayStation 2 ležící vodorovně se zapnutou modrou LED indikátorou napájení, viditelné porty pro ovladače na přední straně.",
+  "searchKeywords": [
+    "PCSX2",
+    "blend multipass",
+    "hardwarové blendování",
+    "DirectX 11",
+    "OpenGL",
+    "přesnost emulace",
+    "optimalizace renderování"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15298",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Proč starý blend multipass potřeboval nahrazení"
+    },
+    {
+      "type": "paragraph",
+      "text": "Graphics Synthesizer PlayStation 2 blenduje primitivy způsobem, který moderní GPU nemohou vždy reprodukovat v jednom draw callu. Hardwarové renderery PCSX2 dlouho používaly záložní řešení zvané blend multipass: když emulátor detekuje blend mód, který nemůže vyjádřit přímo, rozdělí práci do více průchodů. Dosud implementace spoléhala na jednoduchý povolovací příznak a, na backendech bez texturových bariér, se vracela k plným kopiím textur mezi průchody. Ty kopie jsou pomalé a, protože logika byla hrubá, se optimalizace někdy aktivovala v případech, kdy nedokázala perfektně odpovídat výstupu konzole, což riskovalo vizuální artefakty."
+    },
+    {
+      "type": "heading",
+      "text": "Jak přepracování mění mechanismus"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request nahrazuje boolean příznak povolení plným objektem BlendState a přidá bit require_full_barrier. Každý renderer (DirectX 11, DirectX 12, OpenGL, Vulkan) nyní při odesílání druhého draw callu obdrží explicitní parametry blend_multipass_one_barrier a blend_multipass_full_barrier. Rozhodnutí o použití blend multipass je centralizováno v GSRendererHW::EmulateBlending, které ho povolí pouze tehdy, když je prokázáno, že primitivy se nepřekrývají, blendovací rovnice je základní, barevné omezování (color clamping) je aktivní a texturové bariéry nejsou k dispozici. To zaručuje, že optimalizace poběží pouze tehdy, když draw call může nahradit kopii s zanedbatelnou ztrátou přesnosti."
+    },
+    {
+      "type": "heading",
+      "text": "Co hráči uvidí ve hrách"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na systémech, kde chybí texturové bariéry – především DirectX 11 a starší ovladače OpenGL – mnoho titulů, které dříve padaly zpět na pomalé kopie textur, nyní provede druhý draw call. Přiložený testovací seznam ukazuje desítky her, kde byly kopie nahrazeny, včetně scén s intenzivním alpha blendováním, jako jsou částicové efekty, UI překryvrstvy a průhledná geometrie. Skoky frametime způsobené kopiovými operacemi by měly zmizet, zatímco přísnější gating zabraňuje regresi, kdy blend multipass produkovat špatné barvy nebo chybějící průhlednost. Oprava chyby pro clear-color hardwarové blendování také eliminuje třídu chyb barvy pozadí."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a zbývající upozornění"
+    },
+    {
+      "type": "paragraph",
+      "text": "Autor doporučuje testovat napříč úrovněmi přesnosti blendování, zejména u maximálního preset blending, a kontrolovat poskytnutý seznam her pro regrese. Cesty DirectX 12 a Vulkan již mají texturové bariéry, takže získájí pouze čistší kódovou cestu a opravu clear-color. OpenGL a DirectX 11 získá nárůst výkonu. TODO komentář v kódu Vulkan a DirectX 12 uvádí, že rozvoj blend multipass pro alpha druhý průchod ještě není implementován; uživatelé by měli sledovat následnou práci, která může rozšířit optimalizaci na scény s těžkým alpha-testováním."
+    }
+  ]
+}

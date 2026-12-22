@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-blend-multipass-rework-extends-hardware-blending",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2, 더 빠르고 정확한 하드웨어 블렌딩을 위해 블렌드 멀티패스 재작업",
+  "summary": "블렌드 멀티패스의 대대적인 재작업으로 텍스처 복사를 드로우 콜로 대체하여 DirectX 11과 OpenGL에서 성능을 향상시키고, 정확성 검사를 강화하여 최적화가 PlayStation 2의 블렌딩 동작을 충실히 재현할 수 있을 때만 실행되도록 했습니다.",
+  "heroAlt": "파란색 LED 전원 표시등이 켜진 은색 PlayStation 2 콘솔이 수평으로 놓여 있고, 앞면의 컨트롤러 포트가 보입니다.",
+  "searchKeywords": [
+    "PCSX2",
+    "블렌드 멀티패스",
+    "하드웨어 블렌딩",
+    "DirectX 11",
+    "OpenGL",
+    "에뮬레이션 정확도",
+    "렌더링 최적화"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "graphics": "그래픽스"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 풀 리퀘스트 #15298",
+    "implementation": "패치 및 리뷰"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "기존 블렌드 멀티패스가 교체되어야 했던 이유"
+    },
+    {
+      "type": "paragraph",
+      "text": "PlayStation 2의 Graphics Synthesizer는 최신 GPU가 단일 드로우 콜로 항상 재현할 수 없는 방식으로 프리미티브를 블렌딩합니다. PCSX2의 하드웨어 렌더러는 오랫동안 블렌드 멀티패스라는 폴백을 사용해 왔습니다: 에뮬레이터가 직접 표현할 수 없는 블렌드 모드를 감지하면 작업을 여러 패스로 분할합니다. 지금까지 구현은 단순한 활성화 플래그에 의존했으며, 텍스처 배리어가 없는 백엔드에서는 패스 간에 전체 텍스처 복사로 폴백했습니다. 이러한 복사는 느리고, 로직이 조잡했기 때문에 최적화가 콘솔의 출력을 완벽하게 일치시킬 수 없는 경우에도 활성화되어 시각적 아티팩트를 유발할 위험이 있었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "재작업이 메커니즘을 변경하는 방식"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 풀 리퀘스트는 불리언 활성화 플래그를 완전한 BlendState 객체로 대체하고 require_full_barrier 비트를 추가합니다. 이제 각 렌더러(DirectX 11, DirectX 12, OpenGL, Vulkan)는 두 번째 드로우 콜을 제출할 때 명시적인 blend_multipass_one_barrier 및 blend_multipass_full_barrier 매개변수를 받습니다. 블렌드 멀티패스 사용 여부 결정은 GSRendererHW::EmulateBlending에 중앙화되어 있으며, 프리미티브가 겹치지 않음이 입증되고, 블렌드 방정식이 기본적이며, 색상 클램핑이 활성화되어 있고, 텍스처 배리어를 사용할 수 없을 때만 활성화됩니다. 이는 드로우 콜이 복사를 무시할 수 있는 정확도 손실로 대체할 수 있을 때만 최적화가 실행되도록 보장합니다."
+    },
+    {
+      "type": "heading",
+      "text": "플레이어가 게임에서 체감할 변화"
+    },
+    {
+      "type": "paragraph",
+      "text": "텍스처 배리어가 없는 시스템, 특히 DirectX 11과 구형 OpenGL 드라이버에서는 이전에 느린 텍스처 복사로 폴백하던 많은 타이틀이 이제 대신 두 번째 드로우 콜을 실행합니다. 첨부된 테스트 목록은 복사가 대체된 수십 개의 게임을 보여주며, 파티클 효과, UI 오버레이, 반투명 지오메트리와 같이 알파 블렌딩이 많은 장면이 포함됩니다. 복사 작업으로 인한 프레임 타임 스파이크가 사라져야 하며, 더 엄격한 게이팅으로 블렌드 멀티패스가 잘못된 색상이나 누락된 투명도를 생성하던 회귀를 방지합니다. 클리어 컬러 하드웨어 블렌딩에 대한 버그 수정 또한 배경 색상 오류의 한 종류를 제거합니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 남은 주의사항"
+    },
+    {
+      "type": "paragraph",
+      "text": "작성자는 블렌드 정확도 레벨 전반에 걸친 테스트, 특히 최대 블렌딩 프리셋 테스트와 제공된 게임 목록의 회귀 확인을 권장합니다. DirectX 12와 Vulkan 경로는 이미 텍스처 배리어를 가지고 있으므로 더 깔끔한 코드 경로와 클리어 컬러 수정만 적용됩니다. OpenGL과 DirectX 11은 성능 향상을 얻습니다. Vulkan과 DirectX 12 코드의 TODO 주석은 알파 두 번째 패스에 대한 블렌드 멀티패스 확장이 아직 구현되지 않았음을 알립니다; 사용자는 알파 테스트가 많은 장면에 최적화를 확장할 수 있는 후속 작업을 주시해야 합니다."
+    }
+  ]
+}
