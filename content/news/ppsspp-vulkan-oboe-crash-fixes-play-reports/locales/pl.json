@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-oboe-crash-fixes-play-reports",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP naprawia awarie Vulkan swapchain, wyścigi audio Oboe i przepełnienia bufora z raportów Play",
+  "summary": "Pakiet napraw awarii adresuje błędy Vulkan swapchain, wyścigi strumieni audio Oboe oraz kilka przepełnień bufora odkrytych dzięki raportom awarii ze Sklepu Play i przeglądowi kodu.",
+  "heroAlt": "Srebrna konsola przenośna PlayStation Portable spoczywająca na ciemnej powierzchni, pokazująca swój charakterystyczny panoramiczny ekran i układ sterowania.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Oboe",
+    "swapchain",
+    "naprawa awarii",
+    "Android",
+    "emulacja"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23591",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Błędy Vulkan swapchain nie powodują już awarii emulatora"
+    },
+    {
+      "type": "paragraph",
+      "text": "Raporty awarii ze Sklepu Play wykazały, że operacje Vulkan swapchain — pozyskiwanie następnego obrazu, prezentowanie lub samo tworzenie swapchain — mogły nie powieść się na urządzeniach z Androidem i przerywać działanie emulatora. Nowy kod traktuje większość błędów Vulkan jako odzyskiwalne: gdy operacja swapchain nie powiedzie się, emulator niszczy stary swapchain i próbuje utworzyć nowy. Jeśli tworzenie ponownie się nie uda, emulator ponawia próbę co pół sekundy zamiast ulegać awarii. Tylko VK_ERROR_DEVICE_LOST pozostaje błędem krytycznym. Błędy z InitSwapchain są raportowane raz na grę na miejsce wywołania, co zmniejsza spam w logach, jednocześnie ujawniając problemy ze sterownikami. Błędy alokacji bufora ramki teraz zgłaszają asercję z kodem błędu Vulkan i żądanymi wymiarami, co ułatwia diagnozowanie warunków braku pamięci w porównaniu do późniejszej awarii z obrazem null."
+    },
+    {
+      "type": "heading",
+      "text": "Rozwiązano warunek wyścigu przy rozłączaniu strumienia audio Oboe"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gdy strumień audio był rozłączany — na przykład przy odparowaniu słuchawek Bluetooth — wywołanie zwrotne błędu Oboe mogło uruchomić się po zwolnieniu obiektu strumienia, powodując use-after-free. Naprawa utrzymuje strumień aktywny na liście oczekujących błędów do momentu wykonania wywołania zwrotnego błędu. Wskaźnik shared_ptr do strumienia jest przechowywany przed zwolnieniem mutexa, co gwarantuje, że obiekt pozostaje ważny dla wywołania zwrotnego. Strumienie już zamknięte przez emulator są usuwane z listy oczekujących i ignorowane. To eliminuje ścieżkę awarii, której było trudno odtworzyć, ale która pojawiała się w automatycznych raportach awarii z różnych urządzeń z Androidem."
+    },
+    {
+      "type": "heading",
+      "text": "Naprawiono wiele przepełnień bufora w interfejsie użytkownika i pamięci podręcznej tekstur"
+    },
+    {
+      "type": "paragraph",
+      "text": "Zamknięto kilka luk w sprawdzaniu granic. Podgląd pikseli ImGe pozwalał użytkownikom wpisywać dowolne wartości szerokości, wysokości i stride; walidacja teraz ogranicza każdy wymiar do 1024 i poprawnie oblicza liczbę bajtów źródłowych jako ((wysokość - 1) * stride + szerokość) * bpp zamiast poprzedniego niepoprawnego wzoru. W pamięci podręcznej tekstur, odczyty atlasu PPGe nie miały żadnej walidacji rozmiaru, a tekstury indeksowane mogły być dekodowane z inną flagą swizzle niż ta używana przy sprawdzaniu zakresu — prawdopodobna przyczyna awarii DoUnswizzleTex16. Dekoder sceMpeg PMP teraz weryfikuje, czy każda zdekodowana klatka odpowiada wymiarom zadeklarowanym w InitPmp, odrzucając nadmiernie duże klatki, które zapisywałyby poza buforem wyjściowym. Dodano również sprawdzanie ujemnego addSize w MpegDemux."
+    },
+    {
+      "type": "heading",
+      "text": "Naprawiono awarie konfiguracji i cyklu życia, z uwagami do testów"
+    },
+    {
+      "type": "paragraph",
+      "text": "Usuwanie konfiguracji gry z menu pauzy mogło spowodować awarię, ponieważ wywołanie zwrotne potwierdzenia wyskakującego okna przechwytywało ekran pauzy, który już został zniszczony; teraz wywołanie zwrotne przechwytuje bezpośrednio menedżer ekranów. UIScreen::IsOnTop chroni przed przyjściem danych wejściowych zanim ekran zostanie położony na stosie. VisualMappingScreen teraz sprawdza, czy widok kontrolera PSP istnieje, przed obsługą zdarzeń klawiszy, osi lub okien dialogowych. Opcja Skip Buffer Effects teraz sprawdza aktywny rdzeń GPU w czasie wykonywania zamiast flagi konfiguracyjnej, co zapobiega awarii przy zmianie ustawień renderera programowego w trakcie gry. Loader sceKernelModule teraz weryfikuje priorytet wątku startowego głównego modułu pod kątem maksimum 0x7E. Autor zauważa, że ścieżki błędów Vulkan i Oboe nie były testowane z rzeczywistymi awariami, a awarie Skip Buffer Effects i Delete Game Config nie zostały odtworzone; testy jednostkowe i pspautotests przechodzą na Windows, a testy rotacji na Nubia Z2464N nie wykazały regresji."
+    }
+  ]
+}

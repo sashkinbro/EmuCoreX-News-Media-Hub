@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-oboe-crash-fixes-play-reports",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP, Play raporlarından kaynaklanan Vulkan swapchain çökmeleri, Oboe ses yarış koşulları ve taşma hatalarını düzeltiyor",
+  "summary": "Bir dizi çökme düzeltmesi, Play Store çökme raporları ve kod incelemesi yoluyla keşfedilen Vulkan swapchain hatalarını, Oboe ses akışı yarış koşullarını ve birkaç tampon taşmasını ele alıyor.",
+  "heroAlt": "Koyu bir yüzeyde dinlenen gümüş renkli bir PlayStation Portable el konsolu, karakteristik geniş ekran görüntüleyicisi ve kontrol düzenini sergiliyor.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Oboe",
+    "swapchain",
+    "çökme düzeltmesi",
+    "Android",
+    "emülasyon"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23591",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Vulkan swapchain hataları artık emülatörü çökertmiyor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Play Store çökme raporları, Vulkan swapchain işlemlerinin — bir sonraki görüntüyü edinme, sunma veya swapchain'in kendisini oluşturma — Android cihazlarda başarısız olabileceğini ve emülatörü sonlandırabileceğini gösterdi. Yeni kod, çoğu Vulkan hatasını kurtarılabilir olarak ele alıyor: bir swapchain işlemi başarısız olduğunda, emülatör artık eski swapchain'i yok ediyor ve yenisini oluşturmayı deniyor. Yeniden oluşturma tekrar başarısız olursa, çökmek yerine her yarım saniyede bir yeniden deniyor. Sadece VK_ERROR_DEVICE_LOST hâlâ ölümcül kalıyor. InitSwapchain kaynaklı hatalar, oyun başına çağrı noktası başına bir kez raporlanıyor, bu da sürücü sorunlarını yine de ortaya çıkarırken günlük spam'ini azaltıyor. Çerçeve tamponu ayırma hataları artık Vulkan hata kodu ve istenen boyutlarla assertion veriyor, bu da bellek yetersizliği durumlarını, daha sonraki null-görüntü çökmesinden ziyade tanılamayı kolaylaştırıyor."
+    },
+    {
+      "type": "heading",
+      "text": "Oboe ses akışı bağlantı kesme yarış koşulu çözüldü"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bir ses akışı bağlantısı kesildiğinde — örneğin Bluetooth kulaklıkların eşleşmesi kaldırıldığında — Oboe'un hata geri çağrısı, akış nesnesi zaten serbest bırakıldıktan sonra çalışabilirdi, bu da use-after-free (serbest bırakma sonrası kullanım) hatasına yol açıyordu. Düzeltme, hata geri çağrısı çalışana kadar akışı bekleyen-hata listesinde canlı tutuyor. Muteks serbest bırakılmadan önce akışa bir shared_ptr yakalanıyor, bu da nesnenin geri çağrı için geçerli kalmasını sağlıyor. Emülatör tarafından zaten kapatılmış akışlar bekleyen listeden çıkarılıyor ve göz ardı ediliyor. Bu, yeniden üretmesi zor olan ancak çeşitli Android cihazlardan gelen otomatik çökme raporlarında görünen bir çökme yolunu ortadan kaldırıyor."
+    },
+    {
+      "type": "heading",
+      "text": "Birden fazla UI ve doku önbelleği tampon taşması yamalandı"
+    },
+    {
+      "type": "paragraph",
+      "text": "Birkaç sınır kontrolü boşluğu kapatıldı. ImGe piksel görüntüleyicisi, kullanıcıların rastgele genişlik, yükseklik ve stride değerleri girmesine izin veriyordu; doğrulama artık her boyutu 1024'e sabitliyor ve kaynak bayt sayısını önceki yanlış formül yerine ((yükseklik - 1) * stride + genişlik) * bpp olarak doğru hesaplıyor. Doku önbelleğinde, PPGe atlas okumaları herhangi bir boyut doğrulaması olmaksızdı, ve indeksli dokular, aralık kontrolünde kullanıldından farklı bir swizzle bayrağıyla çözülebiliyordu — bu da DoUnswizzleTex16 çökmelerinin muhtemel nedeniydi. sceMpeg PMP çözücü artık her çözülen karenin, InitPmp'te bildirilen boyutlarla eşleştiğini doğruluyor, çıkış tamponunun ötesine yazacak aşırı büyük kareleri reddediyor. MpegDemux'a negatif addSize kontrolü de eklendi."
+    },
+    {
+      "type": "heading",
+      "text": "Yapılandırma ve yaşam döngüsü çökmeleri düzeltildi, test notlarıyla"
+    },
+    {
+      "type": "paragraph",
+      "text": "Duraklatma menüsünden bir oyun yapılandırmasını silmek, onay açılır penceresinin geri çağrısının, zaten yok edilmiş olan duraklatma ekranını yakalaması nedeniyle çökmeye yol açabilirdi; geri çağrı artık ekran yöneticisini doğrudan yakalıyor. UIScreen::IsOnTop, ekran yığına eklenmeden önce gelen girdiye karşı koruyordu. VisualMappingScreen artık tuş, eksen veya iletişim kutusu olaylarını işlemeden önce PSP kontrolcü görünümünün varlığını kontrol ediyor. Atla Tampon Efektleri seçeneği artık yapılandırma bayrağı yerine çalışma zamanındaki aktif GPU çekirdeğini kontrol ediyor, bu da yazılım işleyici ayarı oyun ortasında değiştiğinde oluşan çökmeyi önlüyor. sceKernelModule yükleyicisi artık ana modülün başlangıç iş parçacığı önceliğini 0x7E maksimumuna göre doğruluyor. Yazar, Vulkan ve Oboe hata yollarının gerçek hatalarla test edilmediğini, Atla Tampon Efektleri ve Oyun Yapılandırmasını Sil çökmelerinin yeniden üretilemediğini belirtiyor; birim testleri ve pspautotestler Windows'ta geçiyor, ve Nubia Z2464N cihazında rotasyon testleri herhangi bir gerileme göstermedi."
+    }
+  ]
+}

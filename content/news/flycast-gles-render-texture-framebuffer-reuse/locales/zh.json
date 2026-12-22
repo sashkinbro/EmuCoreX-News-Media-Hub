@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-gles-render-texture-framebuffer-reuse",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast GLES 复用渲染到纹理的帧缓冲区以防止驱动程序耗尽",
+  "summary": "当渲染到纹理的尺寸保持不变时，GLES 渲染器现在会保留帧缓冲区和深度缓冲区的分配，修复了 PS Vita 上的崩溃并减少了各处的开销。",
+  "heroAlt": "插着 VMU 的 Dreamcast 主机，旁边放着 GD-ROM 盒和街机摇杆，放在木桌上",
+  "searchKeywords": [
+    "Flycast",
+    "Dreamcast 模拟器",
+    "GLES",
+    "渲染到纹理",
+    "帧缓冲区",
+    "PS Vita",
+    "vitaGL",
+    "Rez"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "Flycast 拉取请求 #2701",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "重复的帧缓冲区分配导致驱动程序耗尽"
+    },
+    {
+      "type": "paragraph",
+      "text": "GLES 后端的 BindRTT 函数在每次渲染到纹理调用时都会销毁并重新创建渲染到纹理的帧缓冲区及其深度缓冲区。在大多数平台上这仅增加了分配开销，但在使用 vitaGL 的 PS Vita 移植版上，驱动程序无法跟上。游戏 Rez 在第一关过场时每帧都将整个屏幕渲染到纹理，持续的帧缓冲区周转耗尽了驱动资源，导致在关卡加载前崩溃。"
+    },
+    {
+      "type": "heading",
+      "text": "当尺寸匹配时，帧缓冲区和深度缓冲区现在会被保留"
+    },
+    {
+      "type": "paragraph",
+      "text": "该修复向 GlFramebuffer 添加了一个 attachTexture 方法，仅交换颜色附件，同时保留现有的帧缓冲区对象和深度缓冲区。BindRTT 现在会检查是否已存在具有相同宽度、高度和深度缓冲区配置的帧缓冲区。如果存在，它会使用新的颜色纹理调用 attachTexture，而不是分配一个新的 GlFramebuffer。该变更仅涉及两个文件，增加了大约十五行逻辑代码。"
+    },
+    {
+      "type": "heading",
+      "text": "Rez 现在可以在 Vita 上完成关卡过场；其他移植版节省了分配"
+    },
+    {
+      "type": "paragraph",
+      "text": "有了复用机制，Rez 在 PS Vita 上可以顺利通过有问题的过场而不崩溃。在桌面和移动端 GLES 目标上，该优化消除了每次渲染到纹理操作的一个帧缓冲区和渲染缓冲区分配，减少了驱动调用和内存压力。频繁渲染到固定尺寸纹理的游戏（如使用全屏后处理或阴影贴图的游戏）受益最大，而不断改变渲染目标尺寸的游戏则回退到原始分配路径。"
+    },
+    {
+      "type": "heading",
+      "text": "验证重点关注尺寸变化边界情况和深度缓冲区切换"
+    },
+    {
+      "type": "paragraph",
+      "text": "复用逻辑依赖于三个条件：宽度匹配、高度匹配和深度缓冲区存在性相同。测试人员应测试在相同分辨率下在有深度缓冲区和无深度缓冲区的渲染目标之间切换的游戏，以及在帧中间调整渲染目标尺寸的游戏。未添加新的配置选项，因此该行为始终处于激活状态；任何回归都会表现为当复用的帧缓冲区接收到不兼容的纹理时出现图形损坏或崩溃。"
+    }
+  ]
+}

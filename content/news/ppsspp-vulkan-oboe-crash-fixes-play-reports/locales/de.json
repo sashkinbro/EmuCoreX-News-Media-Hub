@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-oboe-crash-fixes-play-reports",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP behebt Vulkan-Swapchain-Abstürze, Oboe-Audio-Race-Conditions und Pufferüberläufe aus Play-Berichten",
+  "summary": "Ein Paket von Absturzbehebungen adressiert Vulkan-Swapchain-Fehler, Oboe-Audio-Stream-Race-Conditions und mehrere Pufferüberläufe, die durch Play-Store-Absturzberichte und Code-Reviews entdeckt wurden.",
+  "heroAlt": "Eine silberne PlayStation Portable Handheld-Konsole ruht auf einer dunklen Oberfläche und zeigt ihr charakteristisches Breitbild-Display und Steuerungslayout.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Oboe",
+    "Swapchain",
+    "Absturzbehebung",
+    "Android",
+    "Emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23591",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Vulkan-Swapchain-Fehler führen nicht mehr zu Abstürzen des Emulators"
+    },
+    {
+      "type": "paragraph",
+      "text": "Play-Store-Absturzberichte zeigten, dass Vulkan-Swapchain-Operationen – das Erwerben des nächsten Bildes, das Präsentieren oder das Erstellen des Swapchains selbst – auf Android-Geräten fehlschlagen und den Emulator abbrechen konnten. Der neue Code behandelt die meisten Vulkan-Fehler als behebbar: Wenn eine Swapchain-Operation fehlschlägt, zerstört der Emulator nun die alte Swapchain und versucht, eine neue zu erstellen. Schlägt die Erstellung erneut fehl, wird alle halbe Sekunde ein erneuter Versuch unternommen, anstatt abzustürzen. Nur VK_ERROR_DEVICE_LOST bleibt fatal. Fehler aus InitSwapchain werden einmal pro Spiel pro Aufrufstelle gemeldet, was Log-Spam reduziert, während Treiberprobleme weiterhin sichtbar bleiben. Framebuffer-Allokationsfehler lösen nun eine Assertion mit dem Vulkan-Fehlercode und den angeforderten Dimensionen aus, wodurch Out-of-Memory-Bedingungen einfacher zu diagnostizieren sind als ein späterer Null-Image-Absturz."
+    },
+    {
+      "type": "heading",
+      "text": "Oboe-Audio-Stream-Trennungs-Race-Condition behoben"
+    },
+    {
+      "type": "paragraph",
+      "text": "Wenn ein Audio-Stream getrennt wurde – beispielsweise, wenn Bluetooth-Kopfhörer entkoppelt wurden – konnte Oboes Fehler-Callback nach der Freigabe des Stream-Objekts ausgeführt werden, was zu einem Use-After-Free führte. Die Korrektur hält den Stream in einer Pending-Error-Liste am Leben, bis der Fehler-Callback ausgeführt wurde. Ein shared_ptr auf den Stream wird erfasst, bevor der Mutex freigegeben wird, wodurch sichergestellt wird, dass das Objekt für den Callback gültig bleibt. Streams, die bereits vom Emulator geschlossen wurden, werden aus der Pending-Liste entfernt und ignoriert. Dies beseitigt einen Absturzpfad, der schwer zu reproduzieren war, aber in automatisierten Absturzberichten von verschiedenen Android-Geräten auftrat."
+    },
+    {
+      "type": "heading",
+      "text": "Mehrere UI- und Textur-Cache-Pufferüberläufe behoben"
+    },
+    {
+      "type": "paragraph",
+      "text": "Mehrere Lücken bei der Grenzprüfung wurden geschlossen. Der ImGe-Pixel-Viewer erlaubte Benutzern die Eingabe beliebiger Breite, Höhe und Stride-Werte; die Validierung begrenzt nun jede Dimension auf 1024 und berechnet die Quell-Byte-Anzahl korrekt als ((height - 1) * stride + width) * bpp anstelle der vorherigen fehlerhaften Formel. Im Textur-Cache fehlte bei PPGe-Atlas-Lesezugriffen jegliche Größenvalidierung, und indizierte Texturen konnten mit einem anderen Swizzle-Flag decodiert werden als der bei der Bereichsprüfung verwendete – eine wahrscheinliche Ursache für DoUnswizzleTex16-Abstürze. Der sceMpeg-PMP-Decoder überprüft nun, ob jeder decodierte Frame den in InitPmp deklarierten Dimensionen entspricht, und weist übergroße Frames zurück, die über den Ausgabepuffer hinaus schreiben würden. Zudem wurde eine negative addSize-Prüfung zu MpegDemux hinzugefügt."
+    },
+    {
+      "type": "heading",
+      "text": "Konfigurations- und Lebenszyklus-Abstürze behoben, mit Testhinweisen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Das Löschen einer Spielkonfiguration aus dem Pausemenü konnte abstürzen, weil der Callback des Bestätigungs-Popups den Pausebildschirm erfasste, der bereits zerstört worden war; der Callback erfasst nun direkt den Screen Manager. UIScreen::IsOnTop schützte vor Eingaben, die eintrafen, bevor der Bildschirm auf den Stapel gelegt wurde. VisualMappingScreen prüft nun, ob seine PSP-Controller-Ansicht existiert, bevor Tasten-, Achsen- oder Dialogereignisse verarbeitet werden. Die Option „Skip Buffer Effects“ prüft nun zur Laufzeit den aktiven GPU-Kern anstelle des Konfigurationsflags, was einen Absturz verhindert, wenn die Software-Renderer-Einstellung während des Spiels geändert wird. Der sceKernelModule-Loader validiert nun die Start-Thread-Priorität des Hauptmoduls gegenüber dem Maximum von 0x7E. Der Autor merkt an, dass Vulkan- und Oboe-Fehlerpfade nicht mit echten Fehlern getestet wurden, und die Abstürze bei „Skip Buffer Effects“ und „Delete Game Config“ nicht reproduziert werden konnten; Unit-Tests und pspautotests bestehen unter Windows, und Rotationstests auf einem Nubia Z2464N zeigten keine Regressionen."
+    }
+  ]
+}

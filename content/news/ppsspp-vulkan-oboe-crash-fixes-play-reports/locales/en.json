@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-oboe-crash-fixes-play-reports",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP fixes Vulkan swapchain crashes, Oboe audio races, and buffer overflows from Play reports",
+  "summary": "A batch of crash fixes addresses Vulkan swapchain failures, Oboe audio stream races, and several buffer overflows discovered through Play Store crash reports and code review.",
+  "heroAlt": "A silver PlayStation Portable handheld console resting on a dark surface, showing its characteristic widescreen display and control layout.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Oboe",
+    "swapchain",
+    "crash fix",
+    "Android",
+    "emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23591",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Vulkan swapchain failures no longer crash the emulator"
+    },
+    {
+      "type": "paragraph",
+      "text": "Play Store crash reports showed that Vulkan swapchain operations — acquiring the next image, presenting, or creating the swapchain itself — could fail on Android devices and abort the emulator. The new code treats most Vulkan errors as recoverable: when a swapchain operation fails, the emulator now destroys the old swapchain and attempts to create a new one. If creation fails again, it retries every half second instead of crashing. Only VK_ERROR_DEVICE_LOST remains fatal. Errors from InitSwapchain are reported once per game per call site, reducing log spam while still surfacing driver problems. Framebuffer allocation failures now assert with the Vulkan error code and the requested dimensions, making out-of-memory conditions easier to diagnose than a later null-image crash."
+    },
+    {
+      "type": "heading",
+      "text": "Oboe audio stream disconnect race condition resolved"
+    },
+    {
+      "type": "paragraph",
+      "text": "When an audio stream disconnected — for example, when Bluetooth headphones were unpaired — Oboe's error callback could run after the stream object had already been freed, causing a use-after-free. The fix keeps the stream alive in a pending-error list until the error callback has executed. A shared_ptr to the stream is captured before releasing the mutex, ensuring the object stays valid for the callback. Streams that were already closed by the emulator are removed from the pending list and ignored. This eliminates a crash path that was difficult to reproduce but appeared in automated crash reports from diverse Android devices."
+    },
+    {
+      "type": "heading",
+      "text": "Multiple UI and texture cache buffer overflows patched"
+    },
+    {
+      "type": "paragraph",
+      "text": "Several bounds-checking gaps were closed. The ImGe pixel viewer allowed users to type arbitrary width, height, and stride values; the validation now clamps each dimension to 1024 and correctly computes the source byte count as ((height - 1) * stride + width) * bpp instead of the previous incorrect formula. In the texture cache, PPGe atlas reads lacked any size validation, and indexed textures could be decoded with a different swizzle flag than the range check used — a likely cause of DoUnswizzleTex16 crashes. The sceMpeg PMP decoder now verifies that each decoded frame matches the dimensions declared in InitPmp, rejecting oversized frames that would write past the output buffer. A negative addSize check was also added to MpegDemux."
+    },
+    {
+      "type": "heading",
+      "text": "Configuration and lifecycle crashes fixed, with testing notes"
+    },
+    {
+      "type": "paragraph",
+      "text": "Deleting a game configuration from the pause menu could crash because the confirmation popup's callback captured the pause screen, which had already been destroyed; the callback now captures the screen manager directly. UIScreen::IsOnTop guarded against input arriving before the screen was pushed onto the stack. VisualMappingScreen now checks that its PSP controller view exists before handling key, axis, or dialog events. The Skip Buffer Effects option now checks the active GPU core at runtime instead of the configuration flag, preventing a crash when the software renderer setting changes mid-game. The sceKernelModule loader now validates the main module's start thread priority against the 0x7E maximum. The author notes that Vulkan and Oboe failure paths were not tested with real failures, and the Skip Buffer Effects and Delete Game Config crashes were not reproduced; unit tests and pspautotests pass on Windows, and rotation testing on a Nubia Z2464N showed no regressions."
+    }
+  ]
+}

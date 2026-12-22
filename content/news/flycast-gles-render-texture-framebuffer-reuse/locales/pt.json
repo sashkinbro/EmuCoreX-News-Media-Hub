@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-gles-render-texture-framebuffer-reuse",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast GLES Reutiliza Framebuffers de Render-para-Textura para Evitar Exaustão do Driver",
+  "summary": "O renderizador GLES agora mantém as alocações de framebuffer e depth buffer quando as dimensões do render-para-textura permanecem iguais, corrigindo travamentos no PS Vita e reduzindo a sobrecarga em todos os lugares.",
+  "heroAlt": "Console Dreamcast com VMU inserido, ao lado de um estojo de GD-ROM e um arcade stick sobre uma mesa de madeira",
+  "searchKeywords": [
+    "Flycast",
+    "emulador Dreamcast",
+    "GLES",
+    "render-para-textura",
+    "framebuffer",
+    "PS Vita",
+    "vitaGL",
+    "Rez"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Pull request #2701 do Flycast",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "A alocação repetida de framebuffer causou exaustão do driver"
+    },
+    {
+      "type": "paragraph",
+      "text": "A função BindRTT do backend GLES destruía e recriava o framebuffer de render-para-textura junto com seu depth buffer a cada chamada de render-para-textura. Na maioria das plataformas isso apenas adicionava sobrecarga de alocação, mas na porta para PS Vita que usa vitaGL o driver não conseguia acompanhar. O jogo Rez renderiza a tela inteira para uma textura a cada quadro durante sua primeira transição de nível, e a constante rotatividade de framebuffers esgotou os recursos do driver, causando um travamento antes que o nível pudesse carregar."
+    },
+    {
+      "type": "heading",
+      "text": "Framebuffer e depth buffer agora são mantidos quando o tamanho coincide"
+    },
+    {
+      "type": "paragraph",
+      "text": "A correção adiciona um método attachTexture ao GlFramebuffer que troca apenas o anexo de cor, preservando o objeto framebuffer existente e o depth buffer. O BindRTT agora verifica se já existe um framebuffer com a mesma largura, altura e configuração de depth buffer. Se sim, ele chama attachTexture com a nova textura de cor em vez de alocar um novo GlFramebuffer. A alteração afeta apenas dois arquivos e adiciona aproximadamente quinze linhas de lógica."
+    },
+    {
+      "type": "heading",
+      "text": "Rez agora completa sua transição de nível no Vita; outras portas economizam alocações"
+    },
+    {
+      "type": "paragraph",
+      "text": "Com a reutilização em vigor, o Rez passa pela transição problemática no PS Vita sem travar. Nos alvos GLES para desktop e mobile, a otimização elimina uma alocação de framebuffer e renderbuffer por operação de render-para-textura, reduzindo chamadas ao driver e pressão de memória. Jogos que frequentemente renderizam para texturas de tamanho consistente — como aqueles que usam pós-processamento em tela cheia ou shadow maps — se beneficiam mais, enquanto títulos que constantemente alteram as dimensões do render-target voltam ao caminho de alocação original."
+    },
+    {
+      "type": "heading",
+      "text": "A verificação foca em casos extremos de mudança de tamanho e alternância de depth buffer"
+    },
+    {
+      "type": "paragraph",
+      "text": "A lógica de reutilização baseia-se em três condições: largura correspondente, altura correspondente e presença idêntica de depth buffer. Testadores devem exercitar jogos que alternam entre render targets com e sem depth buffers na mesma resolução, bem como títulos que redimensionam render targets no meio do quadro. Nenhuma nova opção de configuração foi adicionada, então o comportamento está sempre ativo; qualquer regressão apareceria como corrupção gráfica ou travamentos quando um framebuffer reutilizado recebe uma textura incompatível."
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-gles-render-texture-framebuffer-reuse",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast GLES nutzt Render-to-Texture-Framebuffer erneut, um Treibererschöpfung zu verhindern",
+  "summary": "Der GLES-Renderer behält nun Framebuffer- und Tiefenpufferzuweisungen bei, wenn die Render-to-Texture-Dimensionen gleich bleiben, was Abstürze auf der PS Vita behebt und den Overhead überall reduziert.",
+  "heroAlt": "Dreamcast-Konsole mit eingelegtem VMU, neben einem GD-ROM-Gehäuse und einem Arcade-Stick auf einem Holzschreibtisch",
+  "searchKeywords": [
+    "Flycast",
+    "Dreamcast-Emulator",
+    "GLES",
+    "Render-to-Texture",
+    "Framebuffer",
+    "PS Vita",
+    "vitaGL",
+    "Rez"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Flycast Pull Request #2701",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Wiederholte Framebuffer-Zuweisung verursachte Treibererschöpfung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die BindRTT-Funktion des GLES-Backends zerstörte und erstellte den Render-to-Texture-Framebuffer zusammen mit seinem Tiefenpuffer für jeden einzelnen Render-to-Texture-Aufruf neu. Auf den meisten Plattformen fügte dies nur Zuweisungs-Overhead hinzu, aber beim PS-Vita-Port mit vitaGL konnte der Treiber nicht mithalten. Das Spiel Rez rendert den gesamten Bildschirm jedes Frame in eine Textur während seines ersten Level-Übergangs, und der ständige Framebuffer-Wechsel erschöpfte die Treiberressourcen, was zu einem Absturz führte, bevor das Level geladen werden konnte."
+    },
+    {
+      "type": "heading",
+      "text": "Framebuffer und Tiefenpuffer werden nun beibehalten, wenn die Größe übereinstimmt"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Fix fügt der GlFramebuffer-Klasse eine attachTexture-Methode hinzu, die nur den Farbanhang austauscht, während das bestehende Framebuffer-Objekt und der Tiefenpuffer erhalten bleiben. BindRTT prüft nun, ob bereits ein Framebuffer mit derselben Breite, Höhe und Tiefenpuffer-Konfiguration existiert. Falls ja, ruft es attachTexture mit der neuen Farbtextur auf, anstatt einen neuen GlFramebuffer zuzuweisen. Die Änderung betrifft nur zwei Dateien und fügt etwa fünfzehn Zeilen Logik hinzu."
+    },
+    {
+      "type": "heading",
+      "text": "Rez schließt nun seinen Level-Übergang auf der Vita ab; andere Ports sparen Zuweisungen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Mit der Wiederverwendung spielt Rez den problematischen Übergang auf der PS Vita ohne Absturz durch. Auf Desktop- und mobilen GLES-Zielen eliminiert die Optimierung eine Framebuffer- und Renderbuffer-Zuweisung pro Render-to-Texture-Operation, was Treiberaufrufe und Speicherdruck reduziert. Spiele, die häufig in Texturen konstanter Größe rendern — wie solche, die Fullscreen-Post-Processing oder Schattenkarten verwenden — profitieren am meisten, während Titel, die ständig die Render-Target-Dimensionen ändern, auf den ursprünglichen Zuweisungspfad zurückfallen."
+    },
+    {
+      "type": "heading",
+      "text": "Die Verifizierung konzentriert sich auf Größenänderungs-Randfälle und Tiefenpuffer-Umschaltung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Wiederverwendungslogik basiert auf drei Bedingungen: übereinstimmende Breite, übereinstimmende Höhe und identische Tiefenpuffer-Präsenz. Tester sollten Spiele testen, die zwischen Render-Targets mit und ohne Tiefenpuffer bei gleicher Auflösung wechseln, sowie Titel, die Render-Targets mitten im Frame vergrößern oder verkleinern. Es wurden keine neuen Konfigurationsoptionen hinzugefügt, sodass das Verhalten immer aktiv ist; jede Regression würde sich als grafische Korruption oder Abstürze zeigen, wenn ein wiederverwendeter Framebuffer eine inkompatible Textur erhält."
+    }
+  ]
+}

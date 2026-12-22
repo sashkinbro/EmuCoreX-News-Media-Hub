@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-oboe-crash-fixes-play-reports",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP opravuje pády Vulkan swapchain, závodní podmínky Oboe audio a přetečení bufferů z Play reportů",
+  "summary": "Dávka oprav pádů řeší selhání Vulkan swapchain, závodní podmínky Oboe audio streamů a několik přetečení bufferů objevených přes Play Store crash reporty a code review.",
+  "heroAlt": "Stříbrná ruční konzole PlayStation Portable spočívající na tmavém povrchu, ukazující její charakteristický širokoúhlý displej a rozložení ovládání.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Oboe",
+    "swapchain",
+    "crash fix",
+    "oprava pádu",
+    "Android",
+    "emulace"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23591",
+    "implementation": "Patch a review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Selhání Vulkan swapchain už nekazí emulátor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Play Store crash reporty ukázaly, že Vulkan swapchain operace – získávání dalšího obrázku, prezentace nebo samotné vytvoření swapchain – mohly selhat na Android zařízeních a ukončit emulátor. Nový kód zachází s většinou Vulkan chyb jako obnovitelných: když swapchain operace selže, emulátor nyní zničí starý swapchain a pokusí se vytvořit nový. Pokud se vytvoření zase nepovede, zkusí to každou půl vteřiny místo pádu. Pouze VK_ERROR_DEVICE_LOST zůstává fatální. Chyby z InitSwapchain jsou nahlášeny jednou na hru na volací místo, čímž se omezí log spam a přitom se stále projeví driverové problémy. Selhání alokace framebufferu nyní assertuje s Vulkan kódem chyby a požadovanými rozměry, což usnadňuje diagnostiku out-of-memory podmínek oproti pozdějšímu null-image crashu."
+    },
+    {
+      "type": "heading",
+      "text": "Vyřešena závodní podmínka při odpojení Oboe audio streamu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Když se audio stream odpojil – například když byla Bluetooth sluchátka odpojena – Oboe error callback mohl běžet po uvolnění stream objektu, což způsobilo use-after-free. Oprava udržuje stream živý v pending-error seznamu, dokud error callback neproběhne. shared_ptr na stream je zachycen před uvolněním mutexu, což zajišťuje, že objekt zůstane platný pro callback. Streamy, které už byly emulátorem zavřeny, jsou odstraněny z pending seznamu a ignorovány. To eliminuje cestu k pádu, která byla těžko reprodukovatelná, ale objevila se v automatizovaných crash reportech z různých Android zařízení."
+    },
+    {
+      "type": "heading",
+      "text": "Opraveno více přetečení bufferů v UI a texture cache"
+    },
+    {
+      "type": "paragraph",
+      "text": "Několik mezer v bounds-checkingu bylo uzavřeno. ImGe pixel viewer umožňoval uživatelům zadávat libovolné hodnoty šířky, výšky a stride; validace nyní omezí každou dimenzi na 1024 a správně vypočítá source byte count jako ((height - 1) * stride + width) * bpp místo předchozí nesprávné formule. V texture cache PPGe atlas reads chyběly jakékoli size validace, a indexed textury mohly být dekódovány s jiným swizzle flagem než ten, který použil range check – pravděpodobná příčina DoUnswizzleTex16 crashů. sceMpeg PMP decoder nyní ověřuje, že každý dekódovaný frame odpovídá rozměrům deklarovaným v InitPmp, a odmítá oversized framy, které by psaly za výstupní buffer. Také byl přidán záporný addSize check do MpegDemux."
+    },
+    {
+      "type": "heading",
+      "text": "Opraveny pády konfigurace a životního cyklu, s poznámkami k testování"
+    },
+    {
+      "type": "paragraph",
+      "text": "Mazání herní konfigurace z pause menu mohlo způsobit pád, protože callback potvrzovacího popupu zachytil pause screen, který už byl zničen; callback nyní zachycuje screen manager přímo. UIScreen::IsOnTop chránil proti příchozímu inputu předtím, než byl screen pushnut na stack. VisualMappingScreen nyní kontroluje, že jeho PSP controller view existuje před zpracováním key, axis nebo dialog eventů. Skip Buffer Effects option nyní kontroluje aktivní GPU core za běhu místo konfiguračního flagu, čímž se zabrání pádu, když se software renderer nastavení změní mid-game. sceKernelModule loader nyní validuje prioritu start threadu hlavního modulu proti 0x7E maximu. Autor poznamenává, že Vulkan a Oboe failure paths nebyly testovány s reálnými selháními, a Skip Buffer Effects a Delete Game Config pády nebyly reprodukovány; unit testy a pspautotests procházejí na Windows, a rotation testování na Nubia Z2464N neukázalo regrese."
+    }
+  ]
+}

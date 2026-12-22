@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-oboe-crash-fixes-play-reports",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP memperbaiki kegagalan swapchain Vulkan, race condition audio Oboe, dan buffer overflow dari laporan Play",
+  "summary": "Sejumlah perbaikan crash menangani kegagalan swapchain Vulkan, race condition stream audio Oboe, dan beberapa buffer overflow yang ditemukan melalui laporan crash Play Store dan tinjauan kode.",
+  "heroAlt": "Konsol genggam PlayStation Portable berwarna perak beristirahat di permukaan gelap, menampilkan layar lebar khas dan tata letak kontrolnya.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Oboe",
+    "swapchain",
+    "crash fix",
+    "perbaikan crash",
+    "Android",
+    "emulation",
+    "emulasi"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "Pull request PPSSPP #23591",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Kegagalan swapchain Vulkan tidak lagi menyebabkan crash pada emulator"
+    },
+    {
+      "type": "paragraph",
+      "text": "Laporan crash Play Store menunjukkan bahwa operasi swapchain Vulkan — memperoleh gambar berikutnya, presentasi, atau membuat swapchain itu sendiri — dapat gagal pada perangkat Android dan menghentikan emulator. Kode baru memperlakukan sebagian besar error Vulkan sebagai dapat dipulihkan: ketika operasi swapchain gagal, emulator kini menghancurkan swapchain lama dan mencoba membuat yang baru. Jika pembuatan gagal lagi, ia mencoba ulang setiap setengah detik alih-alih crash. Hanya VK_ERROR_DEVICE_LOST yang tetap fatal. Error dari InitSwapchain dilaporkan sekali per game per lokasi panggilan, mengurangi spam log sambil tetap menampilkan masalah driver. Kegagalan alokasi framebuffer kini menegaskan dengan kode error Vulkan dan dimensi yang diminta, membuat kondisi out-of-memory lebih mudah didiagnosis dibandingkan crash null-image yang terjadi nanti."
+    },
+    {
+      "type": "heading",
+      "text": "Race condition terputusnya stream audio Oboe telah teratasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ketika stream audio terputus — misalnya, ketika headphone Bluetooth dilepaskan — callback error Oboe dapat berjalan setelah objek stream sudah dibebaskan, menyebabkan use-after-free. Perbaikan ini menjaga stream tetap hidup dalam daftar pending-error hingga callback error dieksekusi. Sebuah shared_ptr ke stream ditangkap sebelum melepaskan mutex, memastikan objek tetap valid untuk callback. Stream yang sudah ditutup oleh emulator dihapus dari daftar pending dan diabaikan. Hal ini menghilangkan jalur crash yang sulit direproduksi namun muncul dalam laporan crash otomatis dari berbagai perangkat Android."
+    },
+    {
+      "type": "heading",
+      "text": "Beberapa buffer overflow pada UI dan cache tekstur telah diperbaiki"
+    },
+    {
+      "type": "paragraph",
+      "text": "Beberapa kesenjangan pemeriksaan batas ditutup. Penampil piksel ImGe mengizinkan pengguna memasukkan nilai width, height, dan stride sembarangan; validasi kini membatasi setiap dimensi hingga 1024 dan menghitung jumlah byte sumber dengan benar sebagai ((height - 1) * stride + width) * bpp alih-alih rumus salah sebelumnya. Di cache tekstur, pembacaan atlas PPGe tidak memiliki validasi ukuran apa pun, dan tekstur terindeks dapat didekode dengan flag swizzle yang berbeda dari pemeriksaan rentang yang digunakan — kemungkinan penyebab crash DoUnswizzleTex16. Decoder PMP sceMpeg kini memverifikasi bahwa setiap frame yang didekode cocok dengan dimensi yang dideklarasikan di InitPmp, menolak frame berukuran besar yang akan menulis melewati buffer output. Pemeriksaan addSize negatif juga ditambahkan ke MpegDemux."
+    },
+    {
+      "type": "heading",
+      "text": "Crash konfigurasi dan siklus hidup diperbaiki, dengan catatan pengujian"
+    },
+    {
+      "type": "paragraph",
+      "text": "Menghapus konfigurasi game dari menu jeda dapat menyebabkan crash karena callback popup konfirmasi menangkap layar jeda, yang sudah dihancurkan; callback kini menangkap manajer layar secara langsung. UIScreen::IsOnTop melindungi dari input yang tiba sebelum layar didorong ke tumpukan. VisualMappingScreen kini memeriksa apakah tampilan kontrol PSP-nya ada sebelum menangani event tombol, sumbu, atau dialog. Opsi Skip Buffer Effects kini memeriksa GPU core aktif pada runtime alih-alih flag konfigurasi, mencegah crash ketika pengaturan software renderer berubah di tengah game. Loader sceKernelModule kini memvalidasi prioritas thread start modul utama terhadap maksimum 0x7E. Penulis mencatat bahwa jalur kegagalan Vulkan dan Oboe tidak diuji dengan kegagalan nyata, dan crash Skip Buffer Effects serta Delete Game Config tidak direproduksi; unit test dan pspautotests lulus di Windows, dan pengujian rotasi pada Nubia Z2464N tidak menunjukkan regresi."
+    }
+  ]
+}

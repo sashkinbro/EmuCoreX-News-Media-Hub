@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-oboe-crash-fixes-play-reports",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP corrige les plantages de la chaîne d'échange Vulkan, les conditions de course audio Oboe et les dépassements de tampon issus des rapports Play",
+  "summary": "Un lot de correctifs de plantage traite les échecs de la chaîne d'échange Vulkan, les conditions de course du flux audio Oboe et plusieurs dépassements de tampon découverts via les rapports de plantage du Play Store et la revue de code.",
+  "heroAlt": "Une console portable PlayStation Portable argentée reposant sur une surface sombre, affichant son écran large caractéristique et sa disposition de commandes.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Oboe",
+    "swapchain",
+    "correction de plantage",
+    "Android",
+    "émulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "android": "Android"
+  },
+  "sourceLabels": {
+    "change": "Demande de tirage PPSSPP #23591",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Les échecs de la chaîne d'échange Vulkan ne font plus planter l'émulateur"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les rapports de plantage du Play Store ont montré que les opérations de la chaîne d'échange Vulkan — acquisition de l'image suivante, présentation ou création de la chaîne d'échange elle-même — pouvaient échouer sur les appareils Android et arrêter l'émulateur. Le nouveau code considère la plupart des erreurs Vulkan comme récupérables : lorsqu'une opération de chaîne d'échange échoue, l'émulateur détruit désormais l'ancienne chaîne d'échange et tente d'en créer une nouvelle. Si la création échoue à nouveau, il réessaie toutes les demi-secondes au lieu de planter. Seule l'erreur VK_ERROR_DEVICE_LOST reste fatale. Les erreurs provenant d'InitSwapchain sont signalées une fois par jeu et par site d'appel, réduisant le bruit dans les logs tout en faisant remonter les problèmes de pilote. Les échecs d'allocation du framebuffer déclenchent désormais une assertion avec le code d'erreur Vulkan et les dimensions demandées, ce qui rend les conditions de manque de mémoire plus faciles à diagnostiquer qu'un plantage ultérieur dû à une image nulle."
+    },
+    {
+      "type": "heading",
+      "text": "Condition de course lors de la déconnexion du flux audio Oboe résolue"
+    },
+    {
+      "type": "paragraph",
+      "text": "Lorsqu'un flux audio se déconnectait — par exemple, lorsque des écouteurs Bluetooth étaient dissociés — le rappel d'erreur d'Oboe pouvait s'exécuter après que l'objet de flux avait déjà été libéré, provoquant un use-after-free. La correction maintient le flux en vie dans une liste d'erreurs en attente jusqu'à l'exécution du rappel d'erreur. Un shared_ptr vers le flux est capturé avant de libérer le mutex, garantissant que l'objet reste valide pour le rappel. Les flux déjà fermés par l'émulateur sont retirés de la liste en attente et ignorés. Cela élimine une voie de plantage difficile à reproduire mais qui apparaissait dans les rapports de plantage automatisés provenant de divers appareils Android."
+    },
+    {
+      "type": "heading",
+      "text": "Plusieurs dépassements de tampon dans l'interface utilisateur et le cache de textures corrigés"
+    },
+    {
+      "type": "paragraph",
+      "text": "Plusieurs lacunes dans la vérification des limites ont été comblées. Le visualiseur de pixels ImGe permettait aux utilisateurs de saisir des valeurs arbitraires de largeur, hauteur et stride ; la validation borne désormais chaque dimension à 1024 et calcule correctement le nombre d'octets source comme ((height - 1) * stride + width) * bpp au lieu de la formule incorrecte précédente. Dans le cache de textures, les lectures d'atlas PPGe ne comportaient aucune validation de taille, et les textures indexées pouvaient être décodées avec un indicateur de swizzle différent de celui utilisé pour la vérification de plage — une cause probable des plantages de DoUnswizzleTex16. Le décodeur PMP sceMpeg vérifie désormais que chaque image décodée correspond aux dimensions déclarées dans InitPmp, rejetant les images surdimensionnées qui écriraient au-delà du tampon de sortie. Une vérification de addSize négatif a également été ajoutée à MpegDemux."
+    },
+    {
+      "type": "heading",
+      "text": "Plantages de configuration et de cycle de vie corrigés, avec notes de test"
+    },
+    {
+      "type": "paragraph",
+      "text": "La suppression d'une configuration de jeu depuis le menu pause pouvait planter car le rappel de la fenêtre de confirmation capturait l'écran de pause, qui avait déjà été détruit ; le rappel capture désormais directement le gestionnaire d'écrans. UIScreen::IsOnTop protège contre les entrées arrivant avant que l'écran ne soit empilé. VisualMappingScreen vérifie désormais que sa vue de contrôleur PSP existe avant de gérer les événements de touche, d'axe ou de dialogue. L'option Ignorer les effets de tampon vérifie désormais le cœur GPU actif à l'exécution au lieu du drapeau de configuration, évitant un plantage lorsque le paramètre du rendu logiciel change en cours de partie. Le chargeur sceKernelModule valide désormais la priorité du thread de démarrage du module principal par rapport au maximum 0x7E. L'auteur note que les chemins d'échec Vulkan et Oboe n'ont pas été testés avec de vrais échecs, et que les plantages Ignorer les effets de tampon et Supprimer la configuration de jeu n'ont pas été reproduits ; les tests unitaires et pspautotests passent sous Windows, et les tests de rotation sur un Nubia Z2464N n'ont montré aucune régression."
+    }
+  ]
+}

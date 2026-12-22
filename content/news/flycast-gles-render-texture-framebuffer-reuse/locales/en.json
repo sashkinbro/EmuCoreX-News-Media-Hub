@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-gles-render-texture-framebuffer-reuse",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast GLES Reuses Render-to-Texture Framebuffers to Prevent Driver Exhaustion",
+  "summary": "The GLES renderer now keeps framebuffer and depth buffer allocations when render-to-texture dimensions stay the same, fixing crashes on PS Vita and reducing overhead everywhere.",
+  "heroAlt": "Dreamcast console with VMU inserted, sitting beside a GD-ROM case and arcade stick on a wooden desk",
+  "searchKeywords": [
+    "Flycast",
+    "Dreamcast emulator",
+    "GLES",
+    "render-to-texture",
+    "framebuffer",
+    "PS Vita",
+    "vitaGL",
+    "Rez"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "Flycast pull request #2701",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Repeated framebuffer allocation caused driver exhaustion"
+    },
+    {
+      "type": "paragraph",
+      "text": "The GLES backend's BindRTT function destroyed and recreated the render-to-texture framebuffer along with its depth buffer for every single render-to-texture call. On most platforms this only added allocation overhead, but on the PS Vita port using vitaGL the driver could not keep up. The game Rez renders the entire screen to a texture every frame during its first level transition, and the constant framebuffer churn exhausted driver resources, causing a crash before the level could load."
+    },
+    {
+      "type": "heading",
+      "text": "Framebuffer and depth buffer are now retained when size matches"
+    },
+    {
+      "type": "paragraph",
+      "text": "The fix adds an attachTexture method to GlFramebuffer that swaps only the color attachment while preserving the existing framebuffer object and depth buffer. BindRTT now checks whether a framebuffer already exists with the same width, height, and depth-buffer configuration. If so, it calls attachTexture with the new color texture instead of allocating a fresh GlFramebuffer. The change touches only two files and adds roughly fifteen lines of logic."
+    },
+    {
+      "type": "heading",
+      "text": "Rez now completes its level transition on Vita; other ports save allocations"
+    },
+    {
+      "type": "paragraph",
+      "text": "With the reuse in place, Rez plays through the problematic transition on PS Vita without crashing. On desktop and mobile GLES targets the optimization eliminates a framebuffer and renderbuffer allocation per render-to-texture operation, reducing driver calls and memory pressure. Games that frequently render to textures of consistent size — such as those using full-screen post-processing or shadow maps — benefit most, while titles that constantly change render-target dimensions fall back to the original allocation path."
+    },
+    {
+      "type": "heading",
+      "text": "Verification focuses on size-change edge cases and depth-buffer toggling"
+    },
+    {
+      "type": "paragraph",
+      "text": "The reuse logic hinges on three conditions: matching width, matching height, and identical depth-buffer presence. Testers should exercise games that switch between render targets with and without depth buffers at the same resolution, as well as titles that resize render targets mid-frame. No new configuration options were added, so the behavior is always active; any regression would appear as graphical corruption or crashes when a reused framebuffer receives an incompatible texture."
+    }
+  ]
+}

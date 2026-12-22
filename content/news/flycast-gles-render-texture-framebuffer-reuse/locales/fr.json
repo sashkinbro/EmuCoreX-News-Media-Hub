@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-gles-render-texture-framebuffer-reuse",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast GLES réutilise les framebuffers render-to-texture pour éviter l'épuisement du pilote",
+  "summary": "Le renderer GLES conserve désormais les allocations de framebuffer et de depth buffer lorsque les dimensions du render-to-texture restent identiques, corrigeant les crashs sur PS Vita et réduisant la surcharge partout.",
+  "heroAlt": "Console Dreamcast avec VMU insérée, posée à côté d'un boîtier GD-ROM et d'un arcade stick sur un bureau en bois",
+  "searchKeywords": [
+    "Flycast",
+    "émulateur Dreamcast",
+    "GLES",
+    "render-to-texture",
+    "framebuffer",
+    "PS Vita",
+    "vitaGL",
+    "Rez"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "Pull request Flycast #2701",
+    "implementation": "Patch et revue"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Les allocations répétées de framebuffer ont causé l'épuisement du pilote"
+    },
+    {
+      "type": "paragraph",
+      "text": "La fonction BindRTT du backend GLES détruisait et recréait le framebuffer render-to-texture ainsi que son depth buffer pour chaque appel render-to-texture. Sur la plupart des plateformes, cela n'ajoutait qu'une surcharge d'allocation, mais sur le port PS Vita utilisant vitaGL, le pilote ne pouvait pas suivre. Le jeu Rez rend l'écran entier dans une texture à chaque image lors de sa première transition de niveau, et le renouvellement constant des framebuffers a épuisé les ressources du pilote, provoquant un crash avant le chargement du niveau."
+    },
+    {
+      "type": "heading",
+      "text": "Le framebuffer et le depth buffer sont désormais conservés lorsque la taille correspond"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correction ajoute une méthode attachTexture à GlFramebuffer qui échange uniquement l'attachement de couleur tout en conservant l'objet framebuffer existant et le depth buffer. BindRTT vérifie désormais si un framebuffer existe déjà avec la même largeur, la même hauteur et la même configuration de depth buffer. Si c'est le cas, il appelle attachTexture avec la nouvelle texture de couleur au lieu d'allouer un nouveau GlFramebuffer. La modification ne touche que deux fichiers et ajoute environ quinze lignes de logique."
+    },
+    {
+      "type": "heading",
+      "text": "Rez termine désormais sa transition de niveau sur Vita ; les autres ports économisent des allocations"
+    },
+    {
+      "type": "paragraph",
+      "text": "Avec cette réutilisation, Rez traverse la transition problématique sur PS Vita sans planter. Sur les cibles GLES desktop et mobile, l'optimisation élimine une allocation de framebuffer et de renderbuffer par opération render-to-texture, réduisant les appels au pilote et la pression mémoire. Les jeux qui rendent fréquemment vers des textures de taille constante — comme ceux utilisant le post-traitement plein écran ou les shadow maps — en bénéficient le plus, tandis que les titres qui modifient constamment les dimensions des render targets reviennent au chemin d'allocation original."
+    },
+    {
+      "type": "heading",
+      "text": "La vérification se concentre sur les cas limites de changement de taille et la bascule du depth buffer"
+    },
+    {
+      "type": "paragraph",
+      "text": "La logique de réutilisation repose sur trois conditions : largeur correspondante, hauteur correspondante et présence identique du depth buffer. Les testeurs devraient tester les jeux qui basculent entre des render targets avec et sans depth buffer à la même résolution, ainsi que les titres qui redimensionnent les render targets en milieu de frame. Aucune nouvelle option de configuration n'a été ajoutée, le comportement est donc toujours actif ; toute régression se manifesterait par une corruption graphique ou des crashs lorsqu'un framebuffer réutilisé reçoit une texture incompatible."
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-gles-render-texture-framebuffer-reuse",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast GLES Menggunakan Ulang Framebuffer Render-ke-Tekstur untuk Mencegah Kehabisan Driver",
+  "summary": "Renderer GLES sekarang mempertahankan alokasi framebuffer dan depth buffer ketika dimensi render-ke-teksur tetap sama, memperbaiki crash di PS Vita dan mengurangi overhead di mana saja.",
+  "heroAlt": "Konsol Dreamcast dengan VMU tertancap, duduk di samping kasus GD-ROM dan arcade stick di meja kayu",
+  "searchKeywords": [
+    "Flycast",
+    "Dreamcast emulator (emulator Dreamcast)",
+    "GLES",
+    "render-to-texture (render-ke-teksur)",
+    "framebuffer",
+    "PS Vita",
+    "vitaGL",
+    "Rez"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Flycast pull request #2701",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Alokasi framebuffer berulang menyebabkan kehabisan driver"
+    },
+    {
+      "type": "paragraph",
+      "text": "Fungsi BindRTT backend GLES menghancurkan dan membuat ulang framebuffer render-ke-teksur beserta depth buffer-nya untuk setiap panggilan render-ke-teksur. Di sebagian besar platform ini hanya menambah overhead alokasi, tetapi pada port PS Vita yang menggunakan vitaGL driver tidak bisa mengikutinya. Game Rez merender seluruh layar ke tekstur setiap frame selama transisi level pertamanya, dan perubahan framebuffer yang konstan menghabiskan sumber daya driver, menyebabkan crash sebelum level bisa dimuat."
+    },
+    {
+      "type": "heading",
+      "text": "Framebuffer dan depth buffer sekarang dipertahankan saat ukuran cocok"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perbaikan menambahkan metode attachTexture ke GlFramebuffer yang hanya menukar attachment warna sambil mempertahankan objek framebuffer dan depth buffer yang sudah ada. BindRTT sekarang memeriksa apakah framebuffer sudah ada dengan lebar, tinggi, dan konfigurasi depth buffer yang sama. Jika ya, ia memanggil attachTexture dengan tekstur warna baru alih-alih mengalokasikan GlFramebuffer baru. Perubahan ini hanya menyentuh dua file dan menambahkan sekitar lima belas baris logika."
+    },
+    {
+      "type": "heading",
+      "text": "Rez sekarang menyelesaikan transisi levelnya di Vita; port lain menghemat alokasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dengan adanya penggunaan ulang, Rez memainkan transisi bermasalah di PS Vita tanpa crash. Pada target GLES desktop dan mobile, optimisasi ini menghilangkan alokasi framebuffer dan renderbuffer per operasi render-ke-teksur, mengurangi panggilan driver dan tekanan memori. Game yang sering merender ke tekstur ukuran konsisten — seperti yang menggunakan post-processing layar penuh atau shadow map — paling mendapat manfaat, sedangkan title yang terus mengubah dimensi render-target kembali ke jalur alokasi asli."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi fokus pada kasus tepi perubahan ukuran dan pengalihan depth-buffer"
+    },
+    {
+      "type": "paragraph",
+      "text": "Logika penggunaan ulang bergantung pada tiga kondisi: lebar cocok, tinggi cocok, dan kehadiran depth buffer yang identik. Penguji harus menguji game yang beralih antara render target dengan dan tanpa depth buffer pada resolusi yang sama, serta title yang mengubah ukuran render target di tengah frame. Tidak ada opsi konfigurasi baru yang ditambahkan, sehingga perilaku ini selalu aktif; regresi apa pun akan muncul sebagai kerusakan grafis atau crash ketika framebuffer yang digunakan kembali menerima tekstur yang tidak kompatibel."
+    }
+  ]
+}

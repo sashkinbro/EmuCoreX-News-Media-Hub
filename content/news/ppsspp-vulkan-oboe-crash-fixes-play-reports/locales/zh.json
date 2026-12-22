@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-vulkan-oboe-crash-fixes-play-reports",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP 修复 Vulkan 交换链崩溃、Oboe 音频竞态条件和来自 Play 报告的缓冲区溢出",
+  "summary": "一批崩溃修复解决了 Vulkan 交换链故障、Oboe 音频流竞态条件，以及通过 Play 商店崩溃报告和代码审查发现的多个缓冲区溢出问题。",
+  "heroAlt": "一台银色的 PlayStation Portable 掌上游戏机放置在深色表面上，显示其标志性的宽屏显示和控制布局。",
+  "searchKeywords": [
+    "PPSSPP",
+    "Vulkan",
+    "Oboe",
+    "swapchain",
+    "crash fix",
+    "Android",
+    "emulation",
+    "PPSSPP",
+    "Vulkan",
+    "Oboe"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "android": "安卓"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP 拉取请求 #23591",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Vulkan 交换链故障不再导致模拟器崩溃"
+    },
+    {
+      "type": "paragraph",
+      "text": "Play 商店崩溃报告显示，Vulkan 交换链操作（获取下一帧图像、呈现或创建交换链本身）可能在 Android 设备上失败并导致模拟器中止。新代码将大多数 Vulkan 错误视为可恢复：当交换链操作失败时，模拟器现在会销毁旧交换链并尝试创建新的交换链。如果创建再次失败，它会每半秒重试一次，而不是崩溃。只有 VK_ERROR_DEVICE_LOST 仍然是致命错误。来自 InitSwapchain 的错误现在每个游戏每个调用点仅报告一次，减少了日志刷屏，同时仍能暴露驱动程序问题。帧缓冲区分配失败现在会带上 Vulkan 错误代码和请求的尺寸进行断言，使内存不足情况比稍后的空图像崩溃更容易诊断。"
+    },
+    {
+      "type": "heading",
+      "text": "Oboe 音频流断开连接竞态条件已解决"
+    },
+    {
+      "type": "paragraph",
+      "text": "当音频流断开连接时（例如蓝牙耳机取消配对时），Oboe 的错误回调可能在流对象已被释放后运行，导致释放后使用。修复将流保留在待处理错误列表中，直到错误回调执行完毕。在释放互斥锁前捕获流的 shared_ptr，确保对象在回调期间保持有效。已由模拟器关闭的流会从待处理列表中移除并被忽略。这消除了一个难以复现但出现在各种 Android 设备自动崩溃报告中的崩溃路径。"
+    },
+    {
+      "type": "heading",
+      "text": "多个 UI 和纹理缓存缓冲区溢出已修补"
+    },
+    {
+      "type": "paragraph",
+      "text": "多个边界检查漏洞已被修补。ImGe 像素查看器允许用户输入任意宽度、高度和步幅值；验证现在将每个维度限制在 1024 以内，并正确计算源字节数为 ((height - 1) * stride + width) * bpp，而不是之前错误的公式。在纹理缓存中，PPGe 图集读取缺乏任何大小验证，且索引纹理可能使用与范围检查不同的 swizzle 标志进行解码——这很可能是 DoUnswizzleTex16 崩溃的原因。sceMpeg PMP 解码器现在验证每个解码帧是否与 InitPmp 中声明的尺寸匹配，拒绝会写入输出缓冲区之外的超大帧。MpegDemux 也增加了负 addSize 检查。"
+    },
+    {
+      "type": "heading",
+      "text": "配置和生命周期崩溃已修复，附测试说明"
+    },
+    {
+      "type": "paragraph",
+      "text": "从暂停菜单删除游戏配置可能会崩溃，因为确认弹窗的回调捕获了已被销毁的暂停屏幕；现在回调直接捕获屏幕管理器。UIScreen::IsOnTop 防止在屏幕被压入栈之前输入到达。VisualMappingScreen 现在在处理按键、轴或对话框事件前检查其 PSP 控制器视图是否存在。Skip Buffer Effects 选项现在在运行时检查活动的 GPU 核心，而不是配置标志，防止在游戏过程中软件渲染器设置改变时崩溃。sceKernelModule 加载器现在验证主模块的启动线程优先级是否符合 0x7E 的最大值。作者指出，Vulkan 和 Oboe 的失败路径未使用真实失败进行测试，且 Skip Buffer Effects 和 Delete Game Config 的崩溃未被复现；单元测试和 pspautotests 在 Windows 上通过，在 Nubia Z2464N 上的旋转测试显示无回归。"
+    }
+  ]
+}

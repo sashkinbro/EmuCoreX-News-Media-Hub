@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-gles-render-texture-framebuffer-reuse",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast GLES reutiliza framebuffers de render-to-texture para prevenir el agotamiento del controlador",
+  "summary": "El renderizador GLES ahora mantiene las asignaciones de framebuffer y depth buffer cuando las dimensiones de render-to-texture permanecen iguales, corrigiendo fallos en PS Vita y reduciendo la sobrecarga en todas partes.",
+  "heroAlt": "Consola Dreamcast con VMU insertada, sentada junto a una funda de GD-ROM y un arcade stick en un escritorio de madera",
+  "searchKeywords": [
+    "Flycast",
+    "Dreamcast emulator",
+    "emulador Dreamcast",
+    "GLES",
+    "render-to-texture",
+    "render a textura",
+    "framebuffer",
+    "PS Vita",
+    "vitaGL",
+    "Rez"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Pull request #2701 de Flycast",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La asignación repetida de framebuffers causó el agotamiento del controlador"
+    },
+    {
+      "type": "paragraph",
+      "text": "La función BindRTT del backend GLES destruía y recreaba el framebuffer de render-to-texture junto con su depth buffer en cada llamada a render-to-texture. En la mayoría de plataformas esto solo añadía sobrecarga de asignación, pero en el port de PS Vita usando vitaGL el controlador no podía seguir el ritmo. El juego Rez renderiza la pantalla completa a una textura cada fotograma durante su primera transición de nivel, y la constante rotación de framebuffers agotó los recursos del controlador, provocando un fallo antes de que el nivel pudiera cargarse."
+    },
+    {
+      "type": "heading",
+      "text": "El framebuffer y el depth buffer ahora se retienen cuando el tamaño coincide"
+    },
+    {
+      "type": "paragraph",
+      "text": "La solución añade un método attachTexture a GlFramebuffer que intercambia solo el attachment de color preservando el objeto framebuffer existente y el depth buffer. BindRTT ahora verifica si ya existe un framebuffer con el mismo ancho, alto y configuración de depth buffer. Si es así, llama a attachTexture con la nueva textura de color en lugar de asignar un nuevo GlFramebuffer. El cambio afecta solo a dos archivos y añade aproximadamente quince líneas de lógica."
+    },
+    {
+      "type": "heading",
+      "text": "Rez ahora completa su transición de nivel en Vita; otros ports ahorran asignaciones"
+    },
+    {
+      "type": "paragraph",
+      "text": "Con la reutilización implementada, Rez reproduce la transición problemática en PS Vita sin fallar. En objetivos GLES de escritorio y móviles la optimización elimina una asignación de framebuffer y renderbuffer por operación de render-to-texture, reduciendo las llamadas al controlador y la presión de memoria. Los juegos que renderizan frecuentemente a texturas de tamaño consistente — como aquellos que usan post-procesado de pantalla completa o shadow maps — se benefician más, mientras que los títulos que cambian constantemente las dimensiones del render target recurren al camino de asignación original."
+    },
+    {
+      "type": "heading",
+      "text": "La verificación se centra en casos límite de cambio de tamaño y alternancia de depth buffer"
+    },
+    {
+      "type": "paragraph",
+      "text": "La lógica de reutilización depende de tres condiciones: ancho coincidente, alto coincidente y presencia idéntica de depth buffer. Los testers deben probar juegos que cambien entre render targets con y sin depth buffers a la misma resolución, así como títulos que redimensionen render targets a mitad de fotograma. No se añadieron nuevas opciones de configuración, por lo que el comportamiento está siempre activo; cualquier regresión aparecería como corrupción gráfica o fallos cuando un framebuffer reutilizado reciba una textura incompatible."
+    }
+  ]
+}

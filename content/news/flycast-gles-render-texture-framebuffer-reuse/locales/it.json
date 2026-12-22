@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-gles-render-texture-framebuffer-reuse",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast GLES riutilizza i framebuffer render-to-texture per prevenire l'esaurimento del driver",
+  "summary": "Il renderer GLES ora mantiene le allocazioni di framebuffer e depth buffer quando le dimensioni del render-to-texture rimangono invariate, risolvendo i crash su PS Vita e riducendo l'overhead ovunque.",
+  "heroAlt": "Console Dreamcast con VMU inserita, accanto a una custodia GD-ROM e un arcade stick su una scrivania di legno",
+  "searchKeywords": [
+    "Flycast",
+    "emulatore Dreamcast",
+    "GLES",
+    "render-to-texture",
+    "framebuffer",
+    "PS Vita",
+    "vitaGL",
+    "Rez"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "Flycast pull request #2701",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "L'allocazione ripetuta di framebuffer ha causato l'esaurimento del driver"
+    },
+    {
+      "type": "paragraph",
+      "text": "La funzione BindRTT del backend GLES distruggeva e ricreava il framebuffer render-to-texture insieme al suo depth buffer per ogni singola chiamata render-to-texture. Sulla maggior parte delle piattaforme questo aggiungeva solo overhead di allocazione, ma sulla porta PS Vita che usa vitaGL il driver non riusciva a stare al passo. Il gioco Rez rende l'intero schermo su una texture ogni frame durante la sua prima transizione di livello, e il continuo ricambio di framebuffer esauriva le risorse del driver, causando un crash prima che il livello potesse caricarsi."
+    },
+    {
+      "type": "heading",
+      "text": "Framebuffer e depth buffer vengono ora mantenuti quando le dimensioni coincidono"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correzione aggiunge un metodo attachTexture a GlFramebuffer che scambia solo l'attachment del colore preservando l'oggetto framebuffer esistente e il depth buffer. BindRTT ora verifica se esiste già un framebuffer con la stessa larghezza, altezza e configurazione del depth buffer. In tal caso, chiama attachTexture con la nuova texture di colore invece di allocare un nuovo GlFramebuffer. La modifica tocca solo due file e aggiunge circa quindici righe di logica."
+    },
+    {
+      "type": "heading",
+      "text": "Rez ora completa la sua transizione di livello su Vita; le altre porte risparmiano allocazioni"
+    },
+    {
+      "type": "paragraph",
+      "text": "Con il riutilizzo attivo, Rez supera la transizione problematica su PS Vita senza crashare. Su target GLES desktop e mobile l'ottimizzazione elimina un'allocazione di framebuffer e renderbuffer per operazione render-to-texture, riducendo le chiamate al driver e la pressione sulla memoria. I giochi che effettuano frequentemente il rendering su texture di dimensioni costanti — come quelli che usano post-processing a schermo intero o shadow map — ne traggono il maggior beneficio, mentre i titoli che cambiano costantemente le dimensioni del render target ricadono sul percorso di allocazione originale."
+    },
+    {
+      "type": "heading",
+      "text": "La verifica si concentra sui casi limite di cambio dimensioni e sull'attivazione/disattivazione del depth buffer"
+    },
+    {
+      "type": "paragraph",
+      "text": "La logica di riutilizzo si basa su tre condizioni: larghezza corrispondente, altezza corrispondente e presenza identica del depth buffer. I tester dovrebbero provare giochi che passano da render target con e senza depth buffer alla stessa risoluzione, nonché titoli che ridimensionano i render target a metà frame. Non sono state aggiunte nuove opzioni di configurazione, quindi il comportamento è sempre attivo; eventuali regressioni si manifesterebbero come corruzione grafica o crash quando un framebuffer riutilizzato riceve una texture incompatibile."
+    }
+  ]
+}
