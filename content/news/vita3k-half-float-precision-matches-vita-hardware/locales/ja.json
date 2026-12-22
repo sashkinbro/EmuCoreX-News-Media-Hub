@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-half-float-precision-matches-vita-hardware",
+  "locale": "ja",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K、より多くのGPUでVitaの半精度浮動小数点丸めに対応",
+  "summary": "エミュレータがAMD、NVIDIA、IntelのGPUにおいてVulkanとOpenGLの両バックエンドで16ビット浮動小数点数を最近接偶数丸めで変換するようになり、色精度の問題を修正し、一部のハードウェアではフレーム時間をほぼ半分に短縮しました。",
+  "heroAlt": "暗い表面の上に置かれた銀色のPlayStation Vita携帯ゲーム機、有機EL画面とデュアルアナログスティックが見えている",
+  "searchKeywords": [
+    "Vita3K",
+    "half-float",
+    "半精度浮動小数点",
+    "precision",
+    "精度",
+    "Vulkan",
+    "OpenGL",
+    "round-to-nearest-even",
+    "最近接偶数丸め",
+    "emulation accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "エミュレーション",
+    "graphics": "グラフィックス"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4711",
+    "implementation": "パッチとレビュー"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "半精度浮動小数点変換における精度のギャップ"
+    },
+    {
+      "type": "paragraph",
+      "text": "PlayStation VitaのGPUは、16ビット浮動小数点値をメモリにパックする際、各値を最近接偶数に丸め、サブノーマル値をゼロにフラッシュせずに保持します。これまでVita3Kは、この振る舞いをAMD GPU上のVulkanでのみ再現していました。他ベンダーのVulkanドライバおよびすべてのOpenGLドライバでは、標準のpackHalf2x16命令が丸めではなく切り捨てを行い、サブノーマル値が失われていました。この不一致により、グラデーションでの目に見える色エラーやテクスチャサンプリング結果の変化が生じ、一部のタイトルではエミュレータがより遅いフォールバックパスを強いられる原因となっていました。"
+    },
+    {
+      "type": "heading",
+      "text": "新しい変換パスの仕組み"
+    },
+    {
+      "type": "paragraph",
+      "text": "3つの新しい機能フラグがこの振る舞いを制御します。OpenGLでは、レンダラが起動時にテストシェーダをコンパイルすることでGL_AMD_gpu_shader_half_float拡張をプローブし、コンパイルが成功すれば、その拡張のpackFloat2x16およびunpackFloat2x16関数を使用します。これらは最近接偶数丸めのセマンティクスに従います。Vulkanでは、KHR_shader_float_controls拡張をクエリし、存在する場合、SPIR-Vリコンパイラが16ビット型に対してRoundingModeRTEおよびDenormPreserve実行モードを宣言し、packHalf2x16の代わりにOpFConvert命令を出力します。正確なVitaのオーバーフロークランプとNaNパッキングロジックは、ハイアキュラシーフラグが設定されている場合にのみ有効になります。これは統合GPUで測定可能なシェーダコストを追加するためです。"
+    },
+    {
+      "type": "heading",
+      "text": "フレーム時間と視覚的忠実度への測定された影響"
+    },
+    {
+      "type": "paragraph",
+      "text": "Radeon Vega iGPUでSoul Sacrifice Deltaを5倍解像度でVulkan実行した場合、平均フレーム時間がこの変更により97 msから48 msに低下しました。RX 9070 XTで8倍解像度では、ノーマル精度モードにおいてGPU使用率がVulkanで42%、OpenGLで50%低下しましたが、ハイアキュラシーモードは変化しませんでした。同カードでのOpenGLレンダーテストでは、18個の変更されたキャプチャのうち17個が参照画像に近づきました。color_precisionグラデーションテストでは、差分ピクセル数が29,345からわずか746に改善しました。Adreno 725搭載のPOCO F5では、Persona 4 Goldenを2倍解像度で実行した際に回帰は見られず、30 fpsを維持しました。"
+    },
+    {
+      "type": "heading",
+      "text": "残りの注意点と検証手順"
+    },
+    {
+      "type": "paragraph",
+      "text": "ハイアキュラシーなパッキングパスは依然としてオプションです。内部テストではVega iGPUでフレームGPU時間が2倍になり、65504を超える値やNaNビットパターンにのみ影響するためです。テクスチャLODテストコンテンツがRX 9070 XTで参照からわずかにさらに乖離したことから、新しいパスがミップレベル選択と相互作用する形でさらなる研究が必要であることが示唆されます。ユーザーはグラフィック設定で「Vita精度のエミュレート」と「F16変換の使用」オプションを有効にし、内蔵レンダーテストスイートを実行するか、Soul Sacrifice Deltaのようなタイトルでのグラデーションレンダリングを比較することで、この振る舞いを検証できます。"
+    }
+  ]
+}

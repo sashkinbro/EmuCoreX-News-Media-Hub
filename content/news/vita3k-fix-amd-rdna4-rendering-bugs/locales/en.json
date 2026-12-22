@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-fix-amd-rdna4-rendering-bugs",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Fixes RDNA4 Rendering Bugs in Soul Sacrifice and Uncharted",
+  "summary": "Two GPU-specific rendering issues on AMD RX 9070 XT are resolved: uninitialized shader registers causing green noise, and shader interlock writes rendering black in SPIR-V.",
+  "heroAlt": "PlayStation Vita handheld console on a dark background showing the system's distinctive oval shape and dual analog sticks",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "AMD RDNA4",
+    "RX 9070 XT",
+    "shader interlock",
+    "SPIR-V",
+    "rendering bug"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4710",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "What was wrong on RDNA4 hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "The Vita3K team identified two distinct rendering failures that appeared only on AMD's new RDNA4 architecture (RX 9070 XT), while the same builds worked correctly on RDNA2 integrated graphics. In Vulkan and OpenGL, games like Soul Sacrifice showed green noisy objects and incorrect colors, while Uncharted: Golden Abyss displayed black title screens and corrupted in-game visuals. The root causes were traced to undefined behavior in SPIR-V shader execution: translated Vita programs could read internal registers before writing them, which RDNA4 returns as garbage data instead of zero, and SPIR-V programs using shader interlock wrote pixels that appeared black on AMD hardware despite working on other vendors."
+    },
+    {
+      "type": "heading",
+      "text": "How the fixes address the GPU quirks"
+    },
+    {
+      "type": "paragraph",
+      "text": "The first fix modifies the SPIR-V recompiler to explicitly zero-initialize the internal register bank when creating shader variables. By passing a null constant to the variable constructor, every internal register starts at a defined zero value, eliminating the garbage reads that caused color corruption. The second fix expands the existing GLSL fallback path for AMD drivers: instead of only detecting cube map samplers, the compiler now checks whether a fragment program uses shader interlock with fragment color output. Programs matching this pattern are compiled from GLSL source rather than SPIR-V, bypassing the AMD driver bug where interlock stores produce black pixels. Extra barriers and typed image formats were tested but did not resolve the interlock issue."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on game compatibility and visuals"
+    },
+    {
+      "type": "paragraph",
+      "text": "Players on RX 9070 XT and future RDNA4 GPUs will now see correct colors and stable geometry in affected titles. Soul Sacrifice renders without green noise or color shifts in both Vulkan and OpenGL backends. Uncharted: Golden Abyss displays its title screen and in-game scenes properly under OpenGL. The changes are targeted: zeroing internal registers has no performance cost and matches the behavior of other GPUs, while the GLSL fallback activates only for the specific fragment shader pattern that triggers the interlock bug. Other AMD GPUs and non-AMD hardware continue using the standard SPIR-V path unchanged."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and remaining considerations"
+    },
+    {
+      "type": "paragraph",
+      "text": "The fixes were validated on the RX 9070 XT with the provided screenshots showing before-and-after comparisons for both games. Since the interlock fallback depends on the feature flag for shader interlock usage, any future expansion of interlock-dependent rendering will automatically route through GLSL on AMD. The internal register zeroing is a defensive measure that aligns SPIR-V output with the de facto behavior of most GPUs. No regression testing on other architectures is mentioned in the pull request, but the changes are isolated to AMD code paths and variable initialization, minimizing risk."
+    }
+  ]
+}

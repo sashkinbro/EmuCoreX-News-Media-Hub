@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-half-float-precision-matches-vita-hardware",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K, 더 많은 GPU에서 Vita 하프 플로트 반올림 동작 구현",
+  "summary": "이제 에뮬레이터가 AMD, NVIDIA, Intel GPU에서 Vulkan과 OpenGL 백엔드 모두에 걸쳐 16비트 부동소수점을 최근접 짝수 반올림(round-to-nearest-even) 방식으로 변환하여 색상 정밀도를 수정하고 일부 하드웨어에서 프레임 시간을 거의 절반으로 단축합니다.",
+  "heroAlt": "어두운 표면 위에 놓인 은색 PlayStation Vita 휴대용 콘솔로, OLED 화면과 듀얼 아날로그 스틱이 보입니다.",
+  "searchKeywords": [
+    "Vita3K",
+    "하프 플로트",
+    "half-float",
+    "정밀도",
+    "precision",
+    "Vulkan",
+    "OpenGL",
+    "최근접 짝수 반올림",
+    "round-to-nearest-even",
+    "에뮬레이션 정확도"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "graphics": "그래픽스"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 풀 리퀘스트 #4711",
+    "implementation": "패치 및 리뷰"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "하프 플로트 변환의 정밀도 격차"
+    },
+    {
+      "type": "paragraph",
+      "text": "PlayStation Vita의 GPU는 16비트 부동소수점 값을 메모리에 패킹할 때 각 값을 가장 가까운 짝수 반올림 방식으로 반올림하며, 서브노멀 값을 0으로 플러시하지 않고 보존합니다. 지금까지 Vita3K는 Vulkan을 사용하는 AMD GPU에서만 이 동작을 재현했습니다. 다른 벤더의 Vulkan 드라이버와 모든 OpenGL 드라이버에서는 표준 packHalf2x16 명령어가 반올림 대신 절삭을 수행하고, 서브노멀 값이 손실됩니다. 이러한 불일치는 그라데이션에서 눈에 보이는 색상 오류를 발생시키고 텍스처 샘플링 결과를 변경할 수 있으며, 일부 타이틀에서는 에뮬레이터가 더 느린 폴백 경로를 사용하도록 강제했습니다."
+    },
+    {
+      "type": "heading",
+      "text": "새로운 변환 경로의 작동 방식"
+    },
+    {
+      "type": "paragraph",
+      "text": "세 가지 새로운 기능 플래그가 이 동작을 제어합니다. OpenGL에서는 렌더러가 시작 시 테스트 셰이더를 컴파일하여 GL_AMD_gpu_shader_half_float 확장 지원 여부를 확인합니다. 컴파일이 성공하면 해당 확장의 packFloat2x16 및 unpackFloat2x16 함수를 사용하며, 이는 최근접 짝수 반올림 시맨틱을 따릅니다. Vulkan에서는 KHR_shader_float_controls 확장을 쿼리합니다. 확장이 존재하면 SPIR-V 재컴파일러가 16비트 타입에 대해 RoundingModeRTE 및 DenormPreserve 실행 모드를 선언하고 packHalf2x16 대신 OpFConvert 명령어를 생성합니다. 정확한 Vita 오버플로 클램프 및 NaN 패킹 로직은 고정확도 플래그가 설정된 경우에만 활성화되는데, 이는 통합 GPU에서 측정 가능한 셰이더 비용을 추가하기 때문입니다."
+    },
+    {
+      "type": "heading",
+      "text": "프레임 타임 및 시각적 충실도에 대한 측정된 영향"
+    },
+    {
+      "type": "paragraph",
+      "text": "Radeon Vega iGPU에서 Soul Sacrifice Delta를 5× 해상도로 Vulkan 실행 시, 평균 프레임 타임이 변경 전 97ms에서 변경 후 48ms로 감소했습니다. RX 9070 XT에서 8× 해상도 실행 시, 일반 정확도 모드에서 GPU 사용률이 Vulkan 42%, OpenGL 50% 감소했으며, 고정확도 모드는 변화가 없었습니다. 동일한 카드에서 OpenGL 렌더 테스트 결과 수정된 18개 캡처 중 17개가 레퍼런스 이미지에 더 가까워졌으며, color_precision 그라데이션 테스트는 29,345개의 다른 픽셀에서 단 746개로 개선되었습니다. Adreno 725를 탑재한 POCO F5에서는 Persona 4 Golden을 2×로 실행 시 회귀 없이 30fps를 유지했습니다."
+    },
+    {
+      "type": "heading",
+      "text": "남은 주의사항 및 검증 단계"
+    },
+    {
+      "type": "paragraph",
+      "text": "고정확도 패킹 경로는 내부 테스트에서 Vega iGPU의 프레임 GPU 시간을 두 배로 증가시키기 때문에 여전히 선택 사항입니다. 이는 65504 이상의 값이나 NaN 비트 패턴에만 영향을 미칩니다. 텍스처 LOD 테스트 콘텐츠가 RX 9070 XT에서 레퍼런스에서 약간 더 멀어졌는데, 이는 새로운 경로가 추가 연구가 필요한 방식으로 밉 레벨 선택과 상호작용함을 시사합니다. 사용자는 그래픽 설정에서 \"Vita 정밀도 에뮬레이션\" 및 \"F16 변환 사용\" 옵션을 활성화한 후 내장 렌더 테스트 스위트를 실행하거나 Soul Sacrifice Delta 같은 타이틀에서 그라데이션 렌더링을 비교하여 동작을 검증할 수 있습니다."
+    }
+  ]
+}

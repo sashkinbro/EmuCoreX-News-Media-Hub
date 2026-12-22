@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-fix-amd-rdna4-rendering-bugs",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Memperbaiki Bug Rendering RDNA4 di Soul Sacrifice dan Uncharted",
+  "summary": "Dua masalah rendering khusus GPU pada AMD RX 9070 XT telah diselesaikan: register shader yang tidak diinisialisasi menyebabkan noise hijau, dan penulisan shader interlock yang merender hitam di SPIR-V.",
+  "heroAlt": "Konsol genggam PlayStation Vita pada latar belakang gelap menampilkan bentuk oval khas sistem dan dual analog stick",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "AMD RDNA4",
+    "RX 9070 XT",
+    "shader interlock",
+    "SPIR-V",
+    "bug rendering"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Pull request Vita3K #4710",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Apa yang Salah pada Perangkat Keras RDNA4"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tim Vita3K mengidentifikasi dua kegagalan rendering yang berbeda yang hanya muncul pada arsitektur RDNA4 terbaru AMD (RX 9070 XT), sedangkan build yang sama berfungsi dengan benar pada grafis terintegrasi RDNA2. Di Vulkan dan OpenGL, game seperti Soul Sacrifice menampilkan objek bernoise hijau dan warna yang tidak benar, sedangkan Uncharted: Golden Abyss menampilkan layar judul hitam dan visual dalam game yang rusak. Penyebab akarnya ditelusuri ke perilaku tak terdefinisi dalam eksekusi shader SPIR-V: program Vita yang diterjemahkan bisa membaca register internal sebelum menuliskannya, yang pada RDNA4 mengembalikan data sampah alih-alih nol, dan program SPIR-V yang menggunakan shader interlock menulis piksel yang tampak hitam pada perangkat keras AMD meskipun berfungsi pada vendor lain."
+    },
+    {
+      "type": "heading",
+      "text": "Cara Perbaikan Mengatasi Khas GPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perbaikan pertama memodifikasi recompiler SPIR-V untuk secara eksplisit menginisialisasi bank register internal ke nol saat membuat variabel shader. Dengan meneruskan konstanta null ke konstruktor variabel, setiap register internal dimulai dengan nilai nol yang terdefinisi, menghilangkan pembacaan sampah yang menyebabkan korupsi warna. Perbaikan kedua memperluas jalur fallback GLSL yang sudah ada untuk driver AMD: alih-alih hanya mendeteksi sampler peta kubus, compiler kini memeriksa apakah program fragmen menggunakan shader interlock dengan output warna fragmen. Program yang cocok dengan pola ini dikompilasi dari sumber GLSL bukan SPIR-V, mengelak bug driver AMD di mana penyimpanan interlock menghasilkan piksel hitam. Barrier tambahan dan format gambar bertipe diuji tetapi tidak menyelesaikan masalah interlock."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada Kompatibilitas Game dan Visual"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pemain di RX 9070 XT dan GPU RDNA4 mendatang kini akan melihat warna yang benar dan geometri stabil di judul yang terpengaruh. Soul Sacrifice dirender tanpa noise hijau atau pergeseran warna di kedua backend Vulkan dan OpenGL. Uncharted: Golden Abyss menampilkan layar judul dan adegan dalam game dengan benar di bawah OpenGL. Perubahan ini terarah: pengosongan register internal tidak memiliki biaya performa dan sesuai dengan perilaku GPU lain, sedangkan fallback GLSL hanya aktif untuk pola shader fragmen spesifik yang memicu bug interlock. GPU AMD lain dan perangkat keras non-AMD terus menggunakan jalur SPIR-V standar tanpa perubahan."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Pertimbangan Tersisa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perbaikan divalidasi pada RX 9070 XT dengan screenshot yang disediakan yang menampilkan perbandingan sebelum dan sesudah untuk kedua game. Karena fallback interlock bergantung pada feature flag untuk penggunaan shader interlock, setiap perluasan rendering yang bergantung pada interlock di masa depan akan secara otomatis dialirkan melalui GLSL pada AMD. Pengosongan register internal adalah langkah defensif yang menyelaraskan output SPIR-V dengan perilaku de facto kebanyakan GPU. Tidak ada pengujian regresi pada arsitektur lain yang disebutkan dalam pull request, tetapi perubahan terisolasi pada jalur kode AMD dan inisialisasi variabel, meminimalkan risiko."
+    }
+  ]
+}

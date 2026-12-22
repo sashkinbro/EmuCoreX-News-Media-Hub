@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-half-float-precision-matches-vita-hardware",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K iguala el redondeo de half-float de Vita en más GPUs",
+  "summary": "El emulador ahora convierte floats de 16 bits usando round-to-nearest-even en GPUs AMD, NVIDIA e Intel en ambos backends Vulkan y OpenGL, corrigiendo la precisión de color y reduciendo casi a la mitad los tiempos de frame en algunos hardware.",
+  "heroAlt": "Una consola portátil PlayStation Vita plateada reposando sobre una superficie oscura, mostrando su pantalla OLED y sus dos sticks analógicos",
+  "searchKeywords": [
+    "Vita3K",
+    "half-float",
+    "precisión",
+    "Vulkan",
+    "OpenGL",
+    "redondeo al par más cercano",
+    "precisión de emulación"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4711",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La brecha de precisión en la conversión de half-float"
+    },
+    {
+      "type": "paragraph",
+      "text": "La GPU de PlayStation Vita redondea cada valor de punto flotante de 16 bits al número par más cercano al empaquetarlo en memoria, y preserva los valores subnormales en lugar de vaciarlos a cero. Hasta ahora, Vita3K solo reproducía este comportamiento en GPUs AMD usando Vulkan. En los controladores Vulkan de otros fabricantes y en todos los controladores OpenGL, la instrucción estándar packHalf2x16 trunca en lugar de redondear, y se pierden los subnormales. Esa discrepancia producía errores de color visibles en gradientes y podía alterar los resultados de muestreo de texturas, además de obligar al emulador a usar rutas de respaldo más lentas en algunos títulos."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo funcionan las nuevas rutas de conversión"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tres nuevas banderas de características controlan el comportamiento. En OpenGL, el renderizador sondea la extensión GL_AMD_gpu_shader_half_float al inicio compilando un shader de prueba; si compila, se usan las funciones packFloat2x16 y unpackFloat2x16 de la extensión, que siguen la semántica round-to-nearest-even. En Vulkan, se consulta la extensión KHR_shader_float_controls; cuando está presente, el recompilador SPIR-V declara los modos de ejecución RoundingModeRTE y DenormPreserve para tipos de 16 bits y emite instrucciones OpFConvert en lugar de packHalf2x16. La lógica exacta de clamp de desbordamiento y empaquetado NaN de Vita se habilita solo cuando se establece la bandera de alta precisión, porque añade un costo de shader medible en GPUs integradas."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto medido en el tiempo de frame y la fidelidad visual"
+    },
+    {
+      "type": "paragraph",
+      "text": "En una iGPU Radeon Vega ejecutando Soul Sacrifice Delta a resolución 5× bajo Vulkan, el tiempo de frame promedio cayó de 97 ms a 48 ms tras el cambio. En una RX 9070 XT a 8×, la utilización de GPU bajó un 42 % en Vulkan y un 50 % en OpenGL en modo de precisión normal, mientras que el modo de alta precisión permaneció sin cambios. Las pruebas de renderizado OpenGL en la misma tarjeta muestran que 17 de 18 capturas modificadas se acercan a las imágenes de referencia; la prueba de gradiente color_precision mejoró de 29,345 píxeles diferentes a solo 746. Un POCO F5 con un Adreno 725 no mostró regresión en Persona 4 Golden a 2×, manteniéndose a 30 fps."
+    },
+    {
+      "type": "heading",
+      "text": "Advertencias restantes y pasos de verificación"
+    },
+    {
+      "type": "paragraph",
+      "text": "La ruta de empaquetado de alta precisión sigue siendo opcional porque duplicó el tiempo de GPU por frame en la iGPU Vega en pruebas internas, afectando solo a valores superiores a 65504 o patrones de bits NaN. El contenido de la prueba LOD de texturas se desvió ligeramente más de la referencia en la RX 9070 XT, lo que sugiere que la nueva ruta interactúa con la selección de nivel mip de maneras que requieren más estudio. Los usuarios pueden verificar el comportamiento activando las opciones \"Emular precisión de Vita\" y \"Usar conversión F16\" en la configuración de gráficos, y luego ejecutando la suite de pruebas de renderizado integrada o comparando la renderización de gradientes en títulos como Soul Sacrifice Delta."
+    }
+  ]
+}

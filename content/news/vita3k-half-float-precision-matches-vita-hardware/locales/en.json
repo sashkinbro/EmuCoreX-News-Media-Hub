@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-half-float-precision-matches-vita-hardware",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Matches Vita Half-Float Rounding on More GPUs",
+  "summary": "The emulator now converts 16-bit floats using round-to-nearest-even on AMD, NVIDIA, and Intel GPUs across both Vulkan and OpenGL backends, fixing color precision and cutting frame times nearly in half on some hardware.",
+  "heroAlt": "A silver PlayStation Vita handheld console resting on a dark surface, showing its OLED screen and dual analog sticks",
+  "searchKeywords": [
+    "Vita3K",
+    "half-float",
+    "precision",
+    "Vulkan",
+    "OpenGL",
+    "round-to-nearest-even",
+    "emulation accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4711",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "The precision gap in half-float conversion"
+    },
+    {
+      "type": "paragraph",
+      "text": "The PlayStation Vita's GPU rounds each 16-bit floating-point value to the nearest even number when packing it into memory, and it preserves subnormal values instead of flushing them to zero. Until now, Vita3K only reproduced this behavior on AMD GPUs using Vulkan. On other vendors' Vulkan drivers and on every OpenGL driver, the standard packHalf2x16 instruction truncates instead of rounding, and subnormals are lost. That mismatch produced visible color errors in gradients and could alter texture sampling results, while also forcing the emulator onto slower fallback paths in some titles."
+    },
+    {
+      "type": "heading",
+      "text": "How the new conversion paths work"
+    },
+    {
+      "type": "paragraph",
+      "text": "Three new feature flags gate the behavior. On OpenGL, the renderer probes for the GL_AMD_gpu_shader_half_float extension at startup by compiling a test shader; if it compiles, the extension's packFloat2x16 and unpackFloat2x16 functions are used, which follow round-to-nearest-even semantics. On Vulkan, the KHR_shader_float_controls extension is queried; when present, the SPIR-V recompiler declares the RoundingModeRTE and DenormPreserve execution modes for 16-bit types and emits OpFConvert instructions instead of packHalf2x16. The exact Vita overflow clamp and NaN packing logic is enabled only when the high-accuracy flag is set, because it adds measurable shader cost on integrated GPUs."
+    },
+    {
+      "type": "heading",
+      "text": "Measured impact on frame time and visual fidelity"
+    },
+    {
+      "type": "paragraph",
+      "text": "On a Radeon Vega iGPU running Soul Sacrifice Delta at 5× resolution under Vulkan, the average frame time dropped from 97 ms to 48 ms after the change. On an RX 9070 XT at 8×, GPU utilization fell 42% on Vulkan and 50% on OpenGL in normal accuracy mode, while high-accuracy mode remained unchanged. OpenGL render tests on the same card show 17 of 18 modified captures moving closer to reference images; the color_precision gradient test improved from 29,345 differing pixels to just 746. A POCO F5 with an Adreno 725 saw no regression in Persona 4 Golden at 2×, holding at 30 fps."
+    },
+    {
+      "type": "heading",
+      "text": "Remaining caveats and verification steps"
+    },
+    {
+      "type": "paragraph",
+      "text": "The high-accuracy packing path is still optional because it doubled frame GPU time on the Vega iGPU in internal testing, affecting only values above 65504 or NaN bit patterns. Texture LOD test content drifted slightly further from the reference on the RX 9070 XT, suggesting the new path interacts with mip-level selection in ways that need further study. Users can verify the behavior by enabling the \"Emulate Vita precision\" and \"Use F16 conversion\" options in the graphics settings, then running the built-in render test suite or comparing gradient rendering in titles like Soul Sacrifice Delta."
+    }
+  ]
+}

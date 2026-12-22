@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-half-float-precision-matches-vita-hardware",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Mencocokkan Pembulatan Half-Float Vita di Lebih Banyak GPU",
+  "summary": "Emulator kini mengonversi float 16-bit menggunakan round-to-nearest-even pada GPU AMD, NVIDIA, dan Intel di kedua backend Vulkan dan OpenGL, memperbaiki presisi warna dan memangkas waktu frame hampir setengahnya pada beberapa perangkat keras.",
+  "heroAlt": "Konsol genggam PlayStation Vita berwarna perak beristirahat di permukaan gelap, menampilkan layar OLED dan dual analog stick-nya",
+  "searchKeywords": [
+    "Vita3K",
+    "half-float",
+    "precision",
+    "Vulkan",
+    "OpenGL",
+    "round-to-nearest-even",
+    "emulation accuracy",
+    "Vita3K",
+    "half-float",
+    "presisi"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Pull request Vita3K #4711",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Kesenjangan presisi dalam konversi half-float"
+    },
+    {
+      "type": "paragraph",
+      "text": "GPU PlayStation Vita membulatkan setiap nilai floating-point 16-bit ke angka genap terdekat saat memaketkannya ke memori, dan mempertahankan nilai subnormal alih-alih membuangnya ke nol. Hingga saat ini, Vita3K hanya mereproduksi perilaku ini pada GPU AMD menggunakan Vulkan. Pada driver Vulkan vendor lain dan pada setiap driver OpenGL, instruksi standar packHalf2x16 memotong alih-alih membulatkan, dan subnormal hilang. Ketidakcocokan itu menghasilkan kesalahan warna terlihat pada gradien dan dapat mengubah hasil sampling tekstur, sambil memaksa emulator ke jalur fallback yang lebih lambat pada beberapa judul."
+    },
+    {
+      "type": "heading",
+      "text": "Cara kerja jalur konversi baru"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tiga bendera fitur baru mengontrol perilaku ini. Pada OpenGL, renderer memeriksa ekstensi GL_AMD_gpu_shader_half_float saat startup dengan mengompilasi shader uji; jika kompilasi berhasil, fungsi packFloat2x16 dan unpackFloat2x16 ekstensi tersebut digunakan, yang mengikuti semantik round-to-nearest-even. Pada Vulkan, ekstensi KHR_shader_float_controls diperiksa; jika ada, rekompiler SPIR-V mendeklarasikan mode eksekusi RoundingModeRTE dan DenormPreserve untuk tipe 16-bit dan mengeluarkan instruksi OpFConvert alih-alih packHalf2x16. Logika clamp overflow Vita yang tepat dan pengemasan NaN hanya diaktifkan ketika bendera high-accuracy disetel, karena menambahkan biaya shader yang terukur pada GPU terintegrasi."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak terukur pada waktu frame dan fidelitas visual"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pada iGPU Radeon Vega yang menjalankan Soul Sacrifice Delta pada resolusi 5× di bawah Vulkan, waktu frame rata-rata turun dari 97 ms menjadi 48 ms setelah perubahan. Pada RX 9070 XT pada 8×, penggunaan GPU turun 42% pada Vulkan dan 50% pada OpenGL di mode akurasi normal, sedangkan mode high-accuracy tetap tidak berubah. Uji render OpenGL pada kartu yang sama menunjukkan 17 dari 18 tangkapan yang dimodifikasi bergerak lebih dekat ke gambar referensi; uji gradien color_precision meningkat dari 29.345 piksel berbeda menjadi hanya 746. Sebuah POCO F5 dengan Adreno 725 tidak mengalami regresi pada Persona 4 Golden pada 2×, tetap pada 30 fps."
+    },
+    {
+      "type": "heading",
+      "text": "Peringatan tersisa dan langkah verifikasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jalur pengemasan high-accuracy tetap opsional karena menggandakan waktu GPU frame pada iGPU Vega dalam pengujian internal, hanya memengaruhi nilai di atas 65504 atau pola bit NaN. Konten uji Texture LOD sedikit melenceng lebih jauh dari referensi pada RX 9070 XT, menunjukkan jalur baru berinteraksi dengan pemilihan mip-level dengan cara yang memerlukan studi lebih lanjut. Pengguna dapat memverifikasi perilaku dengan mengaktifkan opsi \"Emulate Vita precision\" dan \"Use F16 conversion\" di pengaturan grafis, lalu menjalankan suite uji render bawaan atau membandingkan rendering gradien pada judul seperti Soul Sacrifice Delta."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-half-float-precision-matches-vita-hardware",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K 在更多 GPU 上实现 Vita 半精度浮点舍入匹配",
+  "summary": "模拟器现在在 AMD、NVIDIA 和 Intel GPU 上，通过 Vulkan 和 OpenGL 两种后端，使用 round-to-nearest-even（最近偶数舍入）转换 16 位浮点数，修复了颜色精度问题，并在某些硬件上将帧时间减少近一半。",
+  "heroAlt": "一台银色 PlayStation Vita 手持游戏机放置在深色表面上，显示其 OLED 屏幕和双摇杆",
+  "searchKeywords": [
+    "Vita3K",
+    "half-float (半精度浮点)",
+    "precision (精度)",
+    "Vulkan",
+    "OpenGL",
+    "round-to-nearest-even (最近偶数舍入)",
+    "emulation accuracy (模拟准确性)"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 拉取请求 #4711",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "半精度浮点转换中的精度差距"
+    },
+    {
+      "type": "paragraph",
+      "text": "PlayStation Vita 的 GPU 在将每个 16 位浮点值打包进内存时，会将其舍入到最近的偶数，并保留亚正规值而不将其冲刷为零。直到现在，Vita3K 仅在使用 Vulkan 的 AMD GPU 上复现了这一行为。在其他厂商的 Vulkan 驱动程序以及所有 OpenGL 驱动程序上，标准的 packHalf2x16 指令会截断而非舍入，且亚正规值会丢失。这种不匹配导致渐变中出现可见的颜色错误，并可能改变纹理采样结果，同时还迫使模拟器在某些游戏中回退到较慢的路径。"
+    },
+    {
+      "type": "heading",
+      "text": "新转换路径的工作原理"
+    },
+    {
+      "type": "paragraph",
+      "text": "三个新的功能标志控制该行为。在 OpenGL 上，渲染器在启动时通过编译测试着色器来探测 GL_AMD_gpu_shader_half_float 扩展；如果编译成功，则使用该扩展的 packFloat2x16 和 unpackFloat2x16 函数，它们遵循 round-to-nearest-even 语义。在 Vulkan 上，会查询 KHR_shader_float_controls 扩展；若存在，SPIR-V 重编译器会为 16 位类型声明 RoundingModeRTE 和 DenormPreserve 执行模式，并发出 OpFConvert 指令以替代 packHalf2x16。精确的 Vita 溢出钳制和 NaN 打包逻辑仅在启用高精度标志时才会启用，因为它在集成显卡上会增加可测量的着色器开销。"
+    },
+    {
+      "type": "heading",
+      "text": "对帧时间和视觉保真度的测量影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "在运行《Soul Sacrifice Delta》且分辨率为 5× 的 Radeon Vega 集成显卡上，使用 Vulkan 后，平均帧时间从 97 毫秒降至 48 毫秒。在 RX 9070 XT 上以 8× 分辨率运行时，正常精度模式下 GPU 利用率在 Vulkan 上下降 42%，在 OpenGL 上下降 50%，而高精度模式保持不变。同一显卡上的 OpenGL 渲染测试显示，18 个修改后的捕获中有 17 个更接近参考图像；color_precision 渐变测试的差异像素从 29,345 个减少到仅 746 个。搭载 Adreno 725 的 POCO F5 在 2× 分辨率下运行《Persona 4 Golden》未出现回归，维持 30 fps。"
+    },
+    {
+      "type": "heading",
+      "text": "剩余注意事项与验证步骤"
+    },
+    {
+      "type": "paragraph",
+      "text": "高精度打包路径仍为可选，因为在内部测试中它使 Vega 集成显卡的帧 GPU 时间翻倍，仅影响 65504 以上的值或 NaN 位模式。在 RX 9070 XT 上，纹理 LOD 测试内容与参考图像的偏差略微增大，表明新路径以需要进一步研究的方式与 mip 级别选择相互作用。用户可在图形设置中启用“Emulate Vita precision”（模拟 Vita 精度）和“Use F16 conversion”（使用 F16 转换）选项，然后运行内置渲染测试套件，或对比《Soul Sacrifice Delta》等游戏中的渐变渲染来验证行为。"
+    }
+  ]
+}

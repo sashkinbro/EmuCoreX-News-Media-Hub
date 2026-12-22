@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-half-float-precision-matches-vita-hardware",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K unterstützt Vita-Half-Float-Rundung auf mehr GPUs",
+  "summary": "Der Emulator wandelt nun 16-Bit-Floats mittels Round-to-Nearest-Even auf AMD-, NVIDIA- und Intel-GPUs sowohl in den Vulkan- als auch OpenGL-Backends um, behebt Farbpräzision und halbiert die Frametimes auf mancher Hardware fast.",
+  "heroAlt": "Eine silberne PlayStation Vita Handheld-Konsole auf einer dunklen Oberfläche ruhend, die ihren OLED-Bildschirm und die beiden Analogsticks zeigt",
+  "searchKeywords": [
+    "Vita3K",
+    "Half-Float",
+    "Präzision",
+    "Vulkan",
+    "OpenGL",
+    "Round-to-Nearest-Even",
+    "Emulationsgenauigkeit"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Vita3K Pull Request #4711",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Die Präzisionslücke bei der Half-Float-Konvertierung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die GPU der PlayStation Vita rundet jeden 16-Bit-Gleitkommawert beim Packen in den Speicher auf die nächstgelegene gerade Zahl und behält subnormale Werte bei, anstatt sie auf Null zu setzen. Bisher reproduzierte Vita3K dieses Verhalten nur auf AMD-GPUs unter Vulkan. Auf Vulkan-Treibern anderer Anbieter und auf jedem OpenGL-Treiber schneidet die Standardanweisung packHalf2x16 ab, anstatt zu runden, und subnormale Werte gehen verloren. Dieser Unterschied verursachte sichtbare Farbfehler in Verläufen und konnte Textur-Sampling-Ergebnisse verändern, während er den Emulator in manchen Titeln auch auf langsamere Fallback-Pfade zwang."
+    },
+    {
+      "type": "heading",
+      "text": "Wie die neuen Konvertierungspfade funktionieren"
+    },
+    {
+      "type": "paragraph",
+      "text": "Drei neue Feature-Flags steuern das Verhalten. Unter OpenGL prüft der Renderer beim Start über das Kompilieren eines Test-Shaders auf die Erweiterung GL_AMD_gpu_shader_half_float; falls diese kompiliert, werden die Funktionen packFloat2x16 und unpackFloat2x16 der Erweiterung verwendet, die Round-to-Nearest-Even-Semantik folgen. Unter Vulkan wird die Erweiterung KHR_shader_float_controls abgefragt; wenn sie vorhanden ist, deklariert der SPIR-V-Rekompiler die Ausführungsmodi RoundingModeRTE und DenormPreserve für 16-Bit-Typen und gibt OpFConvert-Anweisungen statt packHalf2x16 aus. Die exakte Vita-Überlaufbegrenzung und NaN-Packlogik wird nur aktiviert, wenn das High-Accuracy-Flag gesetzt ist, da sie auf integrierten GPUs messbaren Shader-Aufwand verursacht."
+    },
+    {
+      "type": "heading",
+      "text": "Gemessene Auswirkungen auf Frametime und visuelle Qualität"
+    },
+    {
+      "type": "paragraph",
+      "text": "Auf einer Radeon Vega iGPU, die Soul Sacrifice Delta bei 5-facher Auflösung unter Vulkan ausführt, sank die durchschnittliche Frametime nach der Änderung von 97 ms auf 48 ms. Auf einer RX 9070 XT bei 8-facher Auflösung fiel die GPU-Auslastung im Normal-Genauigkeitsmodus um 42 % unter Vulkan und um 50 % unter OpenGL, während der High-Accuracy-Modus unverändert blieb. OpenGL-Rendertests auf derselben Karte zeigen, dass 17 von 18 modifizierten Aufnahmen den Referenzbildern näher kamen; der color_precision-Verlaufstest verbesserte sich von 29.345 abweichenden Pixeln auf nur 746. Ein POCO F5 mit Adreno 725 zeigte keine Regression in Persona 4 Golden bei 2-facher Auflösung und hielt 30 fps."
+    },
+    {
+      "type": "heading",
+      "text": "Verbleibende Einschränkungen und Verifikationsschritte"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der High-Accuracy-Packpfad ist weiterhin optional, da er in internen Tests die GPU-Frametime auf der Vega iGPU verdoppelte, wobei nur Werte über 65504 oder NaN-Bitmuster betroffen sind. Der Texture-LOD-Testinhalt wich auf der RX 9070 XT leicht weiter vom Referenzwert ab, was darauf hindeutet, dass der neue Pfad mit der Mip-Level-Auswahl auf Weisen interagiert, die weiterer Untersuchung bedürfen. Benutzer können das Verhalten überprüfen, indem sie in den Grafikeinstellungen die Optionen \"Vita-Präzision emulieren\" und \"F16-Konvertierung verwenden\" aktivieren, dann die integrierte Render-Testsuite ausführen oder das Gradient-Rendering in Titeln wie Soul Sacrifice Delta vergleichen."
+    }
+  ]
+}

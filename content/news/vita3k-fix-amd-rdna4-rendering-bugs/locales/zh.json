@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-fix-amd-rdna4-rendering-bugs",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K 修复《灵魂献祭》和《神秘海域》中的 RDNA4 渲染 Bug",
+  "summary": "解决了 AMD RX 9070 XT 上两个 GPU 特有的渲染问题：未初始化的着色器寄存器导致绿色噪点，以及 SPIR-V 中着色器互锁写入导致画面变黑。",
+  "heroAlt": "深色背景上的 PlayStation Vita 掌机，展示其独特的椭圆形机身和双摇杆",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "模拟器",
+    "AMD RDNA4",
+    "RX 9070 XT",
+    "着色器互锁",
+    "SPIR-V",
+    "渲染 Bug"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 拉取请求 #4710",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "RDNA4 硬件上出现了什么问题"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K 团队发现了两个截然不同的渲染故障，它们仅出现在 AMD 全新的 RDNA4 架构（RX 9070 XT）上，而相同的构建在 RDNA2 集成显卡上运行正常。在 Vulkan 和 OpenGL 中，《灵魂献祭》等游戏出现绿色噪点物体和错误颜色，而《神秘海域：黄金深渊》则显示黑色标题画面和损坏的游戏内画面。根本原因被追溯到 SPIR-V 着色器执行中的未定义行为：翻译后的 Vita 程序可能在写入内部寄存器之前读取它们，RDNA4 返回垃圾数据而非零值，而使用着色器互锁的 SPIR-V 程序在 AMD 硬件上写入的像素呈现黑色，尽管在其他厂商硬件上工作正常。"
+    },
+    {
+      "type": "heading",
+      "text": "修复如何解决 GPU 怪癖"
+    },
+    {
+      "type": "paragraph",
+      "text": "第一个修改将 SPIR-V 重编译器调整为在创建着色器变量时显式零初始化内部寄存器组。通过向变量构造函数传递空常量，每个内部寄存器都从确定的零值开始，消除了导致颜色损坏的垃圾读取。第二个修改扩展了 AMD 驱动程序现有的 GLSL 回退路径：编译器不再仅检测立方体贴图采样器，而是检查片段程序是否将着色器互锁与片段颜色输出结合使用。匹配此模式的程序将从 GLSL 源代码编译而非 SPIR-V，从而绕过 AMD 驱动程序中互锁存储产生黑色像素的 Bug。额外的屏障和类型化图像格式已测试但未能解决互锁问题。"
+    },
+    {
+      "type": "heading",
+      "text": "对游戏兼容性和视觉效果的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "RX 9070 XT 和未来 RDNA4 GPU 的玩家现在将在受影响的游戏中看到正确的颜色和稳定的几何体。《灵魂献祭》在 Vulkan 和 OpenGL 后端均无绿色噪点或色彩偏移。《神秘海域：黄金深渊》在 OpenGL 下正确显示标题画面和游戏内场景。这些更改具有针对性：零初始化内部寄存器无性能开销，且与其他 GPU 的行为一致；而 GLSL 回退仅针对触发互锁 Bug 的特定片段着色器模式激活。其他 AMD GPU 和非 AMD 硬件继续沿用标准 SPIR-V 路径，保持不变。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与剩余考量"
+    },
+    {
+      "type": "paragraph",
+      "text": "修复已在 RX 9070 XT 上通过提供的前后对比截图验证了两款游戏的效果。由于互锁回退依赖于着色器互锁使用的功能标志，未来任何依赖互锁的渲染扩展将自动在 AMD 上通过 GLSL 路由。内部寄存器零初始化是一种防御性措施，使 SPIR-V 输出与大多数 GPU 的实际行为保持一致。拉取请求中未提及在其他架构上的回归测试，但更改仅隔离在 AMD 代码路径和变量初始化中，将风险降至最低。"
+    }
+  ]
+}

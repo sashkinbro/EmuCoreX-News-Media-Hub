@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-half-float-precision-matches-vita-hardware",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K dosahuje zaokrouhlování half-float jako Vita na více GPU",
+  "summary": "Emulátor nyní převádí 16bitové floaty pomocí round-to-nearest-even na GPU AMD, NVIDIA a Intel napříč back-endy Vulkan i OpenGL, čímž opravuje přesnost barev a skoro zpolovinu zkracuje časy snímků na některých hardwarových konfiguracích.",
+  "heroAlt": "Stříbrná ruční konzole PlayStation Vita ležící na tmavém povrchu, ukazující svou OLED obrazovku a dva analogové hýbátka",
+  "searchKeywords": [
+    "Vita3K",
+    "half-float",
+    "přesnost",
+    "Vulkan",
+    "OpenGL",
+    "round-to-nearest-even",
+    "přesnost emulace"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4711",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mezera v přesnosti při převodu half-float"
+    },
+    {
+      "type": "paragraph",
+      "text": "GPU PlayStation Vita zaokrouhluje každou 16bitovou hodnotu s plovoucí řádovou čárkou na nejbližší sudé číslo při balení do paměti a zachovává subnormální hodnoty místo jejich vynulování. Dosud Vita3K reprodukovalo toto chování pouze na GPU AMD s využitím Vulkanu. Na Vulkan ovladačích jiných výrobců a na všech OpenGL ovladačích standardní instrukce packHalf2x16 ořízne místo zaokrouhlení a subnormální hodnoty ztrácí. Tento nesoulad způsobil viditelné barevné chyby v přechodech a mohl ovlivnit výsledky vzorkování textur, zároveň donutil emulátor k pomalejším záložním cestám v některých titulech."
+    },
+    {
+      "type": "heading",
+      "text": "Jak fungují nové převodní cesty"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tři nové příznaky funkcí řídí chování. V OpenGL renderer při startu testuje přítomnost rozšíření GL_AMD_gpu_shader_half_float kompilací testovacího shaderu; pokud kompilace proběhne, používají se funkce packFloat2x16 a unpackFloat2x16 tohoto rozšíření, které dodržují sémantiku round-to-nearest-even. Ve Vulkanu se dotazuje na rozšíření KHR_shader_float_controls; pokud je k dispozici, SPIR-V recompilátor deklaruje prováděcí módy RoundingModeRTE a DenormPreserve pro 16bitové typy a generuje instrukce OpFConvert místo packHalf2x16. Přesná logika Vita pro ořez přetečení a balení NaN je aktivována pouze při nastavení příznaku high-accuracy, protože přidává měřitelnou nákladnost shaderu na integrovaných GPU."
+    },
+    {
+      "type": "heading",
+      "text": "Naměřený dopad na čas snímku a vizuální věrnost"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na integrovaném GPU Radeon Vega běžícím Soul Sacrifice Delta v 5× rozlišení pod Vulkanem klesl průměrný čas snímku z 97 ms na 48 ms po změně. Na RX 9070 XT v 8× kleslo využití GPU o 42 % ve Vulkanu a o 50 % v OpenGL v režimu normální přesnosti, zatímco režim high-accuracy zůstal beze změny. OpenGL render testy na stejné kartě ukazují, že 17 z 18 upravených zachycení se přiblížilo referenčním obrázkům; test gradientu color_precision se zlepšil z 29 345 lišících se pixelů na pouhých 746. POCO F5 s Adreno 725 neprojevilo žádnou regresi v Persona 4 Golden v 2×, udrželo se na 30 fps."
+    },
+    {
+      "type": "heading",
+      "text": "Zbývající upozornění a kroky ověření"
+    },
+    {
+      "type": "paragraph",
+      "text": "Cesta high-accuracy balení zůstává volitelná, protože ve vnitřních testech zdvojnásobila čas GPU snímku na Vega iGPU, ovlivňuje pouze hodnoty nad 65504 nebo bitové vzory NaN. Obsah testu textur LOD se na RX 9070 XT mírně vzdálil od reference, což naznačuje, že nová cesta interaguje s výběrem úrovně mipmap způsobem, který vyžaduje další studium. Uživatelé mohou ověřit chování zapnutím voleb „Emulovat přesnost Vita“ a „Použít převod F16“ v nastavení grafiky, následně spuštěním vestavěné sady renderovacích testů nebo porovnáním vykreslování gradientů v titulech jako Soul Sacrifice Delta."
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-fix-amd-rdna4-rendering-bugs",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K opravuje chyby vykreslování RDNA4 ve hrách Soul Sacrifice a Uncharted",
+  "summary": "Vyřešeny dva specifické problémy s vykreslováním GPU na AMD RX 9070 XT: neinicializované shaderové registry způsobující zelený šum a zápisy shader interlock vykreslující černou barvu v SPIR-V.",
+  "heroAlt": "Rukojmí konzol PlayStation Vita na tmavém pozadí ukazující charakteristický ovální tvar a dvojitou analogovou hýždě",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulátor",
+    "AMD RDNA4",
+    "RX 9070 XT",
+    "shader interlock",
+    "SPIR-V",
+    "chyba vykreslování"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4710",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co bylo špatně na hardwaru RDNA4"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tým Vita3K identifikoval dva odlišné selhání vykreslování, která se objevila pouze na nové architektuře AMD RDNA4 (RX 9070 XT), zatímco stejné buildy fungovaly správně na integrované grafice RDNA2. Ve Vulkanu a OpenGL hry jako Soul Sacrifice zobrazovaly zelené rušivé objekty a nesprávné barvy, zatímco Uncharted: Golden Abyss ukazoval černé titulní obrazovky a poškozené herní vizuály. Příčiny byly odhaleny jako nedefinované chování při provádění SPIR-V shaderů: přeložené programy Vita mohly číst interní registry dříve než do nich zapsaly, což na RDNA4 vrací náhodná data místo nuly, a SPIR-V programy používající shader interlock zapisovaly pixely, které na AMD hardwaru vypadaly černě, i když fungovaly u jiných výrobců."
+    },
+    {
+      "type": "heading",
+      "text": "Jak opravy řeší specifické chování GPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "První oprava modifikuje SPIR-V recompilér tak, aby explicitně nulově inicializoval interní banku registrů při vytváření shaderových proměnných. Předáním nulové konstanty konstruktoru proměnné začíná každý interní registr s definovanou nulovou hodnotou, čímž se eliminují čtení náhodných dat, která způsobovala poškození barev. Druhá oprava rozšiřuje existující GLSL záložní cestu pro AMD ovladače: místo pouhé detekce vzorkovačů cube map nyní kompilátor kontroluje, zda fragmentový program používá shader interlock s výstupem fragmentové barvy. Programy odpovídající tomuto vzoru jsou kompilovány ze zdrojového kódu GLSL místo SPIR-V, čímž se obejde chyba AMD ovladače, kde interlock zápisy produkují černé pixely. Další bariéry a typované formáty obrázků byly testovány, ale nevyřešily problém s interlock."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na kompatibilitu her a vizuály"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hráči na RX 9070 XT a budoucích GPU RDNA4 nyní uvidí správné barvy a stabilní geometrii v ovlivněných titulech. Soul Sacrifice vykresluje bez zeleného šumu nebo posuvů barev v obou Vulkan i OpenGL backendech. Uncharted: Golden Abyss správně zobrazuje svou titulní obrazovku a herní scény pod OpenGL. Změny jsou cílené: nulování interních registrů nemá žádný výkonnostní dopad a odpovídá chování ostatních GPU, zatímco GLSL záložní cesta se aktivuje pouze pro specifický vzor fragmentového shaderu, který spouští chybu interlock. Ostatní AMD GPU a non-AMD hardware nadále používají standardní SPIR-V cestu beze změny."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a zbývající úvahy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Opravy byly ověřeny na RX 9070 XT s poskytnutými snímky obrazovky ukazujícími před-a-po srovnání pro obě hry. Protože interlock záložní cesta závisí na příznaku funkce pro použití shader interlock, jakákoli budoucí expanze interlock-závislého vykreslování se automaticky nasměruje přes GLSL na AMD. Nulování interních registrů je defenzivní opatření, které zarovnává SPIR-V výstup s de facto chováním většiny GPU. V pull requestu není zmíněn žádný regresní test na jiných architekturách, ale změny jsou izolovány na AMD kódové cesty a inicializaci proměnných, což minimalizuje riziko."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-fix-amd-rdna4-rendering-bugs",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K risolve i bug di rendering RDNA4 in Soul Sacrifice e Uncharted",
+  "summary": "Risolti due problemi di rendering specifici per GPU su AMD RX 9070 XT: registri shader non inizializzati che causano rumore verde, e scritture shader interlock che rendono nero in SPIR-V.",
+  "heroAlt": "Console portatile PlayStation Vita su sfondo scuro che mostra la caratteristica forma ovale del sistema e i due stick analogici",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita",
+    "emulator",
+    "emulatore",
+    "AMD RDNA4",
+    "RX 9070 XT",
+    "shader interlock",
+    "SPIR-V",
+    "rendering bug",
+    "bug di rendering"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4710",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Cosa non funzionava sull'hardware RDNA4"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il team di Vita3K ha identificato due distinti fallimenti di rendering che apparivano solo sulla nuova architettura RDNA4 di AMD (RX 9070 XT), mentre le stesse build funzionavano correttamente sulla grafica integrata RDNA2. In Vulkan e OpenGL, giochi come Soul Sacrifice mostravano oggetti rumorosi verdi e colori errati, mentre Uncharted: Golden Abyss mostrava schermate del titolo nere e visuali di gioco corrotte. Le cause principali sono state ricondotte a comportamenti indefiniti nell'esecuzione degli shader SPIR-V: i programmi Vita tradotti potevano leggere registri interni prima di scriverli, il che su RDNA4 restituisce dati spazzatura invece di zero, e i programmi SPIR-V che usavano shader interlock scrivevano pixel che apparivano neri sull'hardware AMD nonostante funzionassero su altri vendor."
+    },
+    {
+      "type": "heading",
+      "text": "Come le correzioni affrontano le peculiarità della GPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "La prima correzione modifica il ricompilatore SPIR-V per inizializzare esplicitamente a zero il banco dei registri interni durante la creazione delle variabili shader. Passando una costante null al costruttore della variabile, ogni registro interno parte da un valore zero definito, eliminando le letture di dati spazzatura che causavano la corruzione dei colori. La seconda correzione espande il percorso di fallback GLSL esistente per i driver AMD: invece di rilevare solo i sampler per mappe cubiche, il compilatore ora verifica se un programma frammento usa shader interlock con output colore frammento. I programmi che corrispondono a questo schema vengono compilati da sorgente GLSL invece che da SPIR-V, aggirando il bug del driver AMD dove le scritture interlock producono pixel neri. Barriere aggiuntive e formati di immagine tipizzati sono stati testati ma non hanno risolto il problema dell'interlock."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto sulla compatibilità dei giochi e sulla grafica"
+    },
+    {
+      "type": "paragraph",
+      "text": "I giocatori su RX 9070 XT e future GPU RDNA4 ora vedranno colori corretti e geometria stabile nei titoli interessati. Soul Sacrifice viene renderizzato senza rumore verde o cambiamenti di colore in entrambi i backend Vulkan e OpenGL. Uncharted: Golden Abyss visualizza correttamente la schermata del titolo e le scene di gioco sotto OpenGL. Le modifiche sono mirate: azzerare i registri interni non ha costi prestazionali e corrisponde al comportamento delle altre GPU, mentre il fallback GLSL si attiva solo per il pattern specifico di shader frammento che innesca il bug dell'interlock. Altre GPU AMD e hardware non AMD continuano a usare il percorso SPIR-V standard invariato."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e considerazioni rimanenti"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le correzioni sono state validate su RX 9070 XT con gli screenshot forniti che mostrano confronti prima-e-dopo per entrambi i giochi. Poiché il fallback dell'interlock dipende dal flag di funzionalità per l'uso dello shader interlock, qualsiasi futura espansione del rendering dipendente dall'interlock verrà automaticamente instradata attraverso GLSL su AMD. L'azzeramento dei registri interni è una misura difensiva che allinea l'output SPIR-V con il comportamento de facto della maggior parte delle GPU. Nessun test di regressione su altre architetture è menzionato nella pull request, ma le modifiche sono isolate ai percorsi di codice AMD e all'inizializzazione delle variabili, minimizzando il rischio."
+    }
+  ]
+}
