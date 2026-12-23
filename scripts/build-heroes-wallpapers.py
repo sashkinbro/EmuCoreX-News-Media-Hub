@@ -4,7 +4,7 @@
 Usage: python scripts/build-heroes-wallpapers.py --art DIR [--only id,id] [--force]
 DIR holds the finished masters <id>.png (portrait, at least 1440x2560). They stay outside this repository; only the packages are committed.
 Titles, categories, dim, Pro flags and texts in 18 locales: "wallpapers" in scripts/heroes_kit_text.json
-    {"<id>": {"category": "anime", "pro": false, "featured": false, "dim": 0.3, "name": {..}, "description": {..}}}
+    {"<id>": {"category": "anime", "pro": false, "featured": false, "dim": 0.3, "publishedAt": "optional", "name": {..}, "description": {..}}}
 """
 import hashlib
 import importlib.util
@@ -59,7 +59,7 @@ def build(wid, w, art, force):
     if not force and stamp.is_file() and json.loads(stamp.read_text())["sourceSha256"] == sha:
         return "skip"
     im = load_master(master)
-    listing = {"version": 1, "categories": ["kits", w["category"]], "tags": ["kit:" + KIT], "featured": w.get("featured", False), "publishedAt": PUBLISHED,
+    listing = {"version": 1, "categories": ["kits", w["category"]], "tags": ["kit:" + KIT], "featured": w.get("featured", False), "publishedAt": w.get("publishedAt", PUBLISHED),
                "requiresPro": w["pro"], "minAppVersionCode": 0, "swatch": WL.auto_swatch(im), "name": w["name"], "description": w["description"]}
     ldir.mkdir(parents=True, exist_ok=True)
     ddir.mkdir(parents=True, exist_ok=True)
