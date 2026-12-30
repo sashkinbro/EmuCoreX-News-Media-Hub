@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-gif-dma-simulates-gs-64bit-bus-backpressure",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 mejora el tiempo de GIF simulando la contrapresión del bus de 64 bits de GS",
+  "summary": "Las rutas DMA de GIF ahora modelan correctamente el bus de medio ancho de PlayStation 2 hacia el Graphics Synthesizer, corrigiendo una discrepancia de tiempo de larga data que hacía que las transferencias PATH3 se ejecutaran el doble de rápido que en el hardware.",
+  "heroAlt": "Primer plano de una placa base de PlayStation 2 que muestra los chips Emotion Engine y Graphics Synthesizer con sus trazas de bus interconectadas.",
+  "searchKeywords": [
+    "PCSX2",
+    "GIF",
+    "DMA",
+    "Graphics Synthesizer",
+    "bus timing / temporización de bus",
+    "PATH3",
+    "emulation accuracy / precisión de emulación"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "Solicitud de extracción #15321 de PCSX2",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "El cuello de botella de media velocidad faltante"
+    },
+    {
+      "type": "paragraph",
+      "text": "La unidad GIF de PCSX2 trataba anteriormente las transferencias DMA PATH3 y PATH2 como si siempre se ejecutaran a través de un bus de 128 bits hacia el Graphics Synthesizer. En realidad, el GS se conecta mediante un bus de 64 bits, por lo que una vez que la FIFO de GIF se llena, el rendimiento efectivo se reduce a la mitad. El modelo del emulador permitía que los datos se vaciaran de la FIFO a velocidad completa de 128 bits de forma continua, lo que hacía que PATH3 se completara en aproximadamente la mitad de los ciclos que necesitaría una consola real. Esta discrepancia era más visible en los juegos que dependen del enmascaramiento PATH3 —donde el VIF se detiene hasta que finaliza la ruta GIF— porque la ruta enmascarada se liberaba demasiado pronto, desplazando la ejecución subsiguiente de VIF y VU."
+    },
+    {
+      "type": "heading",
+      "text": "Modelado de la contrapresión en la FIFO y las rutas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Los cambios fusionados añaden la simulación de contrapresión faltante en varios puntos. Cuando la FIFO de GIF alcanza su límite de 16 entradas, el código ahora actualiza el registro FQC y recalcula el registro de control/estado de la FIFO, reflejando el comportamiento del hardware. La máquina de estados de PATH3 ya no trata un estado WAIT como completado; en su lugar, transiciona a IDLE y verifica si debe dispararse una interrupción FINISH. Lo más crítico es que la ruta de lectura de la FIFO ahora multiplica el recuento de ciclos de interrupción DMA por BIAS * 2, teniendo en cuenta explícitamente el cuello de botella del bus de 64 bits. El desempaquetado en modo directo de VIF y el asistente de desempaquetado también añaden ciclos adicionales siempre que la cantidad de datos expandida por el desempaquetado supera el tamaño de la transferencia DMA original, asegurando que tanto las líneas de tiempo de VIF0 como de VIF1 permanezcan alineadas con el bus más lento."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en juegos y código sensible al tiempo"
+    },
+    {
+      "type": "paragraph",
+      "text": "Los juegos que usan enmascaramiento PATH3 —donde el VIF emite una instrucción MSKPATH3 y luego espera a que el GIF señale la finalización— son los principales beneficiados. El autor de la PR señala que Eggo Mania ya funciona mejor sin su parche específico previo porque el tiempo corregido satisface naturalmente las expectativas del juego. Otros títulos que transmiten geometría a través de PATH3 o dependen de una sincronización precisa entre VIF y GIF deberían ver menos condiciones de carrera, geometría faltante o fallos en el ritmo de frames. Dado que el cambio ralentiza PATH3 a su tasa auténtica, cualquier título que dependiera inadvertidamente de la velocidad emulada más rápida podría ahora exponer errores latentes en su propia lógica u otras partes del emulador, por lo que las pruebas de regresión en toda la biblioteca siguen siendo importantes."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y trabajo en curso"
+    },
+    {
+      "type": "paragraph",
+      "text": "El autor utilizó Claude para ejecutar comparaciones precisas a nivel de ciclo contra una PlayStation 2 física, confirmando que los nuevos recuentos de ciclos coinciden con las mediciones del hardware. La PR se describe como parte de un esfuerzo más amplio de precisión de tiempo en lugar de una corrección para una rotura específica conocida. Los desarrolladores y probadores deberían centrarse en títulos que usan intensivamente PATH3, casos límite de desempaquetado VIF y cualquier juego que anteriormente requería un truco de tiempo. Monitorear la ocupación de la FIFO de GIF (FQC) y las transiciones de estado de PATH3 en el depurador ayudará a confirmar que la contrapresión se activa en los momentos correctos. No se añadieron nuevas opciones de configuración; el comportamiento está siempre activo una vez que se fusiona la solicitud de extracción."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-gif-dma-simulates-gs-64bit-bus-backpressure",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2, GS 64-Bit Veri Yolu Geri Basıncını Simüle Ederek GIF Zamanlamasını İyileştiriyor",
+  "summary": "GIF DMA yolları artık PlayStation 2'nin Graphics Synthesizer'a yarım genişlikteki veri yolunu doğru şekilde modelleyerek, PATH3 aktarımlarının donanımdan iki kat hızlı çalışmasına neden olan uzun süredir var olan zamanlama farkını düzeltiyor.",
+  "heroAlt": "Emotion Engine ve Graphics Synthesizer çiplerinin birbirine bağlayan veri yolu izleriyle birlikte gösteren PlayStation 2 anakartının yakın çekimi.",
+  "searchKeywords": [
+    "PCSX2",
+    "GIF",
+    "DMA",
+    "Graphics Synthesizer",
+    "bus timing",
+    "PATH3",
+    "emulation accuracy",
+    "PCSX2",
+    "GIF",
+    "DMA"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15321",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Eksik Yarım Hız Darboğazı"
+    },
+    {
+      "type": "paragraph",
+      "text": "PCSX2'nin GIF birimi, PATH3 ve PATH2 DMA aktarımlarını, her zaman Graphics Synthesizer'a 128-bit bir veri yolu üzerinden çalışıymış gibi ele alıyordu. Gerçekte GS, 64-bit bir veri yolu üzerinden bağlanır, bu yüzden GIF FIFO dolduğunda etkin aktarım hızı yarım kalıyordu. Emülatörün modeli, verinin FIFO'dan sürekli olarak tam 128-bit hızında boşalmasına izin veriyordu, bu da PATH3'ün gerçek bir konsolun ihtiyaç duyduğu çevrimlerin yaklaşık yarısında tamamlanmasına neden oluyordu. Bu fark, PATH3 maskelemesine güvenen oyunlarda—burada VIF, GIF yolu bitene kadar durur—en çok görünürdü, çünkü maskelenen yol çok erken serbest bırakılıyordu, bu da sonraki VIF ve VU yürütmesini kaydırıyordu."
+    },
+    {
+      "type": "heading",
+      "text": "FIFO ve Yollarda Geri Basıncı Modelleme"
+    },
+    {
+      "type": "paragraph",
+      "text": "Birleştirilen değişiklikler, eksik geri basınç simülasyonunu birkaç noktada ekliyor. GIF FIFO 16 girişlik sınırına ulaştığında, kod artık FQC kaydedicisini güncelliyor ve FIFO kontrol/durum kaydedicisini yeniden hesaplıyor, bu da donanım davranışını aynalıyor. PATH3 durum makinesi artık WAIT durumunu tamamlanmış olarak ele almıyor; bunun yerine IDLE durumuna geçiyor ve bir FINISH kesmesinin tetiklenip tetiklenmemesi gerektiğini kontrol ediyor. En kritik olarak, FIFO okuma yolu artık DMA kesme çevrim sayısını BIAS * 2 ile çarpıyor, bu da 64-bit veri yolu darboğazını açıkça hesaba katıyor. VIF doğrudan mod açma paketleme ve açma paketleme yardımcı programı, açma paketleme tarafından genişletilen veri miktarı orijinal DMA aktarım boyutunu aştığında ek çevrimler ekliyor, bu da hem VIF0 hem de VIF1 zaman çizelgelerinin daha yavaş veri yolu ile hizalı kalmasını sağlıyor."
+    },
+    {
+      "type": "heading",
+      "text": "Oyunlar ve Zamanlama Hassas Kodlar Üzerindeki Etki"
+    },
+    {
+      "type": "paragraph",
+      "text": "PATH3 maskelemesini kullanan oyunlar—burada VIF bir MSKPATH3 talimatı verir ve ardından GIF'in tamamlanma sinyalini bekler—birincil faydalananlardır. PR yazarı, Eggo Mania'nın, düzeltilen zamanlama oyunun beklentilerini doğal olarak karşıladığı için, önceki oyuna özel yaması olmadan zaten daha iyi çalıştığını belirtiyor. PATH3 üzerinden geometri akışa alan veya kesin VIF-GIF senkronizasyonuna güvenen diğer başlıklar, daha az yarış durumu, eksik geometri veya kare zamanlama hataları görmeli. Değişiklik PATH3'ü gerçek hızına yavaşlattığı için, kazara daha hızlı emüle edilmiş hıza güvenen herhangi bir başlık artık kendi mantığındaki veya emülatörün diğer kısımlarındaki gizli hataları ortaya çıkarabilir, bu yüzden kütüphane genelinde geriye dönük testler hala önemlidir."
+    },
+    {
+      "type": "heading",
+      "text": "Doğrulama ve Devam Eden Çalışmalar"
+    },
+    {
+      "type": "paragraph",
+      "text": "Yazar, fiziksel bir PlayStation 2'ye karşı çevrim-dozyaşı karşılaştırmaları çalıştırmak için Claude'u kullandı, bu da yeni çevrim sayılarının donanım ölçümleriyle eşleştiğini onayladı. PR, belirli bilinen bir bozulma için bir düzeltme yerine, daha geniş bir zamanlama doğruluğu çabasının bir parçası olarak tanımlanıyor. Geliştiriciler ve testçiler, PATH3 ağırlıklı başlıklara, VIF açma paketleme kenar durumlarına ve daha önce bir zamanlama hack'i gerektiren herhangi bir oyuna odaklanmalı. Hata ayıklayıcıda GIF FIFO doluluk oranını (FQC) ve PATH3 durum geçişlerini izlemek, geri basıncın doğru anlarda devreye girdiğini onaylamaya yardımcı olacak. Yeni yapılandırma seçenekleri eklenmedi; davranış, pull request birleştirildikten sonra her zaman etkindir."
+    }
+  ]
+}

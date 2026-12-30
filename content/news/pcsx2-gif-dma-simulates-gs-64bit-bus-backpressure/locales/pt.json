@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-gif-dma-simulates-gs-64bit-bus-backpressure",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 Melhora Temporização do GIF Simulando Contrapressão do Barramento de 64 Bits do GS",
+  "summary": "Os caminhos DMA do GIF agora modelam corretamente o barramento de meia largura do PlayStation 2 para o Graphics Synthesizer, corrigindo uma discrepância de temporização antiga que fazia as transferências PATH3 rodarem duas vezes mais rápido que o hardware.",
+  "heroAlt": "Close-up de uma placa-mãe do PlayStation 2 mostrando os chips Emotion Engine e Graphics Synthesizer com seus trilhos de barramento interconectados.",
+  "searchKeywords": [
+    "PCSX2",
+    "GIF",
+    "DMA",
+    "Graphics Synthesizer",
+    "temporização de barramento",
+    "bus timing",
+    "PATH3",
+    "precisão de emulação",
+    "emulation accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "Pull request #15321 do PCSX2",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "O Gargalo de Meia Velocidade Ausente"
+    },
+    {
+      "type": "paragraph",
+      "text": "A unidade GIF do PCSX2 tratava anteriormente as transferências DMA PATH3 e PATH2 como se sempre rodassem sobre um barramento de 128 bits para o Graphics Synthesizer. Na realidade, o GS conecta via barramento de 64 bits, então, uma vez que a FIFO do GIF enche, a vazão efetiva cai pela metade. O modelo do emulador permitia que os dados drenassem da FIFO a velocidade total de 128 bits continuamente, fazendo o PATH3 completar em aproximadamente metade dos ciclos que um console real precisaria. Essa discrepância era mais visível em jogos que dependem de mascaramento PATH3 — onde o VIF trava até o caminho GIF terminar — porque o caminho mascarado liberava cedo demais, deslocando a execução subsequente de VIF e VU."
+    },
+    {
+      "type": "heading",
+      "text": "Modelando Contrapressão na FIFO e nos Caminhos"
+    },
+    {
+      "type": "paragraph",
+      "text": "As alterações mescladas adicionam a simulação de contrapressão ausente em vários pontos. Quando a FIFO do GIF atinge seu limite de 16 entradas, o código agora atualiza o registrador FQC e recalcula o registrador de controle/status da FIFO, espelhando o comportamento do hardware. A máquina de estados do PATH3 não trata mais um estado WAIT como concluído; em vez disso, transiciona para IDLE e verifica se uma interrupção FINISH deve disparar. O mais crítico é que o caminho de leitura da FIFO agora multiplica a contagem de ciclos de interrupção DMA por BIAS * 2, contabilizando explicitamente o gargalo do barramento de 64 bits. O desempacotamento em modo direto do VIF e o helper de desempacotamento também adicionam ciclos extras sempre que a quantidade de dados expandida pelo desempacotamento excede o tamanho original da transferência DMA, garantindo que as linhas do tempo de VIF0 e VIF1 permaneçam alinhadas com o barramento mais lento."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto em Jogos e Código Sensível à Temporização"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jogos que usam mascaramento PATH3 — onde o VIF emite uma instrução MSKPATH3 e então espera o GIF sinalizar conclusão — são os principais beneficiados. O autor do PR observa que Eggo Mania já roda melhor sem seu patch específico anterior porque a temporização corrigida satisfaz naturalmente as expectativas do jogo. Outros títulos que transmitem geometria via PATH3 ou dependem de sincronização precisa VIF-para-GIF devem ver menos condições de corrida, geometria ausente ou falhas de pacing de frame. Como a mudança desacelera o PATH3 para sua taxa autêntica, qualquer título que inadvertidamente dependia da velocidade emulada mais rápida pode agora expor bugs latentes em sua própria lógica ou em outras partes do emulador, então testes de regressão em toda a biblioteca permanecem importantes."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e Trabalho Contínuo"
+    },
+    {
+      "type": "paragraph",
+      "text": "O autor usou o Claude para executar comparações ciclo a ciclo contra um PlayStation 2 físico, confirmando que as novas contagens de ciclos correspondem às medições de hardware. O PR é descrito como parte de um esforço maior de precisão de temporização em vez de uma correção para uma quebra específica conhecida. Desenvolvedores e testadores devem focar em títulos com uso intenso de PATH3, casos de borda de desempacotamento VIF e qualquer jogo que anteriormente exigia um hack de temporização. Monitorar a ocupação da FIFO do GIF (FQC) e as transições de estado do PATH3 no depurador ajudará a confirmar que a contrapressão engata nos momentos corretos. Nenhuma nova opção de configuração foi adicionada; o comportamento está sempre ativo uma vez que o pull request é mesclado."
+    }
+  ]
+}

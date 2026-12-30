@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-gif-dma-simulates-gs-64bit-bus-backpressure",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 通过模拟 GS 64 位总线背压改进 GIF 时序",
+  "summary": "GIF DMA 路径现在正确模拟了 PlayStation 2 通往 Graphics Synthesizer 的半宽总线，修复了一个长期存在的时序差异，该差异曾导致 PATH3 传输速度比真实硬件快一倍。",
+  "heroAlt": "PlayStation 2 主板特写，显示 Emotion Engine 和 Graphics Synthesizer 芯片及其互连总线走线。",
+  "searchKeywords": [
+    "PCSX2",
+    "GIF",
+    "DMA",
+    "Graphics Synthesizer",
+    "总线时序",
+    "PATH3",
+    "模拟准确性",
+    "bus timing",
+    "emulation accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15321",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "缺失的半速瓶颈"
+    },
+    {
+      "type": "paragraph",
+      "text": "PCSX2 的 GIF 单元此前将 PATH3 和 PATH2 DMA 传输视为始终在 128 位总线上运行以连接 Graphics Synthesizer。实际上，GS 通过 64 位总线连接，因此一旦 GIF FIFO 填满，有效吞吐量就会减半。模拟器的模型允许数据以全 128 位速度持续从 FIFO 排出，导致 PATH3 所需周期数约为真实主机所需的一半。这种差异在依赖 PATH3 掩码的游戏中最为明显——即 VIF 等待 GIF 路径完成——因为被掩码的路径会过早释放，从而偏移后续的 VIF 和 VU 执行。"
+    },
+    {
+      "type": "heading",
+      "text": "在 FIFO 和路径中建模背压"
+    },
+    {
+      "type": "paragraph",
+      "text": "合并的更改在多个点添加了缺失的背压模拟。当 GIF FIFO 达到其 16 条目限制时，代码现在会更新 FQC 寄存器并重新计算 FIFO 控制/状态寄存器，以镜像硬件行为。PATH3 状态机不再将 WAIT 状态视为完成；相反，它会转换到 IDLE 并检查是否应触发 FINISH 中断。最关键的是，FIFO 读取路径现在将 DMA 中断周期计数乘以 BIAS * 2，显式地为 64 位总线瓶颈建模。VIF 直接模式解包和解包辅助函数也会在解包展开的数据量超过原始 DMA 传输大小时增加额外周期，确保 VIF0 和 VIF1 的时间线都与较慢的总线保持对齐。"
+    },
+    {
+      "type": "heading",
+      "text": "对游戏和时序敏感代码的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "使用 PATH3 掩码的游戏——即 VIF 发出 MSKPATH3 指令然后等待 GIF 发出完成信号——是主要受益者。PR 作者指出，Eggo Mania 已经在没有先前游戏专用补丁的情况下运行得更好，因为修正后的时序自然满足了游戏的预期。其他通过 PATH3 流式传输几何体或依赖精确 VIF 到 GIF 同步的标题应该会看到更少的竞争条件、缺失几何体或帧节奏故障。因为该变更将 PATH3 降至其真实速率，任何无意中依赖更快模拟速度的标题现在可能会暴露其自身逻辑或模拟器其他部分的潜在错误，因此跨游戏库的回归测试仍然很重要。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与进行中的工作"
+    },
+    {
+      "type": "paragraph",
+      "text": "作者使用 Claude 运行了针对物理 PlayStation 2 的周期精确对比，确认新的周期计数与硬件测量相符。该 PR 被描述为更广泛的时序准确性工作的一部分，而非针对特定已知损坏的修复。开发者和测试人员应关注 PATH3 密集型标题、VIF 解包边缘情况以及之前需要时序补丁的任何游戏。在调试器中监控 GIF FIFO 占用率 (FQC) 和 PATH3 状态转换将有助于确认背压在正确时刻生效。未添加新的配置选项；一旦拉取请求合并，该行为始终处于激活状态。"
+    }
+  ]
+}

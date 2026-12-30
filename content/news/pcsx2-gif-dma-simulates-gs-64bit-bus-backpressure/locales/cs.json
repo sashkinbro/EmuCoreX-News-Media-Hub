@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-gif-dma-simulates-gs-64bit-bus-backpressure",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 zlepšuje časování GIF simulací zpětného tlaku 64bitové sběrnice GS",
+  "summary": "Cesty GIF DMA nyní správně modelují polovinově širokou sběrnici PlayStation 2 k Graphics Synthesizeru, čímž opravují dlouho trvající rozpor v časování, který způsoboval, že přenosy PATH3 běžely dvakrát rychleji než na hardwaru.",
+  "heroAlt": "Zblízka matiční desky PlayStation 2 ukazující čipy Emotion Engine a Graphics Synthesizer se jejich propojovacími tratěmi sběrnice.",
+  "searchKeywords": [
+    "PCSX2",
+    "GIF",
+    "DMA",
+    "Graphics Synthesizer",
+    "bus timing",
+    "časování sběrnice",
+    "PATH3",
+    "emulation accuracy",
+    "přesnost emulace"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15321",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Chybějící úzké hrdlo polovinové rychlosti"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jednotka GIF v PCSX2 dříve zacházela s přenosy PATH3 a PATH2 DMA tak, jako by vždy běžely přes 128bitovou sběrnici k Graphics Synthesizeru. V realitě se GS připojuje přes 64bitovou sběrnici, takže jakmile se GIF FIFO naplní, efektivní propustnost klesne na polovinu. Model emulátoru nechal data vyprázdnit z FIFO plnou 128bitovou rychlostí nepřetržitě, což způsobilo, že PATH3 dokončil přenos zhruba za polovinu cyklů, které by skutečná konzole potřebovala. Tento rozdíl byl nejvíce viditelný v hrách, které spoléhají na maskování PATH3 – kde VIF čeká, dokud GIF cesta nedokončí – protože maskovaná cesta uvolnila příliš brzy, což posunulo následné provádění VIF a VU."
+    },
+    {
+      "type": "heading",
+      "text": "Modelování zpětného tlaku ve FIFO a cestách"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sloučené změny přidají chybějící simulaci zpětného tlaku v několika bodech. Když GIF FIFO dosáhne svého limitu 16 položek, kód nyní aktualizuje registr FQC a přepočítá registr řízení/stavu FIFO, což odráží chování hardwaru. Stavový automat PATH3 již nestaví stav WAIT za hotový; místo toho přejde do IDLE a zkontroluje, zda by se měl vyvolat přerušení FINISH. Nejdůležitější je to, že cesta čtení FIFO nyní vynásobí počet cyklů DMA přerušení BIAS * 2, čímž explicitně započítá úzké hrdlo 64bitové sběrnice. Rozbalování přímého režimu VIF a pomocník rozbalování také přidají navíc cykly vždy, když množství dat rozšířených rozbalováním překročí původní velikost DMA přenosu, čímž zajistí, že časové osy VIF0 i VIF1 zůstanou zarovnané s pomalejší sběrnicí."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na hry a časově citlivý kód"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hry, které používají maskování PATH3 – kde VIF vydá instrukci MSKPATH3 a pak čeká, až GIF signalizuje dokončení – jsou primárními beneficiárii. Autor PR poznamenává, že Eggo Mania již běží lépe bez svého předchozího herně specifického patchi, protože opravené časování přirozeně splňuje očekávání hry. Ostatní tituly, které streamují geometrii přes PATH3 nebo spoléhají na přesnou synchronizaci VIF-k-GIF, by měly vidět méně race conditions, chybějící geometrie nebo glitchy v pacingu snímků. Protože změna zpomalí PATH3 na jeho autentickou rychlost, může jakýkoli titulek, který neúmyslně spoléhal na rychlejší emulovanou rychlost, nyní odhalit latentní chyby ve své vlastní logice nebo v jiných částech emulátoru, takže regresní testování napříč knihovnou zůstává důležité."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a probíhající práce"
+    },
+    {
+      "type": "paragraph",
+      "text": "Autor použil Claude k provedení přesných porovnání cyklů proti fyzické PlayStation 2, čímž potvrdil, že nové počty cyklů odpovídají hardwarovým měřením. PR je popsán jako součást širšího úsilí o přesnost časování spíše než jako oprava konkrétního známého porušení. Vývojáři a testerům by se mělo zaměřit na tituly náročné na PATH3, hraniční případy rozbalování VIF a jakoukoliv hru, která dříve vyžadovala timing hack. Sledování obsazenosti GIF FIFO (FQC) a přechodů stavů PATH3 v debuggeru pomůže potvrdit, že zpětný tlak se zapojuje v správných chvílích. Nebyly přidány žádné nové konfigurační volby; chování je vždy aktivní, jakmile je pull request sloučen."
+    }
+  ]
+}

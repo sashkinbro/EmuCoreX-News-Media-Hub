@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-gif-dma-simulates-gs-64bit-bus-backpressure",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 Meningkatkan Timing GIF dengan Mensimulasikan Backpressure Bus 64-Bit GS",
+  "summary": "Jalur DMA GIF kini memodelkan bus setengah lebar PlayStation 2 ke Graphics Synthesizer dengan benar, memperbaiki perbedaan timing berusia lama yang membuat transfer PATH3 berjalan dua kali lebih cepat dari perangkat keras asli.",
+  "heroAlt": "Close-up papan induk PlayStation 2 yang menampilkan chip Emotion Engine dan Graphics Synthesizer beserta jejak bus yang menghubungkannya.",
+  "searchKeywords": [
+    "PCSX2",
+    "GIF",
+    "DMA",
+    "Graphics Synthesizer",
+    "timing bus",
+    "PATH3",
+    "akurasi emulasi"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15321",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Bottleneck Setengah Kecepatan yang Hilang"
+    },
+    {
+      "type": "paragraph",
+      "text": "Unit GIF PCSX2 sebelumnya memperlakukan transfer DMA PATH3 dan PATH2 seolah-olah selalu berjalan melalui bus 128-bit ke Graphics Synthesizer. Pada kenyataannya, GS terhubung melalui bus 64-bit, sehingga begitu FIFO GIF penuh, throughput efektif turun setengah. Model emulator memungkinkan data mengalir keluar dari FIFO kecepatan 128-bit penuh secara terus-menerus, menyebabkan PATH3 selesai dalam sekitar setengah siklus yang dibutuhkan konsol asli. Perbedaan ini paling terlihat dalam game yang mengandalkan masking PATH3—di mana VIF berhenti hingga jalur GIF selesai—karena jalur yang dimasking akan dilepaskan terlalu dini, menggeser eksekusi VIF dan VU berikutnya."
+    },
+    {
+      "type": "heading",
+      "text": "Memodelkan Backpressure di FIFO dan Jalur"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perubahan yang digabungkan menambahkan simulasi backpressure yang hilang di beberapa titik. Ketika FIFO GIF mencapai batas 16 entri, kode kini memperbarui register FQC dan menghitung ulang register kontrol/status FIFO, mencerminkan perilaku perangkat keras. Mesin state PATH3 tidak lagi memperlakukan state WAIT sebagai selesai; sebagai gantinya ia bertransisi ke IDLE dan memeriksa apakah interrupt FINISH harus dipicu. Yang paling kritis, jalur baca FIFO sekarang mengalikan jumlah siklus interrupt DMA dengan BIAS * 2, secara eksplisit memperhitungkan bottleneck bus 64-bit. Unpacking mode langsung VIF dan helper unpack juga menambahkan siklus tambahan setiap kali jumlah data yang diekspansi oleh unpacking melebihi ukuran transfer DMA asli, memastikan timeline VIF0 dan VIF1 tetap selaras dengan bus yang lebih lambat."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada Game dan Kode Sensitif Timing"
+    },
+    {
+      "type": "paragraph",
+      "text": "Game yang menggunakan masking PATH3—di mana VIF mengeluarkan instruksi MSKPATH3 lalu menunggu GIF menandakan penyelesaian—adalah penerima manfaat utama. Penulis PR mencatat bahwa Eggo Mania sudah berjalan lebih baik tanpa patch khusus game sebelumnya karena timing yang dikoreksi secara alami memenuhi ekspektasi game. Judul lain yang men-streaming geometri melalui PATH3 atau mengandalkan sinkronisasi VIF-ke-GIF yang presisi seharusnya melihat lebih sedikit race condition, geometri hilang, atau glitch frame-pacing. Karena perubahan memperlambat PATH3 ke laju aslinya, judul apa pun yang tidak sengaja mengandalkan kecepatan emulasi yang lebih cepat kini mungkin mengekspos bug laten di logika sendiri atau di bagian lain emulator, sehingga pengujian regresi di seluruh perpustakaan tetap penting."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Pekerjaan Berkelanjutan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Penulis menggunakan Claude untuk menjalankan perbandingan cycle-accurate terhadap PlayStation 2 fisik, mengonfirmasi bahwa jumlah siklus baru cocok dengan pengukuran perangkat keras. PR digambarkan sebagai bagian dari upaya akurasi timing yang lebih luas bukan perbaikan untuk kerusakan spesifik yang diketahui. Pengembang dan penguji harus fokus pada judul yang intensif PATH3, kasus edge unpack VIF, dan game apa pun yang sebelumnya memerlukan hack timing. Memantau okupansi FIFO GIF (FQC) dan transisi state PATH3 di debugger akan membantu mengonfirmasi bahwa backpressure terpicu pada momen yang benar. Tidak ada opsi konfigurasi baru yang ditambahkan; perilaku selalu aktif begitu pull request digabungkan."
+    }
+  ]
+}

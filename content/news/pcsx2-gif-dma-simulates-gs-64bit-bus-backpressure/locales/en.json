@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-gif-dma-simulates-gs-64bit-bus-backpressure",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PCSX2 Improves GIF Timing by Simulating GS 64-Bit Bus Backpressure",
+  "summary": "The GIF DMA paths now correctly model the PlayStation 2's half-width bus to the Graphics Synthesizer, fixing a long-standing timing discrepancy that made PATH3 transfers run twice as fast as hardware.",
+  "heroAlt": "Close-up of a PlayStation 2 motherboard showing the Emotion Engine and Graphics Synthesizer chips with their interconnecting bus traces.",
+  "searchKeywords": [
+    "PCSX2",
+    "GIF",
+    "DMA",
+    "Graphics Synthesizer",
+    "bus timing",
+    "PATH3",
+    "emulation accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "cpu": "CPU"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15321",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "The Missing Half-Speed Bottleneck"
+    },
+    {
+      "type": "paragraph",
+      "text": "PCSX2's GIF unit previously treated PATH3 and PATH2 DMA transfers as if they always ran over a 128-bit bus to the Graphics Synthesizer. In reality, the GS connects via a 64-bit bus, so once the GIF FIFO fills, the effective throughput drops by half. The emulator's model let data drain from the FIFO at full 128-bit speed continuously, causing PATH3 to complete in roughly half the cycles a real console would need. This discrepancy was most visible in games that rely on PATH3 masking—where the VIF stalls until the GIF path finishes—because the masked path would release too early, shifting subsequent VIF and VU execution."
+    },
+    {
+      "type": "heading",
+      "text": "Modeling Backpressure in the FIFO and Paths"
+    },
+    {
+      "type": "paragraph",
+      "text": "The merged changes add the missing backpressure simulation at several points. When the GIF FIFO reaches its 16-entry limit, the code now updates the FQC register and recalculates the FIFO control/status register, mirroring hardware behavior. The PATH3 state machine no longer treats a WAIT state as done; instead it transitions to IDLE and checks whether a FINISH interrupt should fire. Most critically, the FIFO read path now multiplies the DMA interrupt cycle count by BIAS * 2, explicitly accounting for the 64-bit bus bottleneck. VIF direct-mode unpacking and the unpack helper also add extra cycles whenever the amount of data expanded by unpacking exceeds the original DMA transfer size, ensuring both VIF0 and VIF1 timelines stay aligned with the slower bus."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on Games and Timing-Sensitive Code"
+    },
+    {
+      "type": "paragraph",
+      "text": "Games that use PATH3 masking—where the VIF issues an MSKPATH3 instruction and then waits for the GIF to signal completion—are the primary beneficiaries. The PR author notes that Eggo Mania already runs better without its previous game-specific patch because the corrected timing naturally satisfies the game's expectations. Other titles that stream geometry through PATH3 or rely on precise VIF-to-GIF synchronization should see fewer race conditions, missing geometry, or frame-pacing glitches. Because the change slows PATH3 to its authentic rate, any title that was inadvertently relying on the faster emulated speed may now expose latent bugs in its own logic or in other parts of the emulator, so regression testing across the library remains important."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and Ongoing Work"
+    },
+    {
+      "type": "paragraph",
+      "text": "The author used Claude to run cycle-accurate comparisons against a physical PlayStation 2, confirming that the new cycle counts match hardware measurements. The PR is described as part of a wider timing-accuracy effort rather than a fix for a specific known breakage. Developers and testers should focus on PATH3-heavy titles, VIF unpack edge cases, and any game that previously required a timing hack. Monitoring the GIF FIFO occupancy (FQC) and PATH3 state transitions in the debugger will help confirm that the backpressure engages at the correct moments. No new configuration options were added; the behavior is always active once the pull request is merged."
+    }
+  ]
+}
