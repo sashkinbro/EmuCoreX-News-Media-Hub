@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-shader-jit-batch-processing-performance",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar 셰이더 JIT, 배치 버텍스 처리 및 레지스터 최적화 획득",
+  "summary": "Nintendo 3DS 에뮬레이터의 버텍스 셰이더 JIT이 이제 버텍스를 배치 단위로 처리하고 임시 레지스터를 호스트 레지스터에 유지하여, ARM64에서 버텍스당 사이클을 25-30% 줄이고 x86-64에서 명령어를 60% 감소시켰습니다.",
+  "heroAlt": "듀얼 스크린을 보여주는 Nintendo 3DS 휴대용 콘솔로, 상단 화면에는 3D 게임 장면이, 하단 화면에는 터치 인터페이스가 표시되어 있습니다.",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS 에뮬레이터",
+    "셰이더 JIT",
+    "버텍스 처리",
+    "ARM64 최적화",
+    "x86-64 최적화",
+    "배치 렌더링"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "graphics": "그래픽스"
+  },
+  "sourceLabels": {
+    "change": "Azahar 풀 리퀘스트 #3063",
+    "implementation": "패치 및 리뷰"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "이전 버텍스 셰이더 병목 현상"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 변경 전에는 Azahar의 버텍스 셰이더 JIT이 버텍스당 한 번씩 컴파일된 프로그램을 호출했습니다. 각 호출마다 호스트 레지스터 상태를 저장하고 복원해야 했으며, GPUREG_SH_OUTMAP_Oi 레지스터에서 어트리뷰트 매핑을 해결하고, 셰이더의 16개 임시 벡터 레지스터(t0–t15)를 명령어 사이에 메모리로 스필해야 했습니다. ARM64에서는 JIT 코드와 C++ 런타임 간의 빈번한 전환이 발생했고, x86-64에서는 제한된 레지스터 파일로 인해 무거운 스택 트래픽이 강제되었습니다. 버텍스당 오버헤드가 지오메트리가 많은 씬에서 프레임 시간을 지배했고, 인터프리터 폴백 경로도 어트리뷰트 배열과 출력 맵이 지오메트리 파이프라인에 제출되는 모든 버텍스에 대해 재계산되었기 때문에 동일한 중복 작업으로 어려움을 겪었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "배치 실행 및 레지스터 유지"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 재작성은 PicaCore::LoadVerticesBatched에 배치 레이어를 도입하여 최대 256개 버텍스(CHUNK_SIZE)를 512개 슬롯(VERTEX_RING_SIZE)의 링 버퍼에 누적한 후 JIT에 진입시킵니다. 새로운 OutputVertexMap 클래스가 드로우 콜당 한 번 출력 어트리뷰트 맵을 디코딩하고, VertexLoader::PrepareLoadToRegisters가 상수 어트리뷰트를 배치 전체에 대해 미리 가져옵니다. JIT 내부에서 ARM64(oaknut)와 x86-64(Xbyak) 백엔드 모두 이제 16개 셰이더 임시 변수를 전용 호스트 벡터 레지스터에 매핑합니다—ARM64에서는 Q16–Q31, x86-64에서는 예약된 XMM/YMM 세트—이로써 거의 모든 스필/리로드 트래픽을 제거합니다. 새로운 shader_jit_swizzle.h 헤더가 스와즐 셀렉터 로직을 중앙화하여 컴파일러가 아키텍처별 최적 셔플 명령어를 내보낼 수 있게 합니다."
+    },
+    {
+      "type": "heading",
+      "text": "게임플레이 경험에 미치는 영향"
+    },
+    {
+      "type": "paragraph",
+      "text": "최신 Android 폰이나 Apple Silicon Mac 같은 ARM64 기기의 플레이어들은 버텍스 셰이더 사이클이 25–30% 감소하여, 지오메트리 처리량을 한계까지 밀어붙이는 타이틀—예를 들어 Monster Hunter 4 Ultimate이나 Super Smash Bros. for Nintendo 3DS—에서 더 높고 안정적인 프레임 레이트를 볼 수 있어야 합니다. x86-64 데스크톱 사용자는 버텍스당 실행 명령어가 약 60% 감소하여 CPU 압박이 줄어들고 CPU 바운드 시나리오에서 최소 프레임 레이트가 향상될 수 있습니다. 배치 로직이 프리미티브 어셈블리 전 지오메트리 파이프라인에 위치하므로, 이 개선은 즉시 모드 드로우와 인덱스 드로우에 동일하게 적용되며, 래스터라이저 출력을 변경하지 않으므로 시각적 충실도는 이전 구현과 동일하게 유지됩니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 남은 작업"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 PR에는 새로운 RunBatch 진입점 주변에 마이크로 프로파일 스코프(GPU_Shader)가 포함되어 있어, 개발자가 내장 프로파일러로 배치 지연 시간을 측정할 수 있습니다. 정확성은 변경 전후 프레임 덤프를 기존 지오메트리 파이프라인 테스트로 비교하여 검증할 수 있습니다; OutputVertexMap::Make 함수는 순수 변환이므로, 어떤 발산도 레지스터 할당 버그를 나타냅니다. 향후 작업으로는 현재 여전히 버텍스당 Run 호출로 폴백하는 지오메트리 셰이더 단계로 배치를 확장하고, 컴퓨트 기반 버텍스 처리를 지원하는 플랫폼에서 지속적 스레드 그룹 스케줄링을 탐색하는 것이 포함될 수 있습니다."
+    }
+  ]
+}

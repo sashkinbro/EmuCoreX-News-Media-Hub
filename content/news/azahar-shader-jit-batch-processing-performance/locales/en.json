@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-shader-jit-batch-processing-performance",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Shader JIT Gains Batch Vertex Processing and Register Optimizations",
+  "summary": "The Nintendo 3DS emulator's vertex shader JIT now processes vertices in batches and keeps temporary registers in host registers, cutting cycles per vertex by 25-30% on ARM64 and instructions by 60% on x86-64.",
+  "heroAlt": "A Nintendo 3DS handheld console showing its dual screens, with the top screen displaying a 3D game scene and the bottom screen showing a touch interface.",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS emulator",
+    "shader JIT",
+    "vertex processing",
+    "ARM64 optimization",
+    "x86-64 optimization",
+    "batch rendering"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #3063",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Previous Vertex Shader Bottlenecks"
+    },
+    {
+      "type": "paragraph",
+      "text": "Before this change, Azahar's vertex shader JIT invoked the compiled program once per vertex. Each invocation required saving and restoring host register state, resolving attribute mappings from the GPUREG_SH_OUTMAP_Oi registers, and spilling the shader's 16 temporary vector registers (t0–t15) to memory between instructions. On ARM64 this meant frequent transitions between the JIT code and the C++ runtime, while on x86-64 the limited register file forced heavy stack traffic. The per-vertex overhead dominated frame time in geometry-heavy scenes, and the interpreter fallback path suffered from the same redundant work because attribute arrays and output maps were recomputed for every vertex submitted to the geometry pipeline."
+    },
+    {
+      "type": "heading",
+      "text": "Batch Execution and Register Retention"
+    },
+    {
+      "type": "paragraph",
+      "text": "The rewrite introduces a batching layer in PicaCore::LoadVerticesBatched that accumulates up to 256 vertices (CHUNK_SIZE) in a ring buffer of 512 slots (VERTEX_RING_SIZE) before entering the JIT. A new OutputVertexMap class decodes the output attribute map once per draw call, and VertexLoader::PrepareLoadToRegisters fetches constant attributes for the whole batch up front. Inside the JIT, both the ARM64 (oaknut) and x86-64 (Xbyak) back-ends now map the 16 shader temporaries to dedicated host vector registers—Q16–Q31 on ARM64 and a reserved XMM/YMM set on x86-64—eliminating nearly all spill/reload traffic. A new shader_jit_swizzle.h header centralizes swizzle selector logic so the compiler can emit optimal shuffle instructions per architecture."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on Gameplay Experience"
+    },
+    {
+      "type": "paragraph",
+      "text": "Players on ARM64 devices such as recent Android phones or Apple Silicon Macs should see a 25–30% reduction in vertex-shader cycles, translating to higher and more stable frame rates in titles that push geometry throughput—think Monster Hunter 4 Ultimate or Super Smash Bros. for Nintendo 3DS. Desktop users on x86-64 benefit from a roughly 60% drop in executed instructions per vertex, which reduces CPU pressure and can lift minimum frame rates in CPU-bound scenarios. Because the batching logic lives in the geometry pipeline before primitive assembly, the improvement applies equally to immediate-mode draws and indexed draws, and it does not alter the rasterizer output, so visual fidelity remains identical to the previous implementation."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and Remaining Work"
+    },
+    {
+      "type": "paragraph",
+      "text": "The PR includes micro-profile scopes (GPU_Shader) around the new RunBatch entry points, allowing developers to measure batch latency with the built-in profiler. Correctness can be validated by comparing a frame dump before and after the change using the existing geometry pipeline tests; the OutputVertexMap::Make function is a pure transformation, so any divergence would indicate a register-allocation bug. Future work may extend batching to the geometry shader stage, which currently still falls back to per-vertex Run calls, and explore persistent thread-group scheduling on platforms that support compute-based vertex processing."
+    }
+  ]
+}

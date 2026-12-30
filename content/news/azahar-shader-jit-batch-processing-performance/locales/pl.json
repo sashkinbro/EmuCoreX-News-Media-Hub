@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-shader-jit-batch-processing-performance",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Shader JIT zyskuje przetwarzanie wierzchołków w partiach i optymalizacje rejestrów",
+  "summary": "Emulator Nintendo 3DS teraz przetwarza wierzchołki w partiach w JIT shadera wierzchołków i przechowuje rejestry tymczasowe w rejestrach hosta, redukując cykle na wierzchołek o 25-30% na ARM64 i instrukcje o 60% na x86-64.",
+  "heroAlt": "Konsola przenośna Nintendo 3DS pokazująca swoje dwa ekrany, z górnym ekranem wyświetlającym trójwymiarową scenę gry a dolnym ekranem pokazującym interfejs dotykowy.",
+  "searchKeywords": [
+    "Azahar",
+    "emulator Nintendo 3DS",
+    "shader JIT",
+    "przetwarzanie wierzchołków",
+    "optymalizacja ARM64",
+    "optymalizacja x86-64",
+    "renderowanie wsadowe"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Pull request Azahar #3063",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Poprzednie wąskie gardła shadera wierzchołków"
+    },
+    {
+      "type": "paragraph",
+      "text": "Przed tą zmianą JIT shadera wierzchołków Azahar wywoływał skompilowany program raz na wierzchołek. Każde wywołanie wymagało zapisania i przywrócenia stanu rejestrów hosta, rozpoznawania mapowań atrybutów z rejestrów GPUREG_SH_OUTMAP_Oi oraz odkładania 16 tymczasowych rejestrów wektorowych shadera (t0–t15) do pamięci między instrukcjami. Na ARM64 oznaczało to częste przejścia między kodem JIT a środowiskiem wykonawczym C++, podczas gdy na x86-64 ograniczony zbiór rejestrów zmuszał do intensywnego ruchu na stosie. Nakład na wierzchołek dominował czas klatki w scenach bogatych w geometrię, a ścieżka zapasowa interpretera cierpiała z tej samej nadmiarowej pracy, ponieważ tablice atrybutów i mapy wyjść były przeliczane dla każdego wierzchołka przesyłanego do potoku geometrycznego."
+    },
+    {
+      "type": "heading",
+      "text": "Wykonanie wsadowe i retencja rejestrów"
+    },
+    {
+      "type": "paragraph",
+      "text": "Przeróbka wprowadza warstwę wsadową w PicaCore::LoadVerticesBatched, która gromadzi do 256 wierzchołków (CHUNK_SIZE) w buforze cyklicznym o 512 miejscach (VERTEX_RING_SIZE) przed wejściem do JIT. Nowa klasa OutputVertexMap dekoduje mapę atrybutów wyjściowych raz na wywołanie rysowania, a VertexLoader::PrepareLoadToRegisters pobiera atrybuty stałe dla całej partii z góry. Wewnątrz JIT, zarówno backend ARM64 (oaknut), jak i x86-64 (Xbyak) teraz mapują 16 tymczasowych rejestrów shadera na dedykowane rejestry wektorowe hosta — Q16–Q31 na ARM64 i zarezerwowany zestaw XMM/YMM na x86-64 — eliminując niemal cały ruch spill/reload. Nowy nagłówek shader_jit_swizzle.h centralizuje logikę selektora swizzle, dzięki czemu kompilator może emitować optymalne instrukcje przetasowania na każdej architekturze."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na doświadczenie z gry"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gracze na urządzeniach ARM64, takich jak nowsze telefony z Androidem czy Maci z Apple Silicon, powinni zobaczyć redukcję cykli shadera wierzchołków o 25–30%, co przekłada się na wyższe i bardziej stabilne tempo klatek w tytułach mocno obciążających przepustowość geometryczną — pomyśl o Monster Hunter 4 Ultimate lub Super Smash Bros. for Nintendo 3DS. Użytkownicy komputerów stacjonarnych na x86-64 zyskują około 60% spadek liczby wykonywanych instrukcji na wierzchołek, co zmniejsza obciążenie CPU i może podnieść minimalne tempo klatek w scenach ograniczanych przez procesor. Ponieważ logika wsadowa znajduje się w potoku geometrycznym przed złożeniem prymitywów, poprawa dotyczy porównywalnie rysowania trybu natychmiastowego i rysowania indeksowanego, a nie zmienia wyjścia rasteryzera, więc wierność wizualna pozostaje identyczna jak w poprzedniej implementacji."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i pozostała praca"
+    },
+    {
+      "type": "paragraph",
+      "text": "PR zawiera zakresy mikroprofilowania (GPU_Shader) wokół nowych punktów wejścia RunBatch, pozwalając deweloperom mierzyć opóźnienie partii wbudowanym profilerem. Poprawność można zweryfikować, porównując zrzut klatki przed i po zmianie przy użyciu istniejących testów potoku geometrycznego; funkcja OutputVertexMap::Make jest czystą transformacją, więc każda rozbieżność wskazywałaby na błąd alokacji rejestrów. Przyszła praca może rozszerzyć wsadowość na etap shadera geometrycznego, który wciąż wraca do wywołań Run na wierzchołek, oraz zbadać trwałe planowanie grup wątków na platformach obsługujących przetwarzanie wierzchołków oparte na obliczeniach."
+    }
+  ]
+}

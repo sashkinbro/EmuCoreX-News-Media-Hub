@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-shader-jit-batch-processing-performance",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Shader JIT získá dávkové zpracování vrcholů a optimalizace registrů",
+  "summary": "Vertex shader JIT emulátoru Nintendo 3DS nyní zpracovává vrcholy v dávkách a uchovává dočasné registry v hostitelských registrech, čímž snižuje cykly na vrchol o 25–30 % na ARM64 a instrukce o 60 % na x86-64.",
+  "heroAlt": "Rukojmí konzole Nintendo 3DS zobrazující její dva displeje, kde horní displej ukazuje 3D hernou scénu a dolní displej dotykové rozhraní.",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS emulator",
+    "emulátor Nintendo 3DS",
+    "shader JIT",
+    "vertex processing",
+    "zpracování vrcholů",
+    "ARM64 optimization",
+    "optimalizace ARM64",
+    "x86-64 optimization",
+    "optimalizace x86-64"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #3063",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Předchozí úzká hrdla vertex shaderu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Před touto změnou Azaharův vertex shader JIT vyvolával zkompilovaný program jednou pro každý vrchol. Každé vyvolání vyžadovalo uložení a obnovení stavu hostitelských registrů, překlad mapování atributů z registrů GPUREG_SH_OUTMAP_Oi a uložení 16 dočasných vektorových registrů shaderu (t0–t15) do paměti mezi instrukcemi. Na ARM64 to znamenalo časté přechody mezi JIT kódem a C++ runtime, zatímco na x86-64 omezený soubor registrů vynutil těžký provoz se zásobníkem. Náklady na vrchol dominovaly čas snímku ve scénách náročných na geometrii, a interpretační záložní cesta trpěla stejnou redundantní prací, protože pole atributů a výstupní mapy byly přepočítávány pro každý vrchol odeslaný do geometrického pipeline."
+    },
+    {
+      "type": "heading",
+      "text": "Dávkové provádění a uchování registrů"
+    },
+    {
+      "type": "paragraph",
+      "text": "Přepracování zavádí vrstvu dávkování v PicaCore::LoadVerticesBatched, která akumuluje až 256 vrcholů (CHUNK_SIZE) v kruhovém bufferu o 512 slotů (VERTEX_RING_SIZE) před vstupem do JIT. Nová třída OutputVertexMap dekóduje výstupní mapu atributů jednou pro draw call, a VertexLoader::PrepareLoadToRegisters načítá konstantní atributy pro celou dávku předem. Uvnitř JIT nyní oba back-endy – ARM64 (oaknut) i x86-64 (Xbyak) – mapují 16 shaderových dočasných registrů na dedikované hostitelské vektorové registry – Q16–Q31 na ARM64 a rezervovanou sadu XMM/YMM na x86-64 – čímž eliminují skoro veškerý spill/reload provoz. Nový hlavičkový soubor shader_jit_swizzle.h centralizuje logiku selektorů swizzle, aby kompilátor mohl emitovat optimální shuffle instrukce pro každou architekturu."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na herní zážitek"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hráči na ARM64 zařízeních, jako jsou nedávné Android telefony nebo Macy s Apple Silicon, by měli vidět 25–30 % snížení cyklů vertex shaderu, což se přeloží na vyšší a stabilnější snímkovou frekvenci v titulech, které tlačí propustnost geometrie – například Monster Hunter 4 Ultimate nebo Super Smash Bros. for Nintendo 3DS. Uživatelé desktopů na x86-64 profitují z přibližně 60 % poklesu provedených instrukcí na vrchol, což snižuje zátěž CPU a může zvednout minimální snímkovou frekvenci v CPU-bound scénářích. Protože logika dávkování žije v geometrickém pipeline před sestavením primitiv, zlepšení se vztahuje stejně na immediate-mode draws i indexed draws, a nezmění výstup rasterizéru, takže vizuální věrnost zůstává identická s předchozí implementací."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikace a zbývající práce"
+    },
+    {
+      "type": "paragraph",
+      "text": "PR zahrnuje mikro-profilovací scope (GPU_Shader) kolem nových vstupních bodů RunBatch, což vývojářům umožňuje měřit latenci dávky vestavěným profilerem. Správnost lze ověřit porovnáním frame dumpu před a po změně pomocí existujících testů geometrického pipeline; funkce OutputVertexMap::Make je čistá transformace, takže jakákoliv divergence by naznačovala chybu v alokaci registrů. Budoucí práce může rozšířit dávkování na stadium geometry shaderu, které stále závisí na per-vertex Run voláních, a prozkoumat persistent thread-group scheduling na platformách podporujících compute-based vertex processing."
+    }
+  ]
+}

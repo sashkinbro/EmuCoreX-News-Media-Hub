@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-shader-jit-batch-processing-performance",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar 着色器 JIT 获得批量顶点处理与寄存器优化",
+  "summary": "任天堂 3DS 模拟器的顶点着色器 JIT 现可批量处理顶点并将临时寄存器保留在宿主寄存器中，使 ARM64 上的每顶点周期数降低 25-30%，x86-64 上的指令数减少 60%。",
+  "heroAlt": "一台任天堂 3DS 手持游戏机显示其双屏幕，上屏显示 3D 游戏场景，下屏显示触控界面。",
+  "searchKeywords": [
+    "Azahar",
+    "任天堂 3DS 模拟器",
+    "Nintendo 3DS emulator",
+    "着色器 JIT",
+    "shader JIT",
+    "顶点处理",
+    "vertex processing",
+    "ARM64 优化",
+    "ARM64 optimization",
+    "x86-64 优化"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "Azahar 拉取请求 #3063",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "此前的顶点着色器瓶颈"
+    },
+    {
+      "type": "paragraph",
+      "text": "在该变更之前，Azahar 的顶点着色器 JIT 每个顶点调用一次编译后的程序。每次调用都需要保存和恢复宿主寄存器状态，从 GPUREG_SH_OUTMAP_Oi 寄存器解析属性映射，并在指令之间将着色器的 16 个临时向量寄存器（t0–t15）溢出到内存。在 ARM64 上这意味着 JIT 代码与 C++ 运行时之间频繁切换，而在 x86-64 上有限的寄存器文件导致大量栈流量。逐顶点开销在几何密集场景中主导了帧时间，且解释器回退路径也遭受相同的冗余工作，因为属性数组和输出映射会为提交给几何管线的每个顶点重新计算。"
+    },
+    {
+      "type": "heading",
+      "text": "批量执行与寄存器保留"
+    },
+    {
+      "type": "paragraph",
+      "text": "重写在 PicaCore::LoadVerticesBatched 中引入了一个批处理层，该层在进入 JIT 前在一个 512 槽位的环形缓冲区（VERTEX_RING_SIZE）中累积最多 256 个顶点（CHUNK_SIZE）。新的 OutputVertexMap 类在每次绘制调用中仅解码一次输出属性映射，VertexLoader::PrepareLoadToRegisters 则提前为整个批次获取常量属性。在 JIT 内部，ARM64（oaknut）和 x86-64（Xbyak）后端现在均将 16 个着色器临时寄存器映射到专用的宿主向量寄存器——ARM64 上的 Q16–Q31 以及 x86-64 上的一组保留 XMM/YMM 寄存器——几乎消除了所有溢出/重载流量。新的 shader_jit_swizzle.h 头文件集中管理 swizzle 选择器逻辑，使编译器能为每种架构发射最优的 shuffle 指令。"
+    },
+    {
+      "type": "heading",
+      "text": "对游戏体验的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "使用近期 Android 手机或 Apple Silicon Mac 等 ARM64 设备的玩家应能看到顶点着色器周期减少 25–30%，从而在推动几何吞吐量的标题中获得更高且更稳定的帧率——例如《怪物猎人 4G》或《大乱斗 Smash Bros. for Nintendo 3DS》。x86-64 桌面用户则受益于每顶点执行指令数约 60% 的下降，这降低了 CPU 压力并可在 CPU 受限场景中提升最低帧率。由于批处理逻辑位于图元装配前的几何管线中，该改进同等适用于立即模式绘制和索引绘制，且不会改变光栅化输出，因此视觉保真度与先前实现完全相同。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与剩余工作"
+    },
+    {
+      "type": "paragraph",
+      "text": "该 PR 在新的 RunBatch 入口点周围包含微分析作用域（GPU_Shader），允许开发者使用内置分析器测量批处理延迟。可通过使用现有的几何管线测试对比变更前后的帧转储来验证正确性；OutputVertexMap::Make 函数是纯变换，因此任何差异都将指示寄存器分配错误。未来工作可能将批处理扩展到几何着色器阶段——目前该阶段仍回退到逐顶点 Run 调用——并探索在支持基于计算的顶点处理的平台上实现持久线程组调度。"
+    }
+  ]
+}

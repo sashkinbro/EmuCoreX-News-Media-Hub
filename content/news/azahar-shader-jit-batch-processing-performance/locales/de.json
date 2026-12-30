@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-shader-jit-batch-processing-performance",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Shader JIT erhält Batch-Vertex-Verarbeitung und Register-Optimierungen",
+  "summary": "Der Vertex-Shader-JIT des Nintendo-3DS-Emulators verarbeitet nun Vertices in Batches und hält temporäre Register in Host-Registern, wodurch die Zyklen pro Vertex auf ARM64 um 25–30 % und die Instruktionen auf x86-64 um 60 % reduziert werden.",
+  "heroAlt": "Eine Nintendo-3DS-Handheld-Konsole mit ihren zwei Bildschirmen, wobei der obere Bildschirm eine 3D-Spielszene und der untere Bildschirm eine Touch-Oberfläche anzeigt.",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS Emulator",
+    "Shader JIT",
+    "Vertex-Verarbeitung",
+    "ARM64-Optimierung",
+    "x86-64-Optimierung",
+    "Batch-Rendering"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #3063",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Bisherige Vertex-Shader-Engpässe"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vor dieser Änderung rief Azahars Vertex-Shader-JIT das kompilierte Programm einmal pro Vertex auf. Jeder Aufruf erforderte das Sichern und Wiederherstellen des Host-Registerzustands, das Auflösen der Attributzuordnungen aus den GPUREG_SH_OUTMAP_Oi-Registern und das Auslagern der 16 temporären Vektorregister des Shaders (t0–t15) zwischen den Instruktionen in den Speicher. Auf ARM64 bedeutete dies häufige Übergänge zwischen dem JIT-Code und der C++-Laufzeit, während auf x86-64 das begrenzte Registerset starken Stack-Verkehr erzwang. Der pro-Vertex-Overhead dominierte die Frametime in geometrielastigen Szenen, und der Interpreter-Fallback-Pfad litt unter der gleichen redundanten Arbeit, da Attribut-Arrays und Output-Maps für jeden an die Geometrie-Pipeline übermittelten Vertex neu berechnet wurden."
+    },
+    {
+      "type": "heading",
+      "text": "Batch-Ausführung und Register-Beibehaltung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Neuschreibung führt eine Batch-Ebene in PicaCore::LoadVerticesBatched ein, die bis zu 256 Vertices (CHUNK_SIZE) in einem Ringpuffer mit 512 Slots (VERTEX_RING_SIZE) ansammelt, bevor der JIT betreten wird. Eine neue OutputVertexMap-Klasse decodiert die Output-Attribut-Map einmal pro Draw-Call, und VertexLoader::PrepareLoadToRegisters holt konstante Attribute für den gesamten Batch im Voraus. Im JIT mappen nun sowohl das ARM64- (oaknut) als auch das x86-64-Backend (Xbyak) die 16 Shader-Temporaries auf dedizierte Host-Vektorregister – Q16–Q31 auf ARM64 und ein reserviertes XMM/YMM-Set auf x86-64 – und eliminieren damit nahezu den gesamten Spill/Reload-Verkehr. Ein neuer Header shader_jit_swizzle.h zentralisiert die Swizzle-Selektor-Logik, sodass der Compiler optimale Shuffle-Instruktionen pro Architektur erzeugen kann."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf das Spielerlebnis"
+    },
+    {
+      "type": "paragraph",
+      "text": "Spieler auf ARM64-Geräten wie aktuellen Android-Handys oder Apple-Silicon-Macs sollten eine Reduktion der Vertex-Shader-Zyklen um 25–30 % sehen, was zu höheren und stabileren Frameraten in Titeln führt, die den Geometrie-Durchsatz stark beanspruchen – denken Sie an Monster Hunter 4 Ultimate oder Super Smash Bros. for Nintendo 3DS. Desktop-Nutzer auf x86-64 profitieren von einem Rückgang der ausgeführten Instruktionen pro Vertex um etwa 60 %, was den CPU-Druck verringert und die minimalen Frameraten in CPU-lastigen Szenarien anheben kann. Da die Batching-Logik in der Geometrie-Pipeline vor der Primitiv-Assembly liegt, gilt die Verbesserung gleichermaßen für Immediate-Mode-Draws und indizierte Draws, und sie verändert die Rasterizer-Ausgabe nicht, sodass die visuelle Wiedergabetreue identisch zur vorherigen Implementierung bleibt."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikation und verbleibende Arbeit"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der PR enthält Mikro-Profil-Bereiche (GPU_Shader) um die neuen RunBatch-Einstiegspunkte, sodass Entwickler die Batch-Latenz mit dem integrierten Profiler messen können. Die Korrektheit kann durch Vergleich eines Frame-Dumps vor und nach der Änderung mithilfe der bestehenden Geometrie-Pipeline-Tests validiert werden; die Funktion OutputVertexMap::Make ist eine reine Transformation, sodass jede Abweichung auf einen Register-Allokationsfehler hinweisen würde. Zukünftige Arbeit könnte das Batching auf die Geometry-Shader-Stufe ausweiten, die derzeit noch auf pro-Vertex-Run-Aufrufe zurückfällt, und persistentes Thread-Group-Scheduling auf Plattformen untersuchen, die compute-basierte Vertex-Verarbeitung unterstützen."
+    }
+  ]
+}

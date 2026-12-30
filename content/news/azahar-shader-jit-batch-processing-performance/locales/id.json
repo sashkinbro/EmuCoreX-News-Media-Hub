@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-shader-jit-batch-processing-performance",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Shader JIT Mendapatkan Pemrosesan Vertex Batch dan Optimisasi Register",
+  "summary": "Vertex shader JIT emulator Nintendo 3DS kini memproses vertex dalam batch dan menyimpan register sementara di register host, mengurangi siklus per vertex sebesar 25-30% pada ARM64 dan instruksi sebesar 60% pada x86-64.",
+  "heroAlt": "Konsol genggam Nintendo 3DS yang menampilkan layar ganda, dengan layar atas menampilkan adegan game 3D dan layar bawah menampilkan antarmuka sentuh.",
+  "searchKeywords": [
+    "Azahar",
+    "Nintendo 3DS emulator / emulator Nintendo 3DS",
+    "shader JIT / JIT shader",
+    "vertex processing / pemrosesan vertex",
+    "ARM64 optimization / optimasi ARM64",
+    "x86-64 optimization / optimasi x86-64",
+    "batch rendering / rendering batch"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #3063",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Hambatan Vertex Shader Sebelumnya"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sebelum perubahan ini, vertex shader JIT Azahar memanggil program yang dikompilasi sekali per vertex. Setiap pemanggilan memerlukan penyimpanan dan pemulihan status register host, penyelesaian pemetaan atribut dari register GPUREG_SH_OUTMAP_Oi, dan spill 16 register vektor sementara shader (t0–t15) ke memori antar instruksi. Pada ARM64 ini berarti transisi frequen antara kode JIT dan runtime C++, sedangkan pada x86-64 file register yang terbatas memaksa lalu lintas stack yang berat. Overhead per vertex mendominasi waktu frame pada adegan yang kaya geometri, dan jalur fallback interpreter menderita pekerjaan redundan yang sama karena array atribut dan peta output dihitung ulang untuk setiap vertex yang dikirimkan ke pipeline geometri."
+    },
+    {
+      "type": "heading",
+      "text": "Eksekusi Batch dan Retensi Register"
+    },
+    {
+      "type": "paragraph",
+      "text": "Penulisan ulang memperkenalkan lapisan batching di PicaCore::LoadVerticesBatched yang mengumpulkan hingga 256 vertex (CHUNK_SIZE) dalam buffer cincin 512 slot (VERTEX_RING_SIZE) sebelum memasuki JIT. Kelas OutputVertexMap baru mendekode peta atribut output sekali per draw call, dan VertexLoader::PrepareLoadToRegisters mengambil atribut konstan untuk seluruh batch di muka. Di dalam JIT, baik back-end ARM64 (oaknut) maupun x86-64 (Xbyak) sekarang memetakan 16 register sementara shader ke register vektor host yang dedicated—Q16–Q31 pada ARM64 dan set XMM/YMM yang dicadangkan pada x86-64—menghilangkan hampir semua lalu lintas spill/reload. Header shader_jit_swizzle.h baru mengentralisasi logika pemilih swizzle sehingga kompiler dapat mengeluarkan instruksi shuffle optimal per arsitektur."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada Pengalaman Gameplay"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pemain pada perangkat ARM64 seperti ponsel Android terbaru atau Mac Apple Silicon seharusnya melihat pengurangan 25–30% siklus vertex-shader, yang berarti frame rate yang lebih tinggi dan lebih stabil pada title yang mendorong throughput geometri—pikirkan Monster Hunter 4 Ultimate atau Super Smash Bros. for Nintendo 3DS. Pengguna desktop pada x86-64 mendapat manfaat dari penurunan sekitar 60% instruksi yang dieksekusi per vertex, yang mengurangi tekanan CPU dan dapat meningkatkan frame rate minimum dalam skenario CPU-bound. Karena logika batching berada di pipeline geometri sebelum assembly primitif, peningkatan ini berlaku sama untuk draw immediate-mode dan indexed draws, dan tidak mengubah output rasterizer, sehingga fidelitas visual tetap identik dengan implementasi sebelumnya."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Pekerjaan Tersisa"
+    },
+    {
+      "type": "paragraph",
+      "text": "PR ini mencakup scope micro-profile (GPU_Shader) di sekitar entry point RunBatch baru, memungkinkan pengembang mengukur latency batch dengan profiler bawaan. Kebenaran dapat divalidasi dengan membandingkan frame dump sebelum dan sesudah perubahan menggunakan tes pipeline geometri yang ada; fungsi OutputVertexMap::Make adalah transformasi murni, sehingga setiap divergensi akan menunjukkan bug alokasi register. Pekerjaan masa depan mungkin memperluas batching ke tahap geometry shader, yang saat ini masih fallback ke pemanggilan Run per-vertex, dan mengeksplorasi penjadwalan thread-group persisten pada platform yang mendukung pemrosesan vertex berbasis compute."
+    }
+  ]
+}

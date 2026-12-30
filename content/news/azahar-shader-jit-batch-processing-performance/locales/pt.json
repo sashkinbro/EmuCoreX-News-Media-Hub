@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-shader-jit-batch-processing-performance",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Azahar Shader JIT Ganha Processamento de Vértices em Lote e Otimizações de Registradores",
+  "summary": "O JIT do shader de vértices do emulador Nintendo 3DS agora processa vértices em lotes e mantém registradores temporários nos registradores do host, reduzindo ciclos por vértice em 25-30% no ARM64 e instruções em 60% no x86-64.",
+  "heroAlt": "Um console portátil Nintendo 3DS mostrando suas duas telas, com a tela superior exibindo uma cena de jogo em 3D e a tela inferior mostrando uma interface de toque.",
+  "searchKeywords": [
+    "Azahar",
+    "emulador Nintendo 3DS",
+    "JIT de shader",
+    "processamento de vértices",
+    "otimização ARM64",
+    "otimização x86-64",
+    "renderização em lote"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Pull request #3063 do Azahar",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Gargalos Anteriores do Shader de Vértices"
+    },
+    {
+      "type": "paragraph",
+      "text": "Antes desta mudança, o JIT do shader de vértices do Azahar invocava o programa compilado uma vez por vértice. Cada invocação exigia salvar e restaurar o estado dos registradores do host, resolver mapeamentos de atributos a partir dos registradores GPUREG_SH_OUTMAP_Oi e despejar os 16 registradores vetoriais temporários do shader (t0–t15) na memória entre instruções. No ARM64 isso significava transições frequentes entre o código JIT e o runtime C++, enquanto no x86-64 o arquivo de registradores limitado forçava tráfego intenso de pilha. A sobrecarga por vértice dominava o tempo de frame em cenas com muita geometria, e o caminho de fallback do interpretador sofria do mesmo trabalho redundante porque arrays de atributos e mapas de saída eram recalculados para cada vértice submetido ao pipeline de geometria."
+    },
+    {
+      "type": "heading",
+      "text": "Execução em Lote e Retenção de Registradores"
+    },
+    {
+      "type": "paragraph",
+      "text": "A reescrita introduz uma camada de loteamento em PicaCore::LoadVerticesBatched que acumula até 256 vértices (CHUNK_SIZE) em um buffer circular de 512 slots (VERTEX_RING_SIZE) antes de entrar no JIT. Uma nova classe OutputVertexMap decodifica o mapa de atributos de saída uma vez por draw call, e VertexLoader::PrepareLoadToRegisters busca atributos constantes para todo o lote antecipadamente. Dentro do JIT, tanto o back-end ARM64 (oaknut) quanto o x86-64 (Xbyak) agora mapeiam os 16 temporários do shader para registradores vetoriais dedicados do host — Q16–Q31 no ARM64 e um conjunto reservado XMM/YMM no x86-64 — eliminando quase todo o tráfego de spill/reload. Um novo cabeçalho shader_jit_swizzle.h centraliza a lógica de seletor de swizzle para que o compilador possa emitir instruções de shuffle ideais por arquitetura."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto na Experiência de Jogo"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jogadores em dispositivos ARM64, como telefones Android recentes ou Macs com Apple Silicon, devem ver uma redução de 25–30% nos ciclos do shader de vértices, resultando em taxas de quadros mais altas e estáveis em títulos que exigem alta taxa de geometria — pense em Monster Hunter 4 Ultimate ou Super Smash Bros. for Nintendo 3DS. Usuários de desktop em x86-64 se beneficiam de uma queda de aproximadamente 60% nas instruções executadas por vértice, o que reduz a pressão na CPU e pode elevar as taxas mínimas de quadros em cenários limitados pela CPU. Como a lógica de loteamento reside no pipeline de geometria antes da montagem de primitivas, a melhoria se aplica igualmente a draws de modo imediato e draws indexados, e não altera a saída do rasterizador, mantendo a fidelidade visual idêntica à implementação anterior."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e Trabalhos Restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "O PR inclui escopos de micro-profile (GPU_Shader) ao redor dos novos pontos de entrada RunBatch, permitindo que desenvolvedores meçam a latência do lote com o profiler embutido. A correção pode ser validada comparando um frame dump antes e depois da mudança usando os testes existentes do pipeline de geometria; a função OutputVertexMap::Make é uma transformação pura, então qualquer divergência indicaria um bug de alocação de registradores. Trabalhos futuros podem estender o loteamento para o estágio de geometry shader, que atualmente ainda recorre a chamadas Run por vértice, e explorar agendamento persistente de thread-groups em plataformas que suportam processamento de vértices baseado em compute."
+    }
+  ]
+}

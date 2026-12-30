@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "azahar-shader-jit-batch-processing-performance",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Le JIT Shader d'Azahar Gagne le Traitement de Sommets par Lots et des Optimisations de Registres",
+  "summary": "Le JIT de shader de sommets de l'émulateur Nintendo 3DS traite désormais les sommets par lots et conserve les registres temporaires dans les registres hôtes, réduisant les cycles par sommet de 25 à 30 % sur ARM64 et les instructions de 60 % sur x86-64.",
+  "heroAlt": "Une console portable Nintendo 3DS affichant ses deux écrans, l'écran supérieur montrant une scène de jeu 3D et l'écran inférieur affichant une interface tactile.",
+  "searchKeywords": [
+    "Azahar",
+    "émulateur Nintendo 3DS",
+    "JIT shader",
+    "traitement de sommets",
+    "optimisation ARM64",
+    "optimisation x86-64",
+    "rendu par lots"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "Azahar pull request #3063",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Anciens Goulets d'Étranglement du Shader de Sommets"
+    },
+    {
+      "type": "paragraph",
+      "text": "Avant ce changement, le JIT de shader de sommets d'Azahar invoquait le programme compilé une fois par sommet. Chaque invocation nécessitait la sauvegarde et la restauration de l'état des registres hôtes, la résolution des mappages d'attributs depuis les registres GPUREG_SH_OUTMAP_Oi, et le déversement des 16 registres vectoriels temporaires du shader (t0–t15) en mémoire entre les instructions. Sur ARM64, cela impliquait des transitions fréquentes entre le code JIT et l'exécution C++, tandis que sur x86-64, le fichier de registres limité forçait un trafic de pile important. La surcharge par sommet dominait le temps de frame dans les scènes riches en géométrie, et le chemin de repli de l'interpréteur souffrait du même travail redondant car les tableaux d'attributs et les cartes de sortie étaient recalculés pour chaque sommet soumis au pipeline géométrique."
+    },
+    {
+      "type": "heading",
+      "text": "Exécution par Lots et Conservation des Registres"
+    },
+    {
+      "type": "paragraph",
+      "text": "La réécriture introduit une couche de traitement par lots dans PicaCore::LoadVerticesBatched qui accumule jusqu'à 256 sommets (CHUNK_SIZE) dans un tampon circulaire de 512 emplacements (VERTEX_RING_SIZE) avant d'entrer dans le JIT. Une nouvelle classe OutputVertexMap décode la carte d'attributs de sortie une fois par appel de dessin, et VertexLoader::PrepareLoadToRegisters récupère les attributs constants pour tout le lot en amont. À l'intérieur du JIT, les deux back-ends ARM64 (oaknut) et x86-64 (Xbyak) mappent désormais les 16 registres temporaires du shader sur des registres vectoriels hôtes dédiés — Q16–Q31 sur ARM64 et un ensemble XMM/YMM réservé sur x86-64 — éliminant presque tout le trafic de déversement/rechargement. Un nouvel en-tête shader_jit_swizzle.h centralise la logique de sélection de swizzle afin que le compilateur puisse émettre des instructions de mélange optimales par architecture."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur l'Expérience de Jeu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les joueurs sur appareils ARM64 tels que les téléphones Android récents ou les Mac Apple Silicon devraient voir une réduction de 25 à 30 % des cycles du shader de sommets, se traduisant par des taux de frames plus élevés et plus stables dans les titres qui poussent le débit géométrique — pensez à Monster Hunter 4 Ultimate ou Super Smash Bros. for Nintendo 3DS. Les utilisateurs de bureau sur x86-64 bénéficient d'une chute d'environ 60 % des instructions exécutées par sommet, ce qui réduit la pression sur le CPU et peut augmenter les taux de frames minimaux dans les scénarios limités par le CPU. Comme la logique de traitement par lots se trouve dans le pipeline géométrique avant l'assemblage des primitives, l'amélioration s'applique aussi bien aux dessins en mode immédiat qu'aux dessins indexés, et elle ne modifie pas la sortie du rasteriseur, la fidélité visuelle restant donc identique à l'implémentation précédente."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et Travaux Restants"
+    },
+    {
+      "type": "paragraph",
+      "text": "La PR inclut des portées de micro-profilage (GPU_Shader) autour des nouveaux points d'entrée RunBatch, permettant aux développeurs de mesurer la latence des lots avec le profileur intégré. La correction peut être validée en comparant un dump de frame avant et après le changement en utilisant les tests existants du pipeline géométrique ; la fonction OutputVertexMap::Make étant une transformation pure, toute divergence indiquerait un bug d'allocation de registres. Les travaux futurs pourraient étendre le traitement par lots à l'étape du shader de géométrie, qui retombe actuellement encore sur des appels Run par sommet, et explorer l'ordonnancement de groupes de threads persistants sur les plateformes prenant en charge le traitement de sommets basé sur le calcul."
+    }
+  ]
+}
