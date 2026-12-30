@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-renderer-fixes-region-clip-modes",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K 修复区域裁剪模式以匹配 PlayStation Vita 硬件行为",
+  "summary": "模拟器现在通过将 SCE_GXM_REGION_CLIP_ALL 和 SCE_GXM_REGION_CLIP_INSIDE 模式与 OUTSIDE 模式同等对待来正确实现它们，解决了测试捕获中测量到的超过 230,000 个像素的渲染差异。",
+  "heroAlt": "PlayStation Vita 掌机在 OLED 显示屏上显示主屏幕",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita 模拟器",
+    "渲染器",
+    "区域裁剪",
+    "图形准确性",
+    "Vulkan",
+    "OpenGL"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 拉取请求 #4796",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "区域裁剪存在的问题"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K 对 PlayStation Vita 区域裁剪模式的处理在两个方面偏离了硬件行为。SCE_GXM_REGION_CLIP_ALL 模式产生了一个空的剪刀矩形，导致无内容渲染，而 SCE_GXM_REGION_CLIP_INSIDE 只是一个存根，默认在整个帧缓冲区绘制。两个后端——Vulkan 和 OpenGL——都存在这些错误，这意味着依赖这些裁剪模式的游戏会渲染错误或完全无法渲染。硬件规范表明，任何非 NONE 的裁剪模式都应将绘制限制在定义的区域内，并对齐到完整的瓦片。"
+    },
+    {
+      "type": "heading",
+      "text": "修复如何与硬件对齐"
+    },
+    {
+      "type": "paragraph",
+      "text": "该拉取请求统一了三个活动的裁剪模式——ALL、OUTSIDE 和 INSIDE——使它们都应用从 sceGxmSetRegionClip 坐标派生的相同瓦片对齐剪刀矩形。在 Vulkan 后端中，INSIDE 情况现在会落通过到 OUTSIDE 实现，而不是记录存根警告并使用全帧缓冲区剪刀。OpenGL 后端同样将 ALL 和 INSIDE 与 OUTSIDE 分组。两个后端还添加了安全钳制：剪刀尺寸下限为零，传入坐标上限为 4096，以防止过大的表面破坏计算。"
+    },
+    {
+      "type": "heading",
+      "text": "对游戏渲染准确性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "自动化渲染测试确认了改进。render_vertex_snap 捕获使用三个不同区域测试 OUTSIDE、INSIDE 和 ALL 模式，现在在 Vulkan 和 OpenGL 上都能与真实 PlayStation Vita 像素级匹配；之前有超过 234,000 个像素不同。render_surface_partial 测试的 INSIDE 子用例也产生预期输出。另外二十个渲染测试显示无回归，表明该更改具有针对性，不会干扰无关的渲染路径。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与剩余工作"
+    },
+    {
+      "type": "paragraph",
+      "text": "开发者可以通过在任一图形后端运行 VitaAutotests 套件（特别是 render_vertex_snap 和 render_surface_partial 测试）来验证修复。拉取请求指出 render_surface_partial 在其他子用例上仍然失败，这与预先存在的 master 分支行为一致，因此这些失败与此更改无关。未来的工作可能会调查那些剩余的测试差距，但区域裁剪逻辑本身现在已在两个渲染后端上反映了文档化的硬件语义。"
+    }
+  ]
+}

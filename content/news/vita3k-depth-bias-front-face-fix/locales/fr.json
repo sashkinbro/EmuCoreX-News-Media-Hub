@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-depth-bias-front-face-fix",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K corrige la gestion du biais de profondeur pour les faces avant et la précision sur 5 bits",
+  "summary": "Une pull request fusionnée corrige deux bugs de biais de profondeur : le biais des faces arrière n'écrase plus le biais des faces avant sur Vulkan, et les valeurs de biais s'enroulent désormais vers la précision signée sur 5 bits utilisée par le matériel PlayStation Vita.",
+  "heroAlt": "Console PlayStation Vita posée sur une table avec son écran affichant un menu de jeu",
+  "searchKeywords": [
+    "Vita3K",
+    "depth bias",
+    "biais de profondeur",
+    "Vulkan",
+    "rendering accuracy",
+    "précision de rendu",
+    "PlayStation Vita emulation",
+    "émulation PlayStation Vita"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4795",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Ce qui n'allait pas avec le biais de profondeur"
+    },
+    {
+      "type": "paragraph",
+      "text": "La PlayStation Vita expose des fonctions distinctes pour le biais de profondeur des faces avant et arrière, mais l'API graphique hôte ne stocke qu'une seule valeur de biais utilisée pour les faces avant. Dans le backend Vulkan de Vita3K, le biais des faces arrière était écrit dans le même enregistrement de contexte que le biais des faces avant. Lorsqu'un nouveau rendu commençait, Vulkan lisait cet enregistrement et appliquait le biais des faces arrière à la place, corrompant le décalage de profondeur pour tous les appels de dessin subséquents. Cette régression apparaissait après tout appel à sceGxmSetBackDepthBias ou après l'exécution d'une liste de commandes, qui envoie d'abord le biais avant puis le biais arrière en séquence. OpenGL n'était pas affecté car il ne lit pas l'enregistrement stocké."
+    },
+    {
+      "type": "heading",
+      "text": "Comment le correctif restaure le comportement correct"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le correctif ajoute une garde pour que seul le biais des faces avant mette à jour l'enregistrement de contexte ; le biais des faces arrière est accepté mais ignoré pour l'état hôte. Il implémente également la précision signée sur 5 bits de la Vita : chaque composante de biais (facteur et unités) est masquée sur 5 bits, où 16 représente -16 et 256 s'enroule à 0. Un petit lambda effectue l'enroulement en décalant la valeur dans un entier signé sur 8 bits et retour. Les deux modifications se trouvent dans le gestionnaire de commande depth_bias dans state_set.cpp, ne touchant que le chemin Vulkan et la préparation des valeurs partagée par les deux backends."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur les joueurs et la compatibilité"
+    },
+    {
+      "type": "paragraph",
+      "text": "La suite VitaAutotests render_depth_precision inclut une capture de biais qui teste chaque taille de biais. Avant le correctif, Vulkan montrait 20 254 différences de pixels par rapport à une vraie Vita ; après le correctif, le nombre tombe à 252, les différences restantes étant confinées aux lignes non affectées par les modifications. Les jeux qui dépendent du biais de profondeur pour le shadow mapping, le rendu de decals ou le tri de polygones coplanaires afficheront désormais des décalages de profondeur corrects sur Vulkan, éliminant les artefacts de scintillement ou de z-fighting qui apparaissaient auparavant lorsque le biais des faces arrière était défini."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et portée restante"
+    },
+    {
+      "type": "paragraph",
+      "text": "La capture de test fournit un benchmark reproductible : exécutez le test de biais sur Vulkan et comparez les compteurs de différences de pixels par ligne au tableau dans la pull request. Les résultats OpenGL correspondaient déjà et restent inchangés. Aucun autre backend n'est mentionné, donc le correctif se limite à Vulkan et à l'enroulement de valeurs partagé. Un travail futur pourrait examiner les 252 différences résiduelles, mais elles sont en dehors des deux bugs traités ici."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-renderer-fixes-region-clip-modes",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K corrige les modes de découpage de région pour correspondre au comportement matériel de la PlayStation Vita",
+  "summary": "L'émulateur implémente désormais correctement les modes SCE_GXM_REGION_CLIP_ALL et SCE_GXM_REGION_CLIP_INSIDE en les traitant de manière identique au mode OUTSIDE, résolvant des différences de rendu mesurées à plus de 230 000 pixels dans les captures de test.",
+  "heroAlt": "Console portable PlayStation Vita affichant l'écran d'accueil sur un écran OLED",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "émulateur PlayStation Vita",
+    "renderer",
+    "moteur de rendu",
+    "region clip",
+    "découpage de région",
+    "graphics accuracy",
+    "précision graphique",
+    "Vulkan"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4796",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Ce qui n'allait pas avec le découpage de région"
+    },
+    {
+      "type": "paragraph",
+      "text": "La gestion par Vita3K des modes de découpage de région de la PlayStation Vita divergeait du comportement matériel de deux manières. Le mode SCE_GXM_REGION_CLIP_ALL produisait un rectangle de ciseau vide, ce qui empêchait tout rendu, tandis que SCE_GXM_REGION_CLIP_INSIDE était un stub qui se rabattait par défaut sur un dessin sur l'ensemble du framebuffer. Les deux backends — Vulkan et OpenGL — présentaient ces bogues, ce qui signifiait que les jeux s'appuyant sur ces modes de découpage s'affichaient incorrectement ou pas du tout. La spécification matérielle indique que tout mode de découpage non-NONE doit restreindre le dessin à la région définie, alignée sur des tuiles entières."
+    },
+    {
+      "type": "heading",
+      "text": "Comment le correctif s'aligne sur le matériel"
+    },
+    {
+      "type": "paragraph",
+      "text": "La pull request unifie les trois modes de découpage actifs — ALL, OUTSIDE et INSIDE — afin qu'ils appliquent tous le même rectangle de ciseau aligné sur les tuiles, dérivé des coordonnées de sceGxmSetRegionClip. Dans le backend Vulkan, le cas INSIDE passe maintenant à l'implémentation OUTSIDE au lieu de journaliser un avertissement de stub et d'utiliser un ciseau couvrant tout le framebuffer. Le backend OpenGL regroupe de même ALL et INSIDE avec OUTSIDE. Les deux backends ajoutent également un bridage de sécurité : les dimensions du ciseau sont arrondies à zéro au minimum, et les coordonnées entrantes sont plafonnées à 4096 pour empêcher les surfaces surdimensionnées de casser le calcul."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur la précision du rendu des jeux"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les tests de rendu automatisés confirment l'amélioration. La capture render_vertex_snap, qui exerce les modes OUTSIDE, INSIDE et ALL avec trois régions distinctes, correspond maintenant pixel par pixel à une vraie PlayStation Vita sur Vulkan et OpenGL ; auparavant, plus de 234 000 pixels différaient. Le sous-cas INSIDE du test render_surface_partial produit également la sortie attendue. Vingt tests de rendu supplémentaires ne montrent aucune régression, indiquant que le changement est ciblé et ne perturbe pas les chemins de rendu non liés."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et travail restant"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les développeurs peuvent vérifier le correctif en exécutant la suite VitaAutotests, spécifiquement les tests render_vertex_snap et render_surface_partial, sur l'un ou l'autre backend graphique. La pull request note que render_surface_partial échoue encore sur ses autres sous-cas, correspondant au comportement préexistant de la branche master, donc ces échecs sont sans lien avec ce changement. Un travail futur pourrait examiner ces lacunes de test restantes, mais la logique de découpage de région reflète maintenant la sémantique matérielle documentée sur les deux backends de rendu."
+    }
+  ]
+}

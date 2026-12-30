@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-renderer-fixes-region-clip-modes",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K opravuje region clip módy tak, aby odpovídaly chování hardwaru PlayStation Vita",
+  "summary": "Emulátor nyní správně implementuje módy SCE_GXM_REGION_CLIP_ALL a SCE_GXM_REGION_CLIP_INSIDE tak, že je zachází identicky jako OUTSIDE mód, čímž řeší rozdíly v renderování měřené na více než 230 000 pixelech v testovacích zachycení.",
+  "heroAlt": "Ruční konzole PlayStation Vita zobrazující domovskou obrazovku na OLED displeji",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "emulátor PlayStation Vita",
+    "renderer",
+    "renderovač",
+    "region clip",
+    "region clip módy",
+    "graphics accuracy",
+    "přesnost grafiky",
+    "Vulkan"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4796",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co bylo špatně na region clippingu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Zpracování region clip módů PlayStation Vita v Vita3K se od chování hardwaru lišilo dvěma způsoby. Mód SCE_GXM_REGION_CLIP_ALL vytvářel prázdný scissor obdélník, což způsobilo, že se nic nevykreslilo, zatímco SCE_GXM_REGION_CLIP_INSIDE byl jen stub, který se výchozím nastavením vykresloval po celém framebufferu. Oba back-endy – Vulkan i OpenGL – projevovaly tyto chyby, což znamenalo, že hry spoléhající se na tyto clip móby by renderovaly nesprávně nebo vůbec. Hardwarová specifikace uvádí, že jakýkoli non-NONE clip mód by měl omezit vykreslování na definovanou oblast, zarovnanou na celé tiles."
+    },
+    {
+      "type": "heading",
+      "text": "Jak oprava odpovídá hardwaru"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request sjednotil tři aktivní clip módy – ALL, OUTSIDE a INSIDE – tak, aby všechny aplikovaly stejný tile-aligned scissor obdélník odvozený ze souřadnic sceGxmSetRegionClip. Ve Vulkan back-endu nyní INSIDE případ pokračuje k OUTSIDE implementaci místo logování stub varování a používání full-framebuffer scissoru. OpenGL back-end podobně seskupuje ALL a INSIDE s OUTSIDE. Oba back-endy také přidávají bezpečnostní clamping: scissor rozměry jsou zaokrouhleny dolů na nulu a příchozí souřadnice jsou oříznuty na 4096, aby se předešlo tomu, že příliš velké povrchy by rozbily výpočet."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na přesnost renderování her"
+    },
+    {
+      "type": "paragraph",
+      "text": "Automatizované render testy potvrzují zlepšení. Zachycení render_vertex_snap, které testuje OUTSIDE, INSIDE a ALL módy se třemi odlišnými oblastmi, nyní odpovídá skutečné PlayStation Vita pixel-za-pixelem na Vulkanu i OpenGL; dříve se lišilo více než 234 000 pixelů. INSIDE sub-case testu render_surface_partial také produkuje očekávaný výstup. Dvacet dalších render testů neukazuje žádné regrese, což naznačuje, že změna je cílená a neruší nesouvisející renderovací cesty."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a zbývající práce"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vývojáři mohou ověřit opravu spuštěním sady VitaAutotests, konkrétně testů render_vertex_snap a render_surface_partial, na kterémkoli grafickém back-endu. Pull request poznamenává, že render_surface_partial stále selže u svých ostatních sub-cases, což odpovídá předchozímu chování master branch, takže tyto selhání nesouvisí s touto změnou. Budoucí práce může vyšetřit ty zbývající testovací mezery, ale region clip logika sama nyní odráží zdokumentovanou hardwarovou semantiku napříč oběma renderovacími back-endy."
+    }
+  ]
+}

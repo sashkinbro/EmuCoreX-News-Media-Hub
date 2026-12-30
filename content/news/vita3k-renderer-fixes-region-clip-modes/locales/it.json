@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-renderer-fixes-region-clip-modes",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K corregge le modalità di region clip per corrispondere al comportamento hardware di PlayStation Vita",
+  "summary": "L'emulatore ora implementa correttamente le modalità SCE_GXM_REGION_CLIP_ALL e SCE_GXM_REGION_CLIP_INSIDE trattandole in modo identico alla modalità OUTSIDE, risolvendo differenze di rendering misurate in oltre 230.000 pixel nelle catture di test.",
+  "heroAlt": "Console portatile PlayStation Vita che mostra la schermata principale su display OLED",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "emulatore PlayStation Vita",
+    "renderer",
+    "region clip",
+    "ritaglio regione",
+    "graphics accuracy",
+    "accuratezza grafica",
+    "Vulkan",
+    "OpenGL"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "Pull request #4796 di Vita3K",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Cosa non andava nel ritaglio della regione"
+    },
+    {
+      "type": "paragraph",
+      "text": "La gestione delle modalità di region clip di PlayStation Vita da parte di Vita3K divergeva dal comportamento hardware in due modi. La modalità SCE_GXM_REGION_CLIP_ALL produceva un rettangolo di scissor vuoto, impedendo il rendering di qualsiasi cosa, mentre SCE_GXM_REGION_CLIP_INSIDE era uno stub che per impostazione predefinita disegnava sull'intero framebuffer. Entrambi i backend—Vulkan e OpenGL—presentavano questi bug, il che significava che i giochi che si basavano su queste modalità di clip avrebbero eseguito il rendering in modo errato o per nulla. La specifica hardware indica che qualsiasi modalità di clip diversa da NONE dovrebbe limitare il disegno alla regione definita, allineata a tile interi."
+    },
+    {
+      "type": "heading",
+      "text": "Come la correzione si allinea all'hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "La pull request unifica le tre modalità di clip attive—ALL, OUTSIDE e INSIDE—in modo che tutte applichino lo stesso rettangolo di scissor allineato ai tile derivato dalle coordinate di sceGxmSetRegionClip. Nel backend Vulkan, il caso INSIDE ora passa all'implementazione OUTSIDE invece di registrare un avviso di stub e utilizzare uno scissor a framebuffer intero. Il backend OpenGL raggruppa similmente ALL e INSIDE con OUTSIDE. Entrambi i backend aggiungono anche un clamping di sicurezza: le dimensioni dello scissor hanno un minimo a zero, e le coordinate in ingresso sono limitate a 4096 per evitare che superfici sovradimensionate interrompano il calcolo."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto sull'accuratezza del rendering dei giochi"
+    },
+    {
+      "type": "paragraph",
+      "text": "I test di rendering automatizzati confermano il miglioramento. La cattura render_vertex_snap, che esercita le modalità OUTSIDE, INSIDE e ALL con tre regioni distinte, ora corrisponde pixel per pixel a una vera PlayStation Vita sia su Vulkan che su OpenGL; in precedenza oltre 234.000 pixel differivano. Anche il sotto-caso INSIDE del test render_surface_partial produce l'output atteso. Venti test di rendering aggiuntivi non mostrano regressioni, indicando che la modifica è mirata e non disturba percorsi di rendering non correlati."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e lavoro rimanente"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gli sviluppatori possono verificare la correzione eseguendo la suite VitaAutotests, in particolare i test render_vertex_snap e render_surface_partial, su uno dei due backend grafici. La pull request nota che render_surface_partial fallisce ancora sui suoi altri sotto-casi, corrispondendo al comportamento preesistente del branch master, quindi quei fallimenti non sono correlati a questa modifica. Lavori futuri potrebbero indagare quei rimanenti gap nei test, ma la logica di region clip ora riflette la semantica hardware documentata su entrambi i backend di rendering."
+    }
+  ]
+}

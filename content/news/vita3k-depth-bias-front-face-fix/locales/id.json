@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-depth-bias-front-face-fix",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Memperbaiki Penanganan Depth Bias untuk Front Faces dan Presisi 5-Bit",
+  "summary": "Pull request yang digabungkan memperbaiki dua bug depth bias: back-face bias tidak lagi menimpa front-face bias di Vulkan, dan nilai bias sekarang membungkus ke presisi signed 5-bit yang digunakan perangkat keras PlayStation Vita.",
+  "heroAlt": "Konsol PlayStation Vita tergeletak di meja dengan layarnya menampilkan menu game",
+  "searchKeywords": [
+    "Vita3K",
+    "depth bias",
+    "Vulkan",
+    "rendering accuracy",
+    "PlayStation Vita emulation",
+    "presisi rendering",
+    "emulasi PlayStation Vita"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4795",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Apa yang Salah dengan Depth Bias"
+    },
+    {
+      "type": "paragraph",
+      "text": "PlayStation Vita mengekspos fungsi terpisah untuk depth bias front dan back face, tetapi host graphics API hanya menyimpan satu nilai bias yang digunakan untuk front faces. Di backend Vulkan Vita3K, back-face bias ditulis ke context record yang sama dengan front-face bias. Saat render pass baru dimulai, Vulkan membaca record tersebut dan menerapkan back-face bias sebagai gantinya, merusak depth offset untuk semua draw calls berikutnya. Regresi ini muncul setelah pemanggilan apa pun ke sceGxmSetBackDepthBias atau setelah eksekusi command list, yang mengirim front bias lalu back bias secara berurutan. OpenGL tidak terpengaruh karena tidak membaca record yang disimpan."
+    },
+    {
+      "type": "heading",
+      "text": "Bagaimana Perbaikan Mengembalikan Perilaku yang Benar"
+    },
+    {
+      "type": "paragraph",
+      "text": "Patch menambahkan guard sehingga hanya front-face bias yang memperbarui context record; back-face bias diterima tetapi dibuang untuk host state. Ia juga mengimplementasikan presisi signed 5-bit Vita: setiap komponen bias (factor dan units) dimasking ke 5 bit, di mana 16 mewakili -16 dan 256 membungkus ke 0. Sebuah lambda kecil melakukan wrap dengan menggeser nilai ke signed 8-bit integer dan kembali. Kedua perubahan berada di depth_bias command handler di state_set.cpp, hanya menyentuh path Vulkan dan persiapan nilai yang dibagi oleh kedua backend."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada Pemain dan Kompatibilitas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Suite VitaAutotests render_depth_precision mencakup bias capture yang menguji setiap ukuran bias. Sebelum perbaikan, Vulkan menunjukkan 20.254 perbedaan piksel versus Vita asli; setelah perbaikan jumlah turun menjadi 252, dengan ketidaksesuaian yang tersisa terbatas pada baris yang tidak terpengaruh oleh perubahan. Game yang mengandalkan depth bias untuk shadow mapping, decal rendering, atau pengurutan polygon coplanar kini akan menampilkan depth offset yang benar di Vulkan, menghilangkan artefak flickering atau z-fighting yang sebelumnya muncul ketika back-face bias disetel."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Ruang Lingkup yang Tersisa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Test capture menyediakan benchmark yang dapat direproduksi: jalankan bias test di Vulkan dan bandingkan jumlah perbedaan piksel per baris dengan tabel di pull request. Hasil OpenGL sudah cocok dan tetap tidak berubah. Tidak ada backend lain yang disebutkan, jadi perbaikan dicakup ke Vulkan dan shared value wrapping. Pekerjaan masa depan bisa menyelidiki 252 perbedaan residual, tetapi mereka berada di luar dua bug yang ditangani di sini."
+    }
+  ]
+}

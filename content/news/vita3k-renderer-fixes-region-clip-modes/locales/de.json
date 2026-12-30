@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-renderer-fixes-region-clip-modes",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K korrigiert Region-Clip-Modi, um PlayStation-Vita-Hardware-Verhalten zu entsprechen",
+  "summary": "Der Emulator implementiert nun die Modi SCE_GXM_REGION_CLIP_ALL und SCE_GXM_REGION_CLIP_INSIDE korrekt, indem er sie identisch zum OUTSIDE-Modus behandelt, wodurch Rendering-Unterschiede von über 230.000 Pixeln in Test-Aufnahmen behoben werden.",
+  "heroAlt": "PlayStation-Vita-Handheld-Konsole zeigt Startbildschirm auf OLED-Display",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "PlayStation-Vita-Emulator",
+    "renderer",
+    "Renderer",
+    "region clip",
+    "Regionen-Clipping",
+    "graphics accuracy",
+    "Grafikgenauigkeit",
+    "Vulkan"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Vita3K Pull Request #4796",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Was bei Region-Clipping falsch war"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3Ks Behandlung der Region-Clip-Modi der PlayStation Vita wich in zwei Punkten vom Hardware-Verhalten ab. Der Modus SCE_GXM_REGION_CLIP_ALL erzeugte ein leeres Scheren-Rechteck, wodurch nichts gerendert wurde, während SCE_GXM_REGION_CLIP_INSIDE ein Stub war, der standardmäßig über den gesamten Framebuffer zeichnete. Beide Backends – Vulkan und OpenGL – wiesen diese Fehler auf, sodass Spiele, die auf diese Clip-Modi angewiesen waren, fehlerhaft oder gar nicht gerendert wurden. Die Hardwarespezifikation besagt, dass jeder Nicht-NONE-Clip-Modus das Zeichnen auf den definierten Bereich beschränken sollte, ausgerichtet auf ganze Kacheln."
+    },
+    {
+      "type": "heading",
+      "text": "Wie der Fix mit der Hardware übereinstimmt"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Pull Request vereint die drei aktiven Clip-Modi – ALL, OUTSIDE und INSIDE –, sodass sie alle das gleiche kachelausgerichtete Scheren-Rechteck anwenden, das aus den sceGxmSetRegionClip-Koordinaten abgeleitet wird. Im Vulkan-Backend fällt der INSIDE-Fall nun zur OUTSIDE-Implementierung durch, anstatt eine Stub-Warnung zu protokollieren und ein Full-Framebuffer-Scheren-Rechteck zu verwenden. Der OpenGL-Backend gruppiert ALL und INSIDE ähnlich mit OUTSIDE. Beide Backends fügen zudem Sicherheitsbegrenzungen hinzu: Scheren-Dimensionen werden auf null begrenzt, und eingehende Koordinaten werden auf 4096 begrenzt, um zu verhindern, dass übergroße Flächen die Berechnung stören."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf die Rendering-Genauigkeit von Spielen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Automatisierte Render-Tests bestätigen die Verbesserung. Die render_vertex_snap-Aufnahme, die die Modi OUTSIDE, INSIDE und ALL mit drei unterschiedlichen Regionen testet, stimmt nun pixelgenau mit einer echten PlayStation Vita auf sowohl Vulkan als auch OpenGL überein; zuvor unterschieden sich über 234.000 Pixel. Der INSIDE-Teilfall des render_surface_partial-Tests erzeugt ebenfalls die erwartete Ausgabe. Zwanzig weitere Render-Tests zeigen keine Regressionen, was darauf hindeutet, dass die Änderung gezielt ist und unverwandte Rendering-Pfade nicht stört."
+    },
+    {
+      "type": "heading",
+      "text": "Verifizierung und verbleibende Arbeit"
+    },
+    {
+      "type": "paragraph",
+      "text": "Entwickler können den Fix verifizieren, indem sie die VitaAutotests-Suite ausführen, speziell die Tests render_vertex_snap und render_surface_partial, auf einem der Grafik-Backends. Der Pull Request merkt an, dass render_surface_partial bei seinen anderen Teilfällen weiterhin fehlschlägt, was dem vorliegenden Master-Branch-Verhalten entspricht, sodass diese Fehlschläge nichts mit dieser Änderung zu tun haben. Zukünftige Arbeit könnte diese verbleibenden Testlücken untersuchen, aber die Region-Clip-Logik selbst spiegelt nun die dokumentierte Hardware-Semantik auf beiden Rendering-Backends wider."
+    }
+  ]
+}

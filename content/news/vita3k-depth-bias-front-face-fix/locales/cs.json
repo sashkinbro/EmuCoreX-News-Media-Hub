@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-depth-bias-front-face-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K opravuje zpracování depth bias pro přední plochy a 5bitovou přesnost",
+  "summary": "Sloučený pull request opravuje dvě chyby depth bias: back-face bias již nepřepisuje front-face bias na Vulkanu, a hodnoty biasu nyní obalují do 5bitové znaménkové přesnosti, kterou používá hardware PlayStation Vita.",
+  "heroAlt": "Konzole PlayStation Vita ležící na stole s obrazovkou zobrazující herní menu",
+  "searchKeywords": [
+    "Vita3K",
+    "depth bias",
+    "hloubkový posun",
+    "Vulkan",
+    "rendering accuracy",
+    "přesnost vykreslování",
+    "PlayStation Vita emulation",
+    "emulace PlayStation Vita"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4795",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co bylo špatně na depth bias"
+    },
+    {
+      "type": "paragraph",
+      "text": "PlayStation Vita zveřejňuje samostatné funkce pro depth bias předních a zadních ploch, ale hostitelské grafické API ukládá pouze jednu hodnotu biasu používanou pro přední plochy. Ve Vulkan backendu Vita3K byl back-face bias zapsán do stejného kontextového záznamu jako front-face bias. Když začal nový render pass, Vulkan četl tento záznam a aplikoval back-face bias místo toho, čímž poškodil depth offset pro všechny následné draw volání. Tato regrese se projevila po jakémkoli volání sceGxmSetBackDepthBias nebo po provedení command listu, který posílá front bias a pak back bias v sekvenci. OpenGL nebyl ovlivněn, protože nečte uložený záznam."
+    },
+    {
+      "type": "heading",
+      "text": "Jak oprava obnovuje správné chování"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oprava přidává ochranu, aby pouze front-face bias aktualizoval kontextový záznam; back-face bias je přijat, ale pro hostitelský stav ignorován. Také implementuje Vitina 5bitovou znaménkovou přesnost: každá komponenta biasu (factor a units) je maskována na 5 bitů, kde 16 představuje -16 a 256 se obalí na 0. Malá lambda provádí obalování posunem hodnoty do 8bitového znaménkového celého čísla a zpět. Obě změny se nacházejí v depth_bias command handleru v state_set.cpp, dotýkají se pouze Vulkan cesty a přípravy hodnot sdílené oběma backendy."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na hráče a kompatibilitu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sada VitaAutotests render_depth_precision obsahuje bias capture, který testuje každou velikost biasu. Před opravou Vulkan ukazoval 20 254 pixelových rozdílů oproti skutečné Vitě; po opravě počet klesá na 252, přičemž zbývající neshody jsou omezeny na řádky neovlivněné změnami. Hry, které spoléhají na depth bias pro shadow mapping, decal rendering nebo řazení koplanárních polygonů, nyní budou na Vulkanu exhibovat správné depth offsety, čímž eliminují záblesky nebo z-fighting artefakty, které se dříve objevovaly při nastavení back-face biasu."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikace a zbývající rozsah"
+    },
+    {
+      "type": "paragraph",
+      "text": "Testovací capture poskytuje reprodukovatelný benchmark: spusťte bias test na Vulkanu a porovnejte počty pixelových rozdílů po řádcích s tabulkou v pull requestu. OpenGL výsledky již dříve odpovídaly a zůstávají beze změny. Žádné další backendu nejsou zmíněny, takže oprava je zaměřena na Vulkan a sdílené obalování hodnot. Budoucí práce by mohla prozkoumat 252 zbývajících rozdílů, ale ty spadají mimo dva zde adresované chyby."
+    }
+  ]
+}

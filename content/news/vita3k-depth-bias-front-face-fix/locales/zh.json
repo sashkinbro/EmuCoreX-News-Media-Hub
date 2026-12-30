@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-depth-bias-front-face-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K 修复正面深度偏差处理和 5 位精度问题",
+  "summary": "一个已合并的拉取请求修复了两个深度偏差错误：在 Vulkan 上，背面偏差不再覆盖正面偏差，且偏差值现在会按 PlayStation Vita 硬件使用的 5 位有符号精度进行环绕。",
+  "heroAlt": "放在桌子上的 PlayStation Vita 主机，屏幕显示游戏菜单",
+  "searchKeywords": [
+    "Vita3K",
+    "depth bias (深度偏差)",
+    "Vulkan",
+    "rendering accuracy (渲染精度)",
+    "PlayStation Vita emulation (PlayStation Vita 模拟)"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 拉取请求 #4795",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "深度偏差存在什么问题"
+    },
+    {
+      "type": "paragraph",
+      "text": "PlayStation Vita 提供了分别用于正面和背面深度偏差的函数，但宿主图形 API 仅存储一个用于正面的偏差值。在 Vita3K 的 Vulkan 后端中，背面偏差被写入了与正面偏差相同的上下文记录。当新的渲染通道开始时，Vulkan 读取该记录并应用了背面偏差，导致所有后续绘制调用的深度偏移损坏。此回归在任何对 sceGxmSetBackDepthBias 的调用后或命令列表执行后出现，后者按顺序发送正面偏差再背面偏差。OpenGL 未受影响，因为它不读取存储的记录。"
+    },
+    {
+      "type": "heading",
+      "text": "修复如何恢复正确行为"
+    },
+    {
+      "type": "paragraph",
+      "text": "该补丁添加了一个保护，使得只有正面偏差更新上下文记录；背面偏差被接受但丢弃不用于宿主状态。它还实现了 Vita 的 5 位有符号精度：每个偏差分量（因子和单位）被掩码为 5 位，其中 16 表示 -16，256 环绕为 0。一个小型 lambda 通过将值转入 8 位有符号整数再转回以执行环绕。这两项更改均位于 state_set.cpp 中的 depth_bias 命令处理程序内，仅涉及 Vulkan 路径和两个后端共享的值准备代码。"
+    },
+    {
+      "type": "heading",
+      "text": "对玩家和兼容性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "VitaAutotests render_depth_precision 套件包含一个偏差捕获测试，涵盖所有偏差大小。修复前，Vulkan 与真实 Vita 相比显示 20,254 个像素差异；修复后计数降至 252，剩余不匹配仅限于未受更改影响的行。依赖深度偏差进行阴影映射、贴花渲染或共面多边形排序的游戏现在将在 Vulkan 上表现出正确的深度偏移，消除了之前设置背面偏差时出现的闪烁或 Z-fighting 伪影。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与剩余范围"
+    },
+    {
+      "type": "paragraph",
+      "text": "该测试捕获提供了一个可复现的基准：在 Vulkan 上运行偏差测试，并将每行像素差异计数与拉取请求中的表格进行比较。OpenGL 结果早已匹配且保持不变。未提及其他后端，因此修复范围限于 Vulkan 和共享的值环绕。未来工作可调查这 252 个残留差异，但它们不在本次解决的两个错误范围内。"
+    }
+  ]
+}

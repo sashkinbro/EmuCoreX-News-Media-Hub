@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-renderer-fixes-region-clip-modes",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Memperbaiki Mode Region Clip agar Sesuai dengan Perilaku Hardware PlayStation Vita",
+  "summary": "Emulator kini mengimplementasikan mode SCE_GXM_REGION_CLIP_ALL dan SCE_GXM_REGION_CLIP_INSIDE dengan benar dengan memperlakukannya identik dengan mode OUTSIDE, menyelesaikan perbedaan rendering yang diukur lebih dari 230.000 piksel dalam tangkapan uji.",
+  "heroAlt": "Konsol genggam PlayStation Vita menampilkan layar utama di tampilan OLED",
+  "searchKeywords": [
+    "Vita3K",
+    "emulator PlayStation Vita",
+    "renderer",
+    "region clip",
+    "akurasi grafis",
+    "Vulkan",
+    "OpenGL"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Pull request Vita3K #4796",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Apa yang Salah dengan Region Clipping"
+    },
+    {
+      "type": "paragraph",
+      "text": "Penanganan Vita3K terhadap mode region clip PlayStation Vita menyimpang dari perilaku hardware dalam dua cara. Mode SCE_GXM_REGION_CLIP_ALL menghasilkan persegi panjang scissor kosong, menyebabkan tidak ada yang dirender, sedangkan SCE_GXM_REGION_CLIP_INSIDE hanyalah stub yang default ke menggambar di seluruh framebuffer. Kedua backend—Vulkan dan OpenGL—menunjukkan bug ini, artinya game yang mengandalkan mode clip tersebut akan dirender secara salah atau tidak sama sekali. Spesifikasi hardware menunjukkan bahwa mode clip non-NONE apa pun harus membatasi penggambaran ke region yang didefinisikan, selaras dengan tile utuh."
+    },
+    {
+      "type": "heading",
+      "text": "Bagaimana Perbaikan Selaras dengan Hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request menyatukan tiga mode clip aktif—ALL, OUTSIDE, dan INSIDE—sehingga semuanya menerapkan persegi panjang scissor yang selaras tile yang berasal dari koordinat sceGxmSetRegionClip. Di backend Vulkan, kasus INSIDE sekarang jatuh ke implementasi OUTSIDE alih-alih mencatat peringatan stub dan menggunakan scissor framebuffer penuh. Backend OpenGL juga mengelompokkan ALL dan INSIDE dengan OUTSIDE. Kedua backend juga menambahkan clamping keamanan: dimensi scissor dibulatkan ke bawah pada nol, dan koordinat masuk dibatasi pada 4096 untuk mencegah permukaan berukuran besar memecahkan perhitungan."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada Akurasi Rendering Game"
+    },
+    {
+      "type": "paragraph",
+      "text": "Uji render otomatis mengonfirmasi perbaikan. Tangkapan render_vertex_snap, yang menguji mode OUTSIDE, INSIDE, dan ALL dengan tiga region berbeda, kini cocok dengan PlayStation Vita asli piksel per piksel pada Vulkan dan OpenGL; sebelumnya lebih dari 234.000 piksel berbeda. Sub-kasus INSIDE dari uji render_surface_partial juga menghasilkan output yang diharapkan. Dua puluh uji render tambahan tidak menunjukkan regresi, menunjukkan perubahan ini terarah dan tidak mengganggu jalur rendering yang tidak terkait."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Pekerjaan Tersisa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pengembang dapat memverifikasi perbaikan dengan menjalankan suite VitaAutotests, khususnya uji render_vertex_snap dan render_surface_partial, pada backend grafis mana pun. Pull request mencatat bahwa render_surface_partial masih gagal pada sub-kasus lainnya, sesuai dengan perilaku cabang master yang sudah ada sebelumnya, sehingga kegagalan tersebut tidak terkait dengan perubahan ini. Pekerjaan masa depan mungkin menyelidiki kesenjangan uji yang tersisa, namun logika region clip itu sendiri kini mencerminkan semantik hardware yang terdokumentasi di kedua backend rendering."
+    }
+  ]
+}

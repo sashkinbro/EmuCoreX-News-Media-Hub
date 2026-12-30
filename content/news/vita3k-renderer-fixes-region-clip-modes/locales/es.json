@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-renderer-fixes-region-clip-modes",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K corrige los modos de recorte de región para igualar el comportamiento del hardware de PlayStation Vita",
+  "summary": "El emulador ahora implementa correctamente los modos SCE_GXM_REGION_CLIP_ALL y SCE_GXM_REGION_CLIP_INSIDE tratándolos de forma idéntica al modo OUTSIDE, resolviendo diferencias de renderizado medidas en más de 230,000 píxeles en capturas de prueba.",
+  "heroAlt": "Consola portátil PlayStation Vita mostrando la pantalla de inicio en una pantalla OLED",
+  "searchKeywords": [
+    "Vita3K",
+    "emulador PlayStation Vita",
+    "renderizador",
+    "recorte de región",
+    "precisión gráfica",
+    "Vulkan",
+    "OpenGL"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4796",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Qué estaba mal con el recorte de región"
+    },
+    {
+      "type": "paragraph",
+      "text": "El manejo de Vita3K de los modos de recorte de región de PlayStation Vita divergía del comportamiento del hardware en dos aspectos. El modo SCE_GXM_REGION_CLIP_ALL producía un rectángulo de tijera vacío, lo que impedía que se renderizara nada, mientras que SCE_GXM_REGION_CLIP_INSIDE era un stub que por defecto dibujaba en todo el framebuffer. Ambos backends —Vulkan y OpenGL— presentaban estos errores, lo que significaba que los juegos que dependían de estos modos de recorte se renderizaban incorrectamente o no lo hacían en absoluto. La especificación del hardware indica que cualquier modo de recorte distinto de NONE debe restringir el dibujo a la región definida, alineada a teselas completas."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo la corrección se alinea con el hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "La solicitud de extracción unifica los tres modos de recorte activos —ALL, OUTSIDE e INSIDE— para que todos apliquen el mismo rectángulo de tijera alineado a teselas derivado de las coordenadas de sceGxmSetRegionClip. En el backend de Vulkan, el caso INSIDE ahora pasa a la implementación de OUTSIDE en lugar de registrar una advertencia de stub y usar un tijera de framebuffer completo. El backend de OpenGL agrupa de forma similar ALL e INSIDE con OUTSIDE. Ambos backends también añaden sujeción de seguridad: las dimensiones del tijera se limitan a cero como mínimo, y las coordenadas entrantes se limitan a 4096 para evitar que superficies sobredimensionadas rompan el cálculo."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en la precisión del renderizado de juegos"
+    },
+    {
+      "type": "paragraph",
+      "text": "Las pruebas de renderizado automatizadas confirman la mejora. La captura render_vertex_snap, que ejercita los modos OUTSIDE, INSIDE y ALL con tres regiones distintas, ahora coincide píxel a píxel con una PlayStation Vita real tanto en Vulkan como en OpenGL; anteriormente diferían más de 234,000 píxeles. El subcaso INSIDE de la prueba render_surface_partial también produce la salida esperada. Veinte pruebas de renderizado adicionales no muestran regresiones, lo que indica que el cambio es específico y no perturba rutas de renderizado no relacionadas."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y trabajo restante"
+    },
+    {
+      "type": "paragraph",
+      "text": "Los desarrolladores pueden verificar la corrección ejecutando la suite VitaAutotests, específicamente las pruebas render_vertex_snap y render_surface_partial, en cualquiera de los backends gráficos. La solicitud de extracción señala que render_surface_partial aún falla en sus otros subcasos, coincidiendo con el comportamiento preexistente de la rama master, por lo que esos fallos no están relacionados con este cambio. El trabajo futuro puede investigar esos huecos de prueba restantes, pero la lógica de recorte de región en sí ahora refleja la semántica de hardware documentada en ambos backends de renderizado."
+    }
+  ]
+}

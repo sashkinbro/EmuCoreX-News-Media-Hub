@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-depth-bias-front-face-fix",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Corrige Tratamento de Viés de Profundidade para Faces Frontais e Precisão de 5 Bits",
+  "summary": "Um pull request mesclado corrige dois bugs de viés de profundidade: o viés de face traseira não sobrescreve mais o viés de face frontal no Vulkan, e os valores de viés agora fazem wrap para a precisão assinada de 5 bits que o hardware do PlayStation Vita usa.",
+  "heroAlt": "Console PlayStation Vita sobre uma mesa com a tela mostrando um menu de jogo",
+  "searchKeywords": [
+    "Vita3K",
+    "viés de profundidade",
+    "depth bias",
+    "Vulkan",
+    "precisão de renderização",
+    "rendering accuracy",
+    "emulação de PlayStation Vita",
+    "PlayStation Vita emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4795",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "O que estava errado com o viés de profundidade"
+    },
+    {
+      "type": "paragraph",
+      "text": "O PlayStation Vita expõe funções separadas para viés de profundidade de faces frontal e traseira, mas a API gráfica do host armazena apenas um único valor de viés usado para faces frontais. No backend Vulkan do Vita3K, o viés de face traseira era gravado no mesmo registro de contexto do viés de face frontal. Quando um novo render pass começava, o Vulkan lia esse registro e aplicava o viés de face traseira em vez disso, corrompendo o deslocamento de profundidade para todas as chamadas de desenho subsequentes. Essa regressão aparecia após qualquer chamada para sceGxmSetBackDepthBias ou após a execução de lista de comandos, que envia o viés frontal e depois o viés traseiro em sequência. O OpenGL não foi afetado porque não lê o registro armazenado."
+    },
+    {
+      "type": "heading",
+      "text": "Como a correção restaura o comportamento correto"
+    },
+    {
+      "type": "paragraph",
+      "text": "O patch adiciona uma proteção para que apenas o viés de face frontal atualize o registro de contexto; o viés de face traseira é aceito, mas descartado para o estado do host. Ele também implementa a precisão assinada de 5 bits do Vita: cada componente de viés (fator e unidades) é mascarado para 5 bits, onde 16 representa -16 e 256 faz wrap para 0. Um pequeno lambda realiza o wrap deslocando o valor para um inteiro assinado de 8 bits e de volta. Ambas as mudanças estão no manipulador de comando depth_bias em state_set.cpp, afetando apenas o caminho do Vulkan e a preparação de valores compartilhada por ambos os backends."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto para jogadores e compatibilidade"
+    },
+    {
+      "type": "paragraph",
+      "text": "A suíte render_depth_precision do VitaAutotests inclui uma captura de viés que exercita todos os tamanhos de viés. Antes da correção, o Vulkan mostrava 20.254 diferenças de pixels em relação a um Vita real; após a correção, a contagem cai para 252, com as discrepâncias restantes confinadas a linhas não afetadas pelas mudanças. Jogos que dependem de viés de profundidade para mapeamento de sombras, renderização de decalques ou ordenação de polígonos coplanares agora exibirão deslocamentos de profundidade corretos no Vulkan, eliminando artefatos de flickering ou z-fighting que apareciam anteriormente quando o viés de face traseira era definido."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e escopo restante"
+    },
+    {
+      "type": "paragraph",
+      "text": "A captura de teste fornece um benchmark reproduzível: execute o teste de viés no Vulkan e compare as contagens de diferença de pixels por linha com a tabela no pull request. Os resultados do OpenGL já correspondiam e permanecem inalterados. Nenhum outro backend é mencionado, então a correção tem escopo no Vulkan e no wrap de valor compartilhado. Trabalhos futuros poderiam investigar as 252 diferenças residuais, mas elas estão fora dos dois bugs abordados aqui."
+    }
+  ]
+}

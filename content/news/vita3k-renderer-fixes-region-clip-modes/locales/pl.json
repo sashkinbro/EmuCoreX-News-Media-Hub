@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-renderer-fixes-region-clip-modes",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K naprawia tryby przycinania regionów, aby odpowiadały zachowaniu sprzętowemu PlayStation Vita",
+  "summary": "Emulator teraz poprawnie implementuje tryby SCE_GXM_REGION_CLIP_ALL i SCE_GXM_REGION_CLIP_INSIDE, traktując je identycznie jak tryb OUTSIDE, eliminując różnice w renderowaniu zmierzone na ponad 230 000 pikseli w przechwyceniach testowych.",
+  "heroAlt": "Konsola przenośna PlayStation Vita wyświetlająca ekran główny na wyświetlaczu OLED",
+  "searchKeywords": [
+    "Vita3K",
+    "emulator PlayStation Vita",
+    "renderowanie",
+    "przycinanie regionów",
+    "dokładność graficzna",
+    "Vulkan",
+    "OpenGL"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4796",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co było nie tak z przycinaniem regionów"
+    },
+    {
+      "type": "paragraph",
+      "text": "Obsługa trybów przycinania regionów PlayStation Vita przez Vita3K odbiegała od zachowania sprzętowego w dwa sposoby. Tryb SCE_GXM_REGION_CLIP_ALL generował pusty prostokąt przycinania (scissor), co powodowało brak renderowania, podczas gdy SCE_GXM_REGION_CLIP_INSIDE był tylko szkieletem (stub), który domyślnie rysował na całym buforze ramki. Oba backendy – Vulkan i OpenGL – wykazywały te błędy, co oznaczało, że gry korzystające z tych trybów przycinania renderowały się niepoprawnie lub w ogóle. Specyfikacja sprzętowa wskazuje, że każdy tryb przycinania inny niż NONE powinien ograniczać rysowanie do zdefiniowanego regionu, wyrównanego do całych kafelków (tiles)."
+    },
+    {
+      "type": "heading",
+      "text": "Jak poprawka dopasowuje się do sprzętu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request ujednolica trzy aktywne tryby przycinania – ALL, OUTSIDE i INSIDE – tak, aby wszystkie stosowały ten sam prostokąt przycinania wyrównany do kafelków, wyznaczony na podstawie współrzędnych z sceGxmSetRegionClip. W backendzie Vulkan przypadek INSIDE teraz przechodzi do implementacji OUTSIDE zamiast logować ostrzeżenie o szkielecie i używać przycinania na całym buforze ramki. Backend OpenGL analogicznie grupuje ALL i INSIDE z OUTSIDE. Oba backendy dodają też bezpieczne ograniczanie: wymiary przycinania są obcinane do zera od dołu, a przychodzące współrzędne ograniczane do 4096, aby zapobiec uszkodzeniu obliczeń przez zbyt duże powierzchnie."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na dokładność renderowania gier"
+    },
+    {
+      "type": "paragraph",
+      "text": "Zautomatyzowane testy renderowania potwierdzają poprawę. Przechwycenie render_vertex_snap, które testuje tryby OUTSIDE, INSIDE i ALL z trzema różnymi regionami, teraz idealnie pokrywa się piksel po pikselu z prawdziwą PlayStation Vita na obu backendach Vulkan i OpenGL; wcześniej różniło się ponad 234 000 pikseli. Podprzypadek INSIDE testu render_surface_partial również generuje oczekiwany wynik. Dwadzieścia dodatkowych testów renderowania nie wykazuje regresji, co wskazuje, że zmiana jest celowana i nie zakłóca niepowiązanych ścieżek renderowania."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i pozostała praca"
+    },
+    {
+      "type": "paragraph",
+      "text": "Programiści mogą zweryfikować poprawkę, uruchamiając pakiet VitaAutotests, w szczególności testy render_vertex_snap i render_surface_partial, na dowolnym backendzie graficznym. Pull request zaznacza, że render_surface_partial nadal nie przechodzi w swoich pozostałych podprzypadkach, co odpowiada zachowaniu wcześniejszej gałęzi master, więc te błędy nie są związane z tą zmianą. Przyszła praca może zbadać te pozostałe luki w testach, ale logika przycinania regionów od teraz odzwierciedla udokumentowaną semantykę sprzętową na obu backendach renderujących."
+    }
+  ]
+}

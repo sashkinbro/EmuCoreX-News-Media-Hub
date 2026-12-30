@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-depth-bias-front-face-fix",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K corregge la gestione del depth bias per le facce frontali e la precisione a 5 bit",
+  "summary": "Una pull request unita corregge due bug del depth bias: il bias delle facce posteriori non sovrascrive più il bias delle facce frontali su Vulkan, e i valori del bias ora si avvolgono alla precisione signed a 5 bit utilizzata dall'hardware PlayStation Vita.",
+  "heroAlt": "Console PlayStation Vita sdraiata su un tavolo con lo schermo che mostra un menu di gioco",
+  "searchKeywords": [
+    "Vita3K",
+    "depth bias",
+    "Vulkan",
+    "rendering accuracy",
+    "PlayStation Vita emulation",
+    "bias di profondità",
+    "precisione di rendering",
+    "emulazione PlayStation Vita"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "Pull request Vita3K #4795",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Cosa non andava con il depth bias"
+    },
+    {
+      "type": "paragraph",
+      "text": "La PlayStation Vita espone funzioni separate per il depth bias delle facce frontali e posteriori, ma l'API grafica host memorizza un solo valore di bias utilizzato per le facce frontali. Nel backend Vulkan di Vita3K, il bias delle facce posteriori veniva scritto nello stesso record di contesto del bias delle facce frontali. Quando iniziava un nuovo render pass, Vulkan leggeva quel record e applicava il bias delle facce posteriori, corrompendo l'offset di profondità per tutte le chiamate di disegno successive. Questa regressione appariva dopo qualsiasi chiamata a sceGxmSetBackDepthBias o dopo l'esecuzione di una command list, che invia il bias frontale poi quello posteriore in sequenza. OpenGL non era interessato perché non legge il record memorizzato."
+    },
+    {
+      "type": "heading",
+      "text": "Come la correzione ripristina il comportamento corretto"
+    },
+    {
+      "type": "paragraph",
+      "text": "La patch aggiunge una guardia in modo che solo il bias delle facce frontali aggiorni il record di contesto; il bias delle facce posteriori viene accettato ma scartato per lo stato host. Implementa anche la precisione signed a 5 bit della Vita: ogni componente del bias (factor e units) viene mascherato a 5 bit, dove 16 rappresenta -16 e 256 si avvolge a 0. Una piccola lambda esegue l'avvolgimento spostando il valore in un intero signed a 8 bit e ritorno. Entrambe le modifiche risiedono nel gestore del comando depth_bias in state_set.cpp, toccando solo il percorso Vulkan e la preparazione dei valori condivisa da entrambi i backend."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto su giocatori e compatibilità"
+    },
+    {
+      "type": "paragraph",
+      "text": "La suite render_depth_precision di VitaAutotests include una cattura del bias che esercita ogni dimensione del bias. Prima della correzione, Vulkan mostrava 20.254 differenze di pixel rispetto a una Vita reale; dopo la correzione il conteggio scende a 252, con i mismatch rimanenti confinati alle righe non interessate dalle modifiche. I giochi che si affidano al depth bias per shadow mapping, rendering di decal o ordinamento di poligoni complanari ora mostreranno offset di profondità corretti su Vulkan, eliminando artefatti di flickering o z-fighting che apparivano precedentemente quando era impostato il bias delle facce posteriori."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e ambito rimanente"
+    },
+    {
+      "type": "paragraph",
+      "text": "La cattura di test fornisce un benchmark riproducibile: esegui il test del bias su Vulkan e confronta i conteggi delle differenze di pixel per riga con la tabella nella pull request. I risultati OpenGL corrispondevano già e rimangono invariati. Non vengono menzionati altri backend, quindi la correzione è limitata a Vulkan e all'avvolgimento dei valori condiviso. Lavori futuri potrebbero indagare le 252 differenze residue, ma ricadono fuori dai due bug affrontati qui."
+    }
+  ]
+}

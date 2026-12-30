@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-depth-bias-front-face-fix",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K corrige el manejo del sesgo de profundidad para caras frontales y precisión de 5 bits",
+  "summary": "Una solicitud de extracción fusionada corrige dos errores de sesgo de profundidad: el sesgo de cara trasera ya no sobrescribe el sesgo de cara frontal en Vulkan, y los valores de sesgo ahora se ajustan a la precisión con signo de 5 bits que utiliza el hardware de PlayStation Vita.",
+  "heroAlt": "Consola PlayStation Vita sobre una mesa con su pantalla mostrando un menú de juego",
+  "searchKeywords": [
+    "Vita3K",
+    "sesgo de profundidad",
+    "depth bias",
+    "Vulkan",
+    "precisión de renderizado",
+    "rendering accuracy",
+    "emulación de PlayStation Vita",
+    "PlayStation Vita emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Solicitud de extracción #4795 de Vita3K",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Qué estaba mal con el sesgo de profundidad"
+    },
+    {
+      "type": "paragraph",
+      "text": "La PlayStation Vita expone funciones separadas para el sesgo de profundidad de caras frontales y traseras, pero la API gráfica del host solo almacena un único valor de sesgo utilizado para las caras frontales. En el backend Vulkan de Vita3K, el sesgo de cara trasera se escribía en el mismo registro de contexto que el sesgo de cara frontal. Cuando comenzaba un nuevo pase de renderizado, Vulkan leía ese registro y aplicaba el sesgo de cara trasera en su lugar, corrompiendo el desplazamiento de profundidad para todas las llamadas de dibujo subsiguientes. Esta regresión aparecía tras cualquier llamada a sceGxmSetBackDepthBias o tras la ejecución de la lista de comandos, que envía primero el sesgo frontal y luego el trasero en secuencia. OpenGL no se vio afectado porque no lee el registro almacenado."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo la corrección restaura el comportamiento correcto"
+    },
+    {
+      "type": "paragraph",
+      "text": "El parche añade una protección para que solo el sesgo de cara frontal actualice el registro de contexto; el sesgo de cara trasera se acepta pero se descarta para el estado del host. También implementa la precisión con signo de 5 bits de Vita: cada componente de sesgo (factor y unidades) se enmascara a 5 bits, donde 16 representa -16 y 256 se ajusta a 0. Una pequeña función lambda realiza el ajuste desplazando el valor a un entero con signo de 8 bits y viceversa. Ambos cambios residen en el manejador de comandos depth_bias en state_set.cpp, afectando solo la ruta de Vulkan y la preparación de valores compartida por ambos backends."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en jugadores y compatibilidad"
+    },
+    {
+      "type": "paragraph",
+      "text": "La suite render_depth_precision de VitaAutotests incluye una captura de sesgo que ejercita cada tamaño de sesgo. Antes de la corrección, Vulkan mostraba 20.254 diferencias de píxeles frente a una Vita real; tras la corrección, la cuenta baja a 252, con las discrepancias restantes confinadas a filas no afectadas por los cambios. Los juegos que dependen del sesgo de profundidad para mapeo de sombras, renderizado de calcomanías u ordenación de polígonos coplanares ahora exhibirán desplazamientos de profundidad correctos en Vulkan, eliminando los parpadeos o artefactos de z-fighting que aparecían anteriormente cuando se establecía el sesgo de cara trasera."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y alcance restante"
+    },
+    {
+      "type": "paragraph",
+      "text": "La captura de prueba proporciona un punto de referencia reproducible: ejecute la prueba de sesgo en Vulkan y compare los conteos de diferencias de píxeles por fila contra la tabla en la solicitud de extracción. Los resultados de OpenGL ya coincidían y permanecen sin cambios. No se mencionan otros backends, por lo que la corrección se limita a Vulkan y al ajuste de valores compartido. Trabajos futuros podrían investigar las 252 diferencias residuales, pero están fuera de los dos errores abordados aquí."
+    }
+  ]
+}

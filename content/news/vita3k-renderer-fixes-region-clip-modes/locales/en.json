@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-renderer-fixes-region-clip-modes",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Fixes Region Clip Modes to Match PlayStation Vita Hardware Behavior",
+  "summary": "The emulator now correctly implements SCE_GXM_REGION_CLIP_ALL and SCE_GXM_REGION_CLIP_INSIDE modes by treating them identically to OUTSIDE mode, resolving rendering differences measured at over 230,000 pixels in test captures.",
+  "heroAlt": "PlayStation Vita handheld console showing home screen on OLED display",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "renderer",
+    "region clip",
+    "graphics accuracy",
+    "Vulkan",
+    "OpenGL"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4796",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "What was wrong with region clipping"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K's handling of the PlayStation Vita's region clip modes diverged from hardware behavior in two ways. The SCE_GXM_REGION_CLIP_ALL mode produced an empty scissor rectangle, causing nothing to render, while SCE_GXM_REGION_CLIP_INSIDE was a stub that defaulted to drawing across the entire framebuffer. Both backends—Vulkan and OpenGL—exhibited these bugs, meaning games relying on these clip modes would render incorrectly or not at all. The hardware specification indicates that any non-NONE clip mode should restrict drawing to the defined region, aligned to whole tiles."
+    },
+    {
+      "type": "heading",
+      "text": "How the fix aligns with hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "The pull request unifies the three active clip modes—ALL, OUTSIDE, and INSIDE—so they all apply the same tile-aligned scissor rectangle derived from sceGxmSetRegionClip coordinates. In the Vulkan backend, the INSIDE case now falls through to the OUTSIDE implementation instead of logging a stub warning and using a full-framebuffer scissor. The OpenGL backend similarly groups ALL and INSIDE with OUTSIDE. Both backends also add safety clamping: scissor dimensions are floored at zero, and incoming coordinates are capped at 4096 to prevent oversized surfaces from breaking the calculation."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on game rendering accuracy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Automated render tests confirm the improvement. The render_vertex_snap capture, which exercises OUTSIDE, INSIDE, and ALL modes with three distinct regions, now matches a real PlayStation Vita pixel-for-pixel on both Vulkan and OpenGL; previously over 234,000 pixels differed. The render_surface_partial test's INSIDE sub-case also produces the expected output. Twenty additional render tests show no regressions, indicating the change is targeted and does not disturb unrelated rendering paths."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and remaining work"
+    },
+    {
+      "type": "paragraph",
+      "text": "Developers can verify the fix by running the VitaAutotests suite, specifically the render_vertex_snap and render_surface_partial tests, on either graphics backend. The pull request notes that render_surface_partial still fails on its other sub-cases, matching the pre-existing master branch behavior, so those failures are unrelated to this change. Future work may investigate those remaining test gaps, but the region clip logic itself now reflects documented hardware semantics across both rendering backends."
+    }
+  ]
+}

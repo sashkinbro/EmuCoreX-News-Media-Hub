@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-renderer-fixes-region-clip-modes",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Corrige Modos de Recorte de Região para Correspondentes ao Comportamento do Hardware PlayStation Vita",
+  "summary": "O emulador agora implementa corretamente os modos SCE_GXM_REGION_CLIP_ALL e SCE_GXM_REGION_CLIP_INSIDE tratando-os de forma idêntica ao modo OUTSIDE, resolvendo diferenças de renderização medidas em mais de 230.000 pixels em capturas de teste.",
+  "heroAlt": "Console portátil PlayStation Vita exibindo tela inicial em display OLED",
+  "searchKeywords": [
+    "Vita3K",
+    "emulador PlayStation Vita",
+    "renderizador",
+    "recorte de região",
+    "precisão gráfica",
+    "Vulkan",
+    "OpenGL",
+    "recorte de região",
+    "precisão de gráficos"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Pull request #4796 do Vita3K",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "O que estava errado com o recorte de região"
+    },
+    {
+      "type": "paragraph",
+      "text": "O tratamento dos modos de recorte de região do PlayStation Vita pelo Vita3K divergiu do comportamento do hardware de duas maneiras. O modo SCE_GXM_REGION_CLIP_ALL produzia um retângulo de tesoura vazio, fazendo com que nada fosse renderizado, enquanto SCE_GXM_REGION_CLIP_INSIDE era um stub que usava como padrão o desenho em todo o framebuffer. Ambos os backends — Vulkan e OpenGL — exibiam esses bugs, significando que jogos que dependiam desses modos de recorte renderizariam incorretamente ou não renderizariam de forma alguma. A especificação do hardware indica que qualquer modo de recorte diferente de NONE deve restringir o desenho à região definida, alinhada a tiles inteiros."
+    },
+    {
+      "type": "heading",
+      "text": "Como o fix alinha com o hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "O pull request unifica os três modos de recorte ativos — ALL, OUTSIDE e INSIDE — para que todos apliquem o mesmo retângulo de tesoura alinhado a tiles derivado das coordenadas de sceGxmSetRegionClip. No backend Vulkan, o caso INSIDE agora cai para a implementação OUTSIDE em vez de registrar um aviso de stub e usar um tesoura de framebuffer completo. O backend OpenGL agrupa similarmente ALL e INSIDE com OUTSIDE. Ambos os backends também adicionam fixação de segurança: as dimensões do tesoura têm piso em zero, e as coordenadas de entrada são limitadas a 4096 para evitar que superfícies superdimensionadas quebrem o cálculo."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto na precisão de renderização de jogos"
+    },
+    {
+      "type": "paragraph",
+      "text": "Testes de renderização automatizados confirmam a melhoria. A captura render_vertex_snap, que exercita os modos OUTSIDE, INSIDE e ALL com três regiões distintas, agora corresponde a um PlayStation Vita real pixel a pixel tanto no Vulkan quanto no OpenGL; anteriormente mais de 234.000 pixels diferiam. O sub-caso INSIDE do teste render_surface_partial também produz a saída esperada. Vinte testes de renderização adicionais não mostram regressões, indicando que a mudança é direcionada e não perturba caminhos de renderização não relacionados."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e trabalho restante"
+    },
+    {
+      "type": "paragraph",
+      "text": "Desenvolvedores podem verificar o fix executando a suíte VitaAutotests, especificamente os testes render_vertex_snap e render_surface_partial, em qualquer backend gráfico. O pull request observa que render_surface_partial ainda falha em seus outros sub-casos, correspondendo ao comportamento pré-existente do branch master, então essas falhas não estão relacionadas a esta mudança. Trabalho futuro pode investigar essas lacunas de teste restantes, mas a lógica de recorte de região agora reflete a semântica de hardware documentada em ambos os backends de renderização."
+    }
+  ]
+}

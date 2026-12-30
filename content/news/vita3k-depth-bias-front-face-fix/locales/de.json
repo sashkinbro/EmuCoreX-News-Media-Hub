@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-depth-bias-front-face-fix",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K behebt Depth-Bias-Handling für Front-Faces und 5-Bit-Präzision",
+  "summary": "Ein zusammengeführter Pull Request korrigiert zwei Depth-Bias-Fehler: Back-Face-Bias überschreibt auf Vulkan nicht mehr den Front-Face-Bias, und Bias-Werte werden nun auf die 5-Bit-signierte Präzision gewrappt, die die PlayStation-Vita-Hardware verwendet.",
+  "heroAlt": "PlayStation-Vita-Konsole liegt auf einem Tisch, deren Bildschirm ein Spielmenü anzeigt",
+  "searchKeywords": [
+    "Vita3K",
+    "depth bias",
+    "Depth Bias",
+    "Vulkan",
+    "rendering accuracy",
+    "Rendering-Genauigkeit",
+    "PlayStation Vita emulation",
+    "PlayStation-Vita-Emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Vita3K Pull Request #4795",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Was beim Depth Bias falsch war"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die PlayStation Vita stellt separate Funktionen für Front-Face- und Back-Face-Depth-Bias bereit, aber die Host-Grafik-API speichert nur einen einzelnen Bias-Wert, der für Front-Faces verwendet wird. Im Vulkan-Backend von Vita3K wurde der Back-Face-Bias in denselben Kontextdatensatz geschrieben wie der Front-Face-Bias. Beim Start eines neuen Render Passes las Vulkan diesen Datensatz und wandte stattdessen den Back-Face-Bias an, was den Depth Offset für alle nachfolgenden Draw Calls verfälschte. Diese Regression trat nach jedem Aufruf von sceGxmSetBackDepthBias oder nach der Ausführung einer Command List auf, die Front Bias dann Back Bias in Sequenz sendet. OpenGL war unbeeinflusst, da es den gespeicherten Datensatz nicht liest."
+    },
+    {
+      "type": "heading",
+      "text": "Wie der Fix das korrekte Verhalten wiederherstellt"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Patch fügt eine Guard hinzu, sodass nur Front-Face-Bias den Kontextdatensatz aktualisiert; Back-Face-Bias wird akzeptiert, aber für den Host-State verworfen. Er implementiert zudem die 5-Bit-signierte Präzision der Vita: Jede Bias-Komponente (Factor und Units) wird auf 5 Bits maskiert, wobei 16 für -16 steht und 256 auf 0 gewrappt wird. Ein kleines Lambda führt den Wrap durch, indem der Wert in ein 8-Bit-signiertes Integer und zurück geschoben wird. Beide Änderungen befinden sich im depth_bias Command Handler in state_set.cpp und betreffen nur den Vulkan-Pfad und die gemeinsame Wertvorbereitung, die von beiden Backends genutzt wird."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Spieler und Kompatibilität"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die VitaAutotests render_depth_precision Suite enthält einen Bias Capture, der jede Bias-Größe testet. Vor dem Fix zeigte Vulkan 20.254 Pixelunterschiede gegenüber einer echten Vita; nach dem Fix sinkt die Anzahl auf 252, wobei die verbleibenden Mismatches auf Zeilen beschränkt sind, die von den Änderungen nicht betroffen sind. Spiele, die auf Depth Bias für Shadow Mapping, Decal Rendering oder Coplanar Polygon Sorting angewiesen sind, zeigen nun korrekte Depth Offsets auf Vulkan, wodurch Flackern oder Z-Fighting-Artefakte beseitigt werden, die zuvor auftraten, wenn Back-Face-Bias gesetzt war."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikation und verbleibender Umfang"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Test Capture bietet einen reproduzierbaren Benchmark: Führe den Bias-Test auf Vulkan aus und vergleiche die Pixelunterschiedsanzahlen pro Zeile mit der Tabelle im Pull Request. OpenGL-Ergebnisse stimmten bereits überein und bleiben unverändert. Keine anderen Backends werden erwähnt, daher ist der Fix auf Vulkan und das gemeinsame Value Wrapping beschränkt. Zukünftige Arbeit könnte die 252 residualen Unterschiede untersuchen, aber sie liegen außerhalb der beiden hier adressierten Bugs."
+    }
+  ]
+}

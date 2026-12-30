@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-renderer-fixes-region-clip-modes",
+  "locale": "ja",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K、リージョンクリップモードを修正しPlayStation Vita実機の挙動と一致",
+  "summary": "エミュレーターがSCE_GXM_REGION_CLIP_ALLおよびSCE_GXM_REGION_CLIP_INSIDEモードを正しく実装するようになり、これらをOUTSIDEモードと同一に扱うことで、テストキャプチャで230,000ピクセル以上測定されていたレンダリングの差異を解消しました。",
+  "heroAlt": "OLEDディスプレイにホーム画面を表示したPlayStation Vita携帯ゲーム機",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vitaエミュレーター",
+    "レンダラー",
+    "リージョンクリップ",
+    "グラフィックス精度",
+    "Vulkan",
+    "OpenGL",
+    "リージョンクリップモード",
+    "グラフィック精度"
+  ],
+  "categoryLabels": {
+    "emulation": "エミュレーション",
+    "graphics": "グラフィックス"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4796",
+    "implementation": "パッチとレビュー"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "リージョンクリッピングの問題点"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3KによるPlayStation Vitaのリージョンクリップモードの処理が、実機の挙動から2点で逸脱していました。SCE_GXM_REGION_CLIP_ALLモードが空のシザー矩形を生成し、何も描画されない状態になっていたのに対し、SCE_GXM_REGION_CLIP_INSIDEはスタブ実装でフレームバッファ全体への描画にフォールバックしていました。VulkanとOpenGLの両バックエンドでこれらのバグが発生していたため、これらのクリップモードに依存するゲームが正しく描画されない、あるいは全く描画されない状態でした。ハードウェア仕様では、NONE以外のクリップモードはすべて、定義されたリージョン（タイル単位でアラインメント済み）に描画を制限することが示されています。"
+    },
+    {
+      "type": "heading",
+      "text": "修正がハードウェア挙動とどう整合するか"
+    },
+    {
+      "type": "paragraph",
+      "text": "このプルリクエストでは、アクティブな3つのクリップモード（ALL、OUTSIDE、INSIDE）を統一し、すべてsceGxmSetRegionClipの座標から導出されるタイルアラインメント済みシザー矩形を適用するようにしました。Vulkanバックエンドでは、INSIDEケースがOUTSIDE実装にフォールスルーするようになり、スタブ警告をログ出力してフルフレームバッファシザーを使用していた従来の挙動を置き換えました。OpenGLバックエンドでも同様に、ALLとINSIDEをOUTSIDEとグループ化しています。また両バックエンドとも安全のためのクランピングを追加しました：シザー寸法を0でフロアし、入力座標を4096でキャップすることで、オーバーサイズのサーフェスが計算を破綻させるのを防いでいます。"
+    },
+    {
+      "type": "heading",
+      "text": "ゲームレンダリング精度への影響"
+    },
+    {
+      "type": "paragraph",
+      "text": "自動レンダリングテストが改善を確認しています。OUTSIDE、INSIDE、ALLの3モードを3つの異なるリージョンで検証するrender_vertex_snapキャプチャが、VulkanとOpenGLの両方で実機PlayStation Vitaとピクセル単位で一致するようになりました。以前は234,000ピクセル以上の差異がありました。render_surface_partialテストのINSIDEサブケースも期待通りの出力を生成します。追加の20件のレンダリングテストでリグレッションは見られず、この変更が対象範囲に限定され、無関係なレンダリングパスに影響を与えないことが示されています。"
+    },
+    {
+      "type": "heading",
+      "text": "検証と今後の作業"
+    },
+    {
+      "type": "paragraph",
+      "text": "開発者はVitaAutotestsスイート、特にrender_vertex_snapとrender_surface_partialテストをいずれかのグラフィックスバックエンドで実行することで修正を検証できます。プルリクエストでは、render_surface_partialが他のサブケースで依然として失敗することを指摘していますが、これはmasterブランチの従来の挙動と一致するため、今回の変更とは無関係です。今後の作業としてそれらの残りのテストギャップの調査が考えられますが、リージョンクリップロジック自体は、両レンダリングバックエンドで文書化されたハードウェアセマンティクスを反映するようになりました。"
+    }
+  ]
+}

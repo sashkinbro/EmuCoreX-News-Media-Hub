@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-depth-bias-front-face-fix",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K naprawia obsługę depth bias dla ścian przednich i precyzję 5-bitową",
+  "summary": "Scalony pull request naprawia dwa błędy depth bias: back-face bias nie nadpisuje już front-face bias na Vulkanie, a wartości biasu teraz zawijają do 5-bitowej precyzji ze znaku, której używa sprzęt PlayStation Vita.",
+  "heroAlt": "Konsola PlayStation Vita leżąca na stole z ekranem wyświetlającym menu gry",
+  "searchKeywords": [
+    "Vita3K",
+    "depth bias",
+    "Vulkan",
+    "rendering accuracy",
+    "PlayStation Vita emulation",
+    "dokładność renderowania",
+    "emulacja PlayStation Vita"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4795",
+    "implementation": "Poprawka i przegląd"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co było nie tak z depth bias"
+    },
+    {
+      "type": "paragraph",
+      "text": "PlayStation Vita udostępnia oddzielne funkcje dla depth bias ścian przednich i tylnych, ale hostowe API graficzne przechowuje tylko pojedynczą wartość biasu używaną dla ścian przednich. W backendzie Vulkan Vita3K, back-face bias był zapisywany do tego samego rekordu kontekstu co front-face bias. Gdy rozpoczynał się nowy render pass, Vulkan odczytywał ten rekord i zastosowywał back-face bias zamiast tego, co psuło depth offset dla wszystkich kolejnych wywołań rysowania. Ta regresja pojawiała się po każdym wywołaniu sceGxmSetBackDepthBias lub po wykonaniu listy poleceń, która wysyła front bias a potem back bias w sekwencji. OpenGL nie był dotknięty, ponieważ nie odczytuje zapisanego rekordu."
+    },
+    {
+      "type": "heading",
+      "text": "Jak naprawa przywraca poprawne zachowanie"
+    },
+    {
+      "type": "paragraph",
+      "text": "Poprawka dodaje zabezpieczenie, dzięki czemu tylko front-face bias aktualizuje rekord kontekstu; back-face bias jest akceptowany, ale odrzucany dla stanu hosta. Implementuje też 5-bitową precyzję ze znaku Vity: każdy komponent biasu (factor i units) jest maskowany do 5 bitów, gdzie 16 reprezentuje -16, a 256 zawija do 0. Mała lambda wykonuje zawijanie, przesuwając wartość do 8-bitowego całkowitego ze znaku i z powrotem. Obie zmiany znajdują się w handlerze polecenia depth_bias w state_set.cpp, dotykając tylko ścieżki Vulkan i przygotowania wartości wspólnego dla obu backendów."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na graczy i kompatybilność"
+    },
+    {
+      "type": "paragraph",
+      "text": "Zestaw VitaAutotests render_depth_precision zawiera przechwytywanie biasu, które testuje każdy rozmiar biasu. Przed naprawą Vulkan pokazywał 20 254 różnice pikseli w porównaniu do prawdziwej Vity; po naprawie liczba spada do 252, przy czym pozostałe niezgodności są ograniczone do wierszy nie dotkniętych zmianami. Gry, które polegają na depth bias do shadow mapping, renderowania decalów lub sortowania wielokątów współpłaszczyznowych, będą teraz wyświetlać poprawne depth offsety na Vulkanie, eliminując artefakty migotania lub z-fighting, które wcześniej pojawiały się, gdy ustawiano back-face bias."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i pozostały zakres"
+    },
+    {
+      "type": "paragraph",
+      "text": "Przechwytywanie testu zapewnia powtarzalny benchmark: uruchom test biasu na Vulkanie i porównaj liczby różnic pikseli na wiersz z tabelą w pull requeście. Wyniki OpenGL już się zgadzały i pozostają bez zmian. Nie wspomniano o innych backendach, więc naprawa dotyczy tylko Vulkan i wspólnego zawijania wartości. Przyszła praca mogłaby zbadać 252 pozostałe różnice, ale one wykraczają poza dwa błędy adresowane tutaj."
+    }
+  ]
+}

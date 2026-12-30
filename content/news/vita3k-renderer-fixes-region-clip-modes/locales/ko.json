@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-renderer-fixes-region-clip-modes",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K, PlayStation Vita 하드웨어 동작과 일치하도록 리전 클립 모드 수정",
+  "summary": "이제 에뮬레이터가 SCE_GXM_REGION_CLIP_ALL 및 SCE_GXM_REGION_CLIP_INSIDE 모드를 OUTSIDE 모드와 동일하게 처리하여 올바르게 구현하며, 테스트 캡처에서 230,000픽셀 이상으로 측정되던 렌더링 차이를 해결합니다.",
+  "heroAlt": "OLED 디스플레이에 홈 화면이 표시된 PlayStation Vita 휴대용 콘솔",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita 에뮬레이터",
+    "렌더러",
+    "리전 클립",
+    "그래픽 정확도",
+    "Vulkan",
+    "OpenGL"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "graphics": "그래픽"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 풀 리퀘스트 #4796",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "리전 클리핑의 문제점"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vita3K의 PlayStation Vita 리전 클립 모드 처리가 두 가지 방식으로 하드웨어 동작과 달랐습니다. SCE_GXM_REGION_CLIP_ALL 모드는 빈 시저 사각형을 생성하여 아무것도 렌더링되지 않게 했고, SCE_GXM_REGION_CLIP_INSIDE는 전체 프레임버퍼에 그리기로 기본 설정된 스텁이었습니다. Vulkan과 OpenGL 두 백엔드 모두 이러한 버그를 보였으며, 이 클립 모드에 의존하는 게임들은 잘못 렌더링되거나 전혀 렌더링되지 않았습니다. 하드웨어 사양에 따르면 NONE이 아닌 모든 클립 모드는 정의된 영역으로 그리기를 제한해야 하며, 전체 타일에 정렬되어야 합니다."
+    },
+    {
+      "type": "heading",
+      "text": "수정이 하드웨어와 어떻게 일치하는가"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 풀 리퀘스트는 세 가지 활성 클립 모드(ALL, OUTSIDE, INSIDE)를 통합하여 모두 sceGxmSetRegionClip 좌표에서 파생된 동일한 타일 정렬 시저 사각형을 적용하도록 합니다. Vulkan 백엔드에서 INSIDE 케이스는 이제 스텁 경고를 기록하고 전체 프레임버퍼 시저를 사용하는 대신 OUTSIDE 구현으로 폴스루합니다. OpenGL 백엔드도 마찬가지로 ALL과 INSIDE를 OUTSIDE와 그룹화합니다. 두 백엔드 모두 안전 클램핑을 추가합니다: 시저 차원은 0으로 하한 처리되고, 들어오는 좌표는 4096으로 상한 처리되어 과대 표면이 계산을 망가뜨리는 것을 방지합니다."
+    },
+    {
+      "type": "heading",
+      "text": "게임 렌더링 정확도에 미치는 영향"
+    },
+    {
+      "type": "paragraph",
+      "text": "자동화된 렌더 테스트가 개선을 확인합니다. OUTSIDE, INSIDE, ALL 모드를 세 개의 서로 다른 영역으로 테스트하는 render_vertex_snap 캡처가 이제 Vulkan과 OpenGL 모두에서 실제 PlayStation Vita와 픽셀 단위로 일치합니다. 이전에는 234,000픽셀 이상이 달랐습니다. render_surface_partial 테스트의 INSIDE 하위 케이스도 예상 출력을 생성합니다. 추가 20개의 렌더 테스트에서 회귀가 없음이 확인되어, 이 변경이 목표한 범위에 국한되며 관련 없는 렌더링 경로에 영향을 주지 않음을 나타냅니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 남은 작업"
+    },
+    {
+      "type": "paragraph",
+      "text": "개발자는 VitaAutotests 제품군을 실행하여 수정 사항을 검증할 수 있으며, 특히 render_vertex_snap 및 render_surface_partial 테스트를 두 그래픽 백엔드 중 하나에서 실행하면 됩니다. 풀 리퀘스트에 따르면 render_surface_partial은 다른 하위 케이스에서 여전히 실패하며, 이는 기존 마스터 브랜치 동작과 일치하므로 해당 실패는 이 변경과 무관합니다. 향후 작업으로 남은 테스트 격차를 조사할 수 있지만, 리전 클립 로직 자체는 이제 두 렌더링 백엔드 전반에서 문서화된 하드웨어 시맨틱을 반영합니다."
+    }
+  ]
+}
