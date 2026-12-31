@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-profiler-arm64-timer-accuracy-fix",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Profiler Memperbaiki Drift Timer ARM64 Android yang Menyebabkan Frame Time Membengkak 35%",
+  "summary": "Race inisialisasi timer pada ARM64 Android menyebabkan profiler menggunakan frekuensi tebakan 19.2 MHz alih-alih 26 MHz aktual, membuat semua pengukuran frame-time 35% terlalu tinggi. Perbaikan membaca ulang timer terkalibrasi di setiap akhir frame.",
+  "heroAlt": "Konsol PlayStation Portable berwarna perak beristirahat pada permukaan gelap, menampilkan layar lebar khas dan tata letak kontrolnya.",
+  "searchKeywords": [
+    "PPSSPP",
+    "profiler",
+    "ARM64",
+    "Android",
+    "timer",
+    "frame-time",
+    "performance-analysis",
+    "profiler",
+    "ARM64",
+    "Android"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "tooling": "Alat"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23698",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Apa yang Salah"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pada banyak perangkat ARM64 Android, profiler frame melaporkan waktu frame sekitar 1,35× lebih lama dari realitas. Game yang berjalan stabil di 60 fps tampak memakan sekitar 22,7 ms per frame alih-alih 16,7 ms yang benar. Akar masalahnya adalah kalibrasi sekali jalan yang dilakukan selama `PROFILE_INIT()`. Helper `fast_ticks_to_nanos()` hanya menghasilkan konversi tick-ke-nanodetik yang akurat sekitar 50 ms setelah `TimeInit()` selesai; sebelum itu ia mengembalikan tebakan konservatif 19,2 MHz. Ponsel yang terdampak sebenarnya menjalankan timer 26 MHz, sehingga profiler mengunci faktor skala yang salah dan tidak pernah memperbaruinya."
+    },
+    {
+      "type": "heading",
+      "text": "Cara Kerja Perubahan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perbaikan menambahkan satu baris di akhir `internal_profiler_end_frame()` yang membaca ulang `fast_ticks_to_nanos()` dan memperbarui variabel global `g_secondsPerTick`. Begitu jendela pemanasan 50 ms telah lewat, fungsi mengembalikan nilai terkalibrasi yang sebenarnya, sehingga profiler diam-diam memperbaiki dirinya sendiri pada frame berikutnya. Panggilan tambahan ini dapat diabaikan biayanya karena jalur terkalibrasi hanyalah operasi aritmetika sederhana. Logika profiler atau struktur data lain tidak disentuh."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak untuk Pemain dan Pengembang"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pengembang yang mengandalkan `--profile-log` atau jendela profiler dalam aplikasi kini akan melihat angka waktu frame yang cocok dengan pengukuran jam dinding. Validasi pada Galaxy S8+ dan S21 Ultra menunjukkan jumlah waktu frame yang tercatat turun dari 1,352× dan 1,351× waktu nyata menjadi 0,998× pada keduanya. Persentase di dalam profiler tidak pernah terdampak, sehingga rincian biaya relatif tetap valid. Log historis yang ditangkap pada perangkat ini sebelum perbaikan terinflasi secara seragam dengan faktor 1,35× yang sama; hanya nilai milidetik absolut yang memerlukan penyesuaian mental."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Pertimbangan Tersisa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perubahan ini self-verifying: setelah 50 ms pertama emulasi, profiler otomatis konvergen ke skala yang benar. Pengguna dapat mengonfirmasi perbaikan dengan membandingkan total waktu frame profiler dengan stopwatch atau overlay frame-rate perangkat. Tidak diperlukan konfigurasi, dan perbaikan berlaku untuk semua target ARM64 Android dan Linux yang menggunakan subsistem timer yang sama. Pekerjaan masa depan bisa mengeksplorasi mengekspos frekuensi terkalibrasi di UI untuk transparansi, tetapi solusi saat ini sudah mengembalikan absolute timing yang dapat dipercaya tanpa intervensi pengguna."
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-aica-timing-voice-accuracy-fix",
+  "locale": "tr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast, Dreamcast Ses Zamanlaması ve Ses Davranışını Eşleştiriyor",
+  "summary": "AICA ses CPU zamanlamasının kapsamlı bir yeniden yazımı, donanım kesme işleme ve ses işlemeyi eşleyerek Rhythm Tengoku'daki müzik kaymasını ortadan kaldırıyor ve birkaç oyun için uzun süredir var olan geçici çözümleri kaldırıyor.",
+  "heroAlt": "Koyu bir yüzeyde, yanında bir VMU hafıza kartı ve kontrolcüyle birlikte, karakteristik spiral logosuyla bir Dreamcast konsolu",
+  "searchKeywords": [
+    "Flycast",
+    "Dreamcast",
+    "AICA",
+    "ses emülasyonu",
+    "zamanlama hassasiyeti",
+    "Rhythm Tengoku",
+    "ARM7",
+    "recompiler"
+  ],
+  "categoryLabels": {
+    "emulation": "Emülasyon",
+    "audio": "Ses"
+  },
+  "sourceLabels": {
+    "change": "Flycast pull request #2721",
+    "implementation": "Yama ve inceleme"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Neden Müzik Kaydı ve Sesler Yanlış Davrandı"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dreamcast'in ses sürücüsü zamanlayıcısını saniyede yaklaşık bin kez, her kırk dört örnekte bir yeniden başlatır. Gerçek donanımda, 0x2D00 adresindeki kesme seviyesini okumak istek hattını temizler, bu da sürücü 0x2D04'e yazana kadar hizmet durumunda kalır. Flycast daha önce bu yazma işlemine kadar isteği aktif tuttuğu için, sürücü işleyicisi içinde kesmeleri yeniden etkinleştirdiğinde aynı kesmeyi ikinci kez alıyor ve zamanlayıcıyı tekrar başlatıyordu. Her yanlış yeniden başlatma bir tik'i kırk beş örneğe uzatıyor, bu da üç dakikalık bir şarkıda biriktirerek yüz milisaniyeyi bulan 0.02 ms bir gecikme yaratıyordu. Aynı anda, ses zarfları, ADPCM döngü sonları ve MIDI kuyruğu raporlaması konsolla eşleşmiyordu, bu da emülatörü Test Drive Le Mans, NBA 2K serisi ve NFL 2K serisi için üç ayrı geçici çözüm tutmaya zorluyordu."
+    },
+    {
+      "type": "heading",
+      "text": "Döngü-Hassas ARM7 Zamanlaması ve Kesme Modeli"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request, her 512 döngülük örnek içindeki ARM7 konumunu izleyen, bellek erişim adımlarını (sekiz döngü) iç adımlardan (dört döngü) ayıran yeni bir Timing yapısıyla eski döngü sayacını değiştiriyor. Donanımla ölçülmüş bir busy-slot tablosu artık CPU'ya ses RAM'inin sesler veya DSP tarafından ne zaman işgal edildiğini bildiriyor, böylece talimat getirmeleri ve veri erişimleri konsoldaki gibi tam olarak bekliyor. Kesme denetleyicisi, AICA'nın kullandığı 68000 tarzı seviye şemasını taklit etmek için yeniden yazıldı: L register'ını okumak bir kesmeyi kabul eder, M register'ına yazmak onu sonlandırır ve yeni bir in-service bitmaska, mevcut seviye temizlenene kadar ikinci bir FIQ tetiklenmesini engeller. Bu, kaymaya neden olan yinelenen zamanlayıcı yeniden başlatmasını ortadan kaldırırken, Dreamcast'te ölçülen oranda — bin tikte yaklaşık 7.9 — gerçek bir geç yeniden başlatmaya yine de izin veriyor."
+    },
+    {
+      "type": "heading",
+      "text": "Ses Zarfları, ADPCM Çözümü ve MIDI Kuyruğu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Ses ve filtre zarfları artık gerçek bir Dreamcast'ten yakalanan adım tablolarını kullanıyor, bu da kılavuzun yuvarlanmış rakamlarıyla gelen yaklaşık yüzde altı hız hatasını düzeltiyor. ADPCM döngü sonları tam olarak döngü noktasında duruyor; çözücü yine de bir seferde dört örnek okuyor, bu yüzden son grup bir sonraki dörtün katına yuvarlanmak yerine doğal olarak bitiyor. One-shot sesler zarfları çalışmaya devam ederken pozisyon sıfıra dönüyor, ve bir ses yeniden başlayabilmesi için açıkça kapatılmalı — aynı örnek içinde kapatıp açmanın etkisi yok. MIDI çıkışı artık son bayt tamponu terk ettiğinde boş kuyruk raporluyor, bu da Sports Jam'deki bir sürücü yolunu düzeltiyor. Birlikte bu değişiklikler üç uzun süredir var olan geçici çözümü gereksiz hale getirdi, bu yüzden onlar kaldırıldı."
+    },
+    {
+      "type": "heading",
+      "text": "Doğrulama ve Kalan İş"
+    },
+    {
+      "type": "paragraph",
+      "text": "Yazar, Rhythm Tengoku'yu bir Dreamcast ve emülatörde yirmi sekiz müzik parçası için ölçdü. Yirmi yedi parça artık donanımla bir milisaniye içinde bitiyor; kalan parça olan extra_6, 1.7 ms erken bitiyor, bu fark tutarsız olarak oluşan tek bir geç tik'e atfediliyor. Test Drive Le Mans sekiz dakika ve Looney Tunes: Space Race üç dakika ses boşluğu olmadan çalıştı. NBA 2K2 kalabalık döngüleri orijinal kayıt durumundan dört maç boyunca temiz kaldı, ve NBA 2K2'de daha önce takılan bir ses otuz test çalışmasından sonra kayboldu. ARM64, x86-64 ve ARM32 için recompiler back-end'leri yeni zamanlama modelini yaymak için yeniden yazıldı; her back-end tamamlanana kadar yorumlayıcı etkilenen talimatları işler. Kullanıcılar Rhythm Tengoku Remix 6'yı oynayarak ve müziğin tüm şarkı boyunca görsel ipuçlarıyla senkronize kalmasını dinleyerek düzeltmeyi doğrulayabilir."
+    }
+  ]
+}

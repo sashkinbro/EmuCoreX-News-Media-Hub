@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-aica-timing-voice-accuracy-fix",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast reproduit le timing sonore et le comportement des voix de la Dreamcast",
+  "summary": "Une réécriture complète du timing du CPU sonore AICA élimine la dérive musicale dans Rhythm Tengoku et supprime les contournements de longue date pour plusieurs jeux en reproduisant la gestion des interruptions matérielles et le traitement des voix.",
+  "heroAlt": "Une console Dreamcast avec son logo spiral distinctif, posée à côté d'une carte mémoire VMU et d'une manette sur une surface sombre",
+  "searchKeywords": [
+    "Flycast",
+    "Dreamcast",
+    "AICA",
+    "sound emulation / émulation sonore",
+    "timing accuracy / précision du timing",
+    "Rhythm Tengoku",
+    "ARM7",
+    "recompiler / recompilateur"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Pull request Flycast #2721",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Pourquoi la musique dérivait et les voix se comportaient mal"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le pilote sonore de la Dreamcast redémarre son timer environ mille fois par seconde, toutes les quarante-quatre échantillons. Sur le matériel réel, la lecture du niveau d'interruption à l'adresse 0x2D00 efface la ligne de requête, qui reste alors en service jusqu'à ce que le pilote écrive à 0x2D04. Flycast maintenait auparavant la requête active jusqu'à cette écriture, si bien que lorsque le pilote réactivait les interruptions dans son gestionnaire, il recevait la même interruption une seconde fois et redémarrait à nouveau le timer. Chaque redémarrage parasite étirait un tick à quarante-cinq échantillons, ajoutant un délai de 0,02 ms qui s'accumulait à plus de cent millisecondes sur une chanson de trois minutes. Parallèlement, les enveloppes de voix, les fins de boucle ADPCM et le rapport de file d'attente MIDI ne correspondaient pas à la console, forçant l'émulateur à conserver trois contournements distincts pour Test Drive Le Mans, la série NBA 2K et la série NFL 2K."
+    },
+    {
+      "type": "heading",
+      "text": "Modèle de timing et d'interruption ARM7 cycle-par-cycle"
+    },
+    {
+      "type": "paragraph",
+      "text": "La pull request remplace l'ancien compteur de cycles par une nouvelle structure Timing qui suit la position de l'ARM7 à l'intérieur de chaque échantillon de 512 cycles, en distinguant les étapes d'accès mémoire (huit cycles) des étapes internes (quatre cycles). Une table de slots occupés mesurée sur le matériel indique désormais au CPU quand la RAM sonore est occupée par les voix ou le DSP, de sorte que les récupérations d'instructions et les accès aux données attendent exactement comme sur la console. Le contrôleur d'interruption a été réécrit pour imiter le schéma de niveau de type 68000 utilisé par l'AICA : la lecture du registre L accepte une interruption, l'écriture du registre M la termine, et un nouveau masque de bits « en service » empêche un second FIQ de se déclencher tant que le niveau courant n'est pas effacé. Cela élimine le redémarrage dupliqué du timer qui causait la dérive, tout en permettant toujours un redémarrage tardif authentique de se produire au même taux mesuré sur une Dreamcast — environ 7,9 pour mille ticks."
+    },
+    {
+      "type": "heading",
+      "text": "Enveloppes de voix, décodage ADPCM et file d'attente MIDI"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les enveloppes de volume et de filtre utilisent désormais des tables de pas capturées sur une vraie Dreamcast, corrigeant l'erreur de vitesse d'environ six pour cent introduite par les valeurs arrondies du manuel. Les fins de boucle ADPCM s'arrêtent exactement au point de boucle ; le décodeur lit toujours quatre échantillons à la fois, de sorte que le groupe final se termine naturellement au lieu d'être arrondi au multiple de quatre suivant. Les voix one-shot reviennent à la position zéro tandis que leur enveloppe continue de s'exécuter, et une voix doit être explicitement désactivée avant de pouvoir redémarrer — la basculer hors puis sur dans le même échantillon n'a aucun effet. La sortie MIDI signale désormais une file d'attente vide dès que le dernier octet quitte le tampon, corrigeant un chemin de pilote dans Sports Jam. Ensemble, ces changements ont rendu les trois contournements de longue date inutiles, ils ont donc été supprimés."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et travaux restants"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'auteur a mesuré vingt-huit pistes musicales de Rhythm Tengoku sur une Dreamcast et dans l'émulateur. Vingt-sept pistes se terminent désormais à moins d'un milliseconde du matériel ; la piste restante, extra_6, se termine 1,7 ms plus tôt, une différence attribuée à un unique tick tardif qui se produit de manière incohérente. Test Drive Le Mans a tourné pendant huit minutes et Looney Tunes: Space Race pendant trois minutes sans coupures audio. Les boucles de foule de NBA 2K2 sont restées propres sur quatre matchs à partir de l'état de sauvegarde original, et une voix précédemment bloquée dans NBA 2K2 a disparu après trente essais. Les back-ends du recompilateur pour ARM64, x86-64 et ARM32 ont été réécrits pour émettre le nouveau modèle de timing ; tant que chaque back-end n'est pas complet, l'interpréteur gère les instructions concernées. Les utilisateurs peuvent vérifier la correction en jouant à Rhythm Tengoku Remix 6 et en écoutant la musique rester synchronisée avec les indices visuels tout au long de la chanson."
+    }
+  ]
+}

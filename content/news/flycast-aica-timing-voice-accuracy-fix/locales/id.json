@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-aica-timing-voice-accuracy-fix",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast Mencocokkan Timing Suara Dreamcast dan Perilaku Voice",
+  "summary": "Penulisan ulang komprehensif terhadap timing CPU suara AICA menghilangkan drift musik di Rhythm Tengoku dan menghapus solusi sementara yang sudah lama ada untuk beberapa game dengan meniru penanganan interrupt perangkat keras dan pemrosesan voice.",
+  "heroAlt": "Konsol Dreamcast dengan logo spiral khasnya, duduk di samping kartu memori VMU dan controller pada permukaan gelap",
+  "searchKeywords": [
+    "Flycast",
+    "Dreamcast",
+    "AICA",
+    "sound emulation",
+    "emulasi suara",
+    "timing accuracy",
+    "akurasi timing",
+    "Rhythm Tengoku",
+    "ARM7",
+    "recompiler"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Flycast pull request #2721",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mengapa Musik Drift dan Voice Berperilaku Anah"
+    },
+    {
+      "type": "paragraph",
+      "text": "Driver suara Dreamcast memulai ulang timer-nya sekitar seribu kali per detik, setiap empat puluh empat sampel. Pada perangkat keras asli, membaca level interrupt di alamat 0x2D00 menghapus baris permintaan, yang kemudian tetap dalam layanan hingga driver menulis ke 0x2D04. Flycast sebelumnya mempertahankan permintaan yang diassert hingga penulisan tersebut, sehingga ketika driver mengaktifkan kembali interrupt di dalam handler-nya, interrupt yang sama diterima untuk kedua kalinya dan memulai ulang timer lagi. Setiap restart palsu memanjangkan satu tick menjadi empat puluh lima sampel, menambah keterlambatan 0,02 ms yang terakumulasi menjadi lebih dari seratus milidetik dalam lagu tiga menit. Pada saat yang sama, envelope voice, akhir loop ADPCM, dan pelaporan antrian MIDI tidak cocok dengan konsol, memaksa emulator mempertahankan tiga solusi sementara terpisah untuk Test Drive Le Mans, seri NBA 2K, dan seri NFL 2K."
+    },
+    {
+      "type": "heading",
+      "text": "Model Timing dan Interrupt ARM7 yang Akurat Siklus"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request ini menggantikan penghitung siklus lama dengan struktur Timing baru yang melacak posisi ARM7 di dalam setiap 512 siklus sampel, membedakan langkah akses memori (delapan siklus) dari langkah internal (empat siklus). Tabel busy-slot yang diukur dari perangkat keras kini memberitahu CPU kapan RAM suara disibukkan oleh voice atau DSP, sehingga pengambilan instruksi dan akses data menunggu persis seperti pada konsol. Pengontrol interrupt ditulis ulang untuk meniru skema level bergaya 68000 yang digunakan AICA: membaca register L menerima interrupt, menulis register M mengakhirinya, dan bitmask in-service baru mencegah FIQ kedua dari memicu hingga level saat ini dihapus. Ini menghilangkan restart timer ganda yang menyebabkan drift, sambil tetap memungkinkan restart terlambat yang sah terjadi pada laju yang sama yang diukur di Dreamcast — sekitar 7,9 per seribu tick."
+    },
+    {
+      "type": "heading",
+      "text": "Envelope Voice, Decoding ADPCM, dan Antrian MIDI"
+    },
+    {
+      "type": "paragraph",
+      "text": "Envelope volume dan filter kini menggunakan tabel langkah yang diambil dari Dreamcast asli, memperbaiki kesalahan kecepatan sekitar enam persen yang diperkenalkan oleh angka pembulatan manual. Akhir loop ADPCM berhenti persis di titik loop; decoder tetap membaca empat sekaligus, sehingga grup terakhir diselesaikan secara alih alih dibulatkan ke kelipatan empat berikutnya. Voice one-shot kembali ke posisi nol sementara envelope-nya terus berjalan, dan voice harus dimatikan secara eksplisit sebelum dapat dimulai ulang — mematikannya dan menyalakannya kembali dalam sampel yang sama tidak memiliki efek. Output MIDI kini melaporkan antrian kosong begitu byte terakhir meninggalkan buffer, memperbaiki jalur driver di Sports Jam. Bersama-sama, perubahan ini membuat tiga solusi sementara yang sudah lama ada menjadi tidak perlu, sehingga mereka dihapus."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Pekerjaan yang Tersisa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Penulis mengukur dua puluh delapan trek musik dari Rhythm Tengoku di Dreamcast dan di emulator. Dua puluh tujuh trek kini berakhir dalam satu milidetik dari perangkat keras; trek yang tersisa, extra_6, selesai 1,7 ms lebih awal, perbedaan yang dikaitkan dengan satu tick terlambat yang terjadi secara tidak konsisten. Test Drive Le Mans berjalan selama delapan menit dan Looney Tunes: Space Race selama tiga menit tanpa celah audio. Loop keramaian NBA 2K2 tetap bersih di empat pertandingan dari save state asli, dan voice yang sebelumnya macet di NBA 2K2 hilang setelah tiga puluh percobaan. Back-end recompiler untuk ARM64, x86-64, dan ARM32 ditulis ulang untuk mengeluarkan model timing baru; hingga setiap back-end selesai, interpreter menangani instruksi yang terpengaruh. Pengguna dapat memverifikasi perbaikan dengan memainkan Rhythm Tengoku Remix 6 dan mendengarkan agar musik tetap sinkron dengan isyarat visual sepanjang lagu."
+    }
+  ]
+}

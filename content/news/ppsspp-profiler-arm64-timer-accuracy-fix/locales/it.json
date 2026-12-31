@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-profiler-arm64-timer-accuracy-fix",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Profiler corregge la deriva del timer ARM64 Android che causava tempi di frame gonfiati del 35%",
+  "summary": "Una race condition nell'inizializzazione del timer su ARM64 Android ha causato l'uso da parte del profiler di una frequenza stimata di 19,2 MHz invece di quella reale di 26 MHz, rendendo tutte le misurazioni dei tempi di frame superiori del 35%. La correzione rilegge il timer calibrato alla fine di ogni frame.",
+  "heroAlt": "Una console PlayStation Portable argento appoggiata su una superficie scura, che mostra il suo caratteristico schermo largo e la disposizione dei controlli.",
+  "searchKeywords": [
+    "PPSSPP",
+    "profiler",
+    "ARM64",
+    "Android",
+    "timer",
+    "tempo-frame",
+    "analisi-prestazioni"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "tooling": "Strumentazione"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23698",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Cosa non andava"
+    },
+    {
+      "type": "paragraph",
+      "text": "Su molti dispositivi ARM64 Android il profiler dei frame riportava tempi di frame circa 1,35× superiori alla realtà. Un gioco in esecuzione a 60 fps costanti sembrava richiedere circa 22,7 ms per frame invece dei corretti 16,7 ms. La causa principale era una calibrazione una tantum eseguita durante `PROFILE_INIT()`. La funzione ausiliaria `fast_ticks_to_nanos()` produce una conversione accurata da tick a nanosecondi solo circa 50 ms dopo il completamento di `TimeInit()`; prima di allora restituisce una stima conservativa di 19,2 MHz. I telefoni interessati utilizzano effettivamente un timer a 26 MHz, quindi il profiler bloccava il fattore di scala errato e non lo aggiornava mai."
+    },
+    {
+      "type": "heading",
+      "text": "Come funziona la correzione"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correzione aggiunge una singola riga alla fine di `internal_profiler_end_frame()` che rilegge `fast_ticks_to_nanos()` e aggiorna la variabile globale `g_secondsPerTick`. Una volta trascorsa la finestra di warm-up di 50 ms, la funzione restituisce il valore calibrato reale, così il profiler si corregge silenziosamente già dal frame successivo. La chiamata aggiuntiva ha un costo trascurabile perché il percorso calibrato è una semplice operazione aritmetica. Nessun'altra logica o struttura dati del profiler è stata modificata."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto per giocatori e sviluppatori"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gli sviluppatori che si affidano a `--profile-log` o alla finestra del profiler in-app vedranno ora numeri dei tempi di frame che corrispondono alle misurazioni reali. La validazione su un Galaxy S8+ e un S21 Ultra ha mostrato che la somma dei tempi di frame registrati è scesa da 1,352× e 1,351× il tempo reale a 0,998× in entrambi i casi. Le percentuali all'interno del profiler non sono mai state influenzate, quindi le suddivisioni dei costi relative rimangono valide. I log storici acquisiti su questi dispositivi prima della correzione sono uniformemente gonfiati dello stesso fattore 1,35×; solo i valori assoluti in millisecondi richiedono un aggiustamento mentale."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e considerazioni rimanenti"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correzione è auto-verificante: dopo i primi 50 ms di emulazione il profiler converge automaticamente alla scala corretta. Gli utenti possono confermare la correzione confrontando il tempo totale dei frame del profiler con un cronometro o l'overlay del frame-rate del dispositivo. Non è richiesta alcuna configurazione, e la correzione si applica a tutti i target ARM64 Android e Linux che utilizzano lo stesso sottosistema timer. Lavori futuri potrebbero esplorare l'esposizione della frequenza calibrata nell'interfaccia utente per trasparenza, ma la soluzione attuale ripristina già un timing assoluto affidabile senza intervento dell'utente."
+    }
+  ]
+}

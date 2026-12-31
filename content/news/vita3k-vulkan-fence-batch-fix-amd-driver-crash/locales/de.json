@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-vulkan-fence-batch-fix-amd-driver-crash",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Vulkan Renderer behebt AMD-Treiber-Fence-Wait-Absturz",
+  "summary": "Ein Vulkan-Renderer-Absturz bei AMD-Windows-Treibern beim Warten auf mehr als 64 Fences wird durch das Aufteilen der Fence-Waits in Gruppen von 64 behoben, wobei die Synchronisationssemantik erhalten bleibt.",
+  "heroAlt": "Foto einer PlayStation Vita Handheld-Konsole, die ihren vorderen Bildschirm und die Bedienelemente zeigt",
+  "searchKeywords": [
+    "Vita3K",
+    "Vulkan",
+    "AMD",
+    "Fence",
+    "Absturz",
+    "Renderer",
+    "Windows",
+    "Emulation"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Vita3K Pull Request #4846",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Was den Absturz auslöste"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Absturz trat auf, weil AMDs Vulkan-Treiber unter Windows VK_ERROR_UNKNOWN zurückgibt, wenn vkWaitForFences mit mehr als 64 Fences in einem einzigen Batch aufgerufen wird. Dies wurde in Plants vs. Zombies während des Übergangs vom Ladebildschirm zum Hauptmenü beobachtet, wo 221 Fences an eine Warteoperation übergeben wurden. Die unbehandelte vk::UnknownError-Ausnahme von Vulkan-Hpp beendete den Renderer-Thread innerhalb von new_frame(), was das Spiel auf betroffener Hardware unspielbar machte. Tests bestätigten die Fehlerschwelle bei 65 Fences, wobei 64 erfolgreich waren und jede größere Anzahl fehlschlug."
+    },
+    {
+      "type": "heading",
+      "text": "Wie der Batching-Fix funktioniert"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Fix teilt den Fence-Wait in sequenzielle Batches von jeweils bis zu 64 Fences auf, wobei vk::ArrayProxy verwendet wird, um Teilmengen des ursprünglichen Fence-Arrays zu referenzieren. Jeder Batch verwendet dasselbe waitAll = VK_TRUE-Flag und denselben unendlichen Timeout wie der ursprüngliche Aufruf, wodurch die beabsichtigte Synchronisationssemantik erhalten bleibt. Fences werden erst zurückgesetzt, nachdem alle Batches erfolgreich abgeschlossen wurden, wodurch die Ressourcenrückgewinnung und die Completion-Thread-Logik unverändert bleiben. Die Batch-Größe von 64 ist ein Kompatibilitäts-Workaround für das beobachtete Treiberverhalten, keine Vulkan-Spezifikationsgrenze."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen für Spieler"
+    },
+    {
+      "type": "paragraph",
+      "text": "Spieler, die AMD-Grafikkarten unter Windows mit dem Vulkan-Backend verwenden, werden keine Renderer-Abstürze mehr in Titeln erleben, die große Fence-Anzahlen während Szenenübergängen übermitteln. Plants vs. Zombies schreitet nun über den Ladebildschirm hinaus fort, ohne den Emulator zu beenden. Die Änderung ist für andere Treiber und Backends transparent und ändert weder Frame-Pacing noch Synchronisationsgarantien. Spiele, die zuvor bei ähnlichen fence-lastigen Momenten abstürzten, sollten nun stabil bleiben."
+    },
+    {
+      "type": "heading",
+      "text": "Grenzen und Folgearbeiten"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Workaround basiert auf der beobachteten 64-Fence-Schwelle, die je nach Treiberversion oder GPU-Familie variieren kann; zukünftige Treiberupdates könnten die Grenze verschieben oder beseitigen. In-Emulator-Tests des gepatchten Builds stehen noch aus, sodass Regressionen in der Fence-Reset-Reihenfolge oder der Completion-Thread-Interaktion möglich bleiben. Entwickler sollten auf ähnliche VK_ERROR_UNKNOWN-Meldungen bei anderen Operationen achten und prüfen, ob eine dynamische Batch-Größe basierend auf herstellerberichteten Limits robuster wäre."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-aica-timing-voice-accuracy-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast 匹配 Dreamcast 声音时序与语音行为",
+  "summary": "对 AICA 声音 CPU 时序的全面重写消除了《Rhythm Tengoku》中的音乐漂移，并通过匹配硬件中断处理和语音处理，移除了多个游戏长期存在的变通方案。",
+  "heroAlt": "一台 Dreamcast 主机及其标志性的螺旋 Logo，旁边放着一张 VMU 存储卡和一个手柄，置于深色表面上",
+  "searchKeywords": [
+    "Flycast",
+    "Dreamcast",
+    "AICA",
+    "sound emulation",
+    "声音模拟",
+    "timing accuracy",
+    "时序精度",
+    "Rhythm Tengoku",
+    "ARM7",
+    "recompiler"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "audio": "音频"
+  },
+  "sourceLabels": {
+    "change": "Flycast 拉取请求 #2721",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "为什么音乐会漂移、语音会异常"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dreamcast 的声音驱动程序每秒大约重启一千次定时器，即每 44 个采样重启一次。在真实硬件上，读取地址 0x2D00 处的中断电平会清除请求线，该线随后保持在服务状态，直到驱动程序写入 0x2D04。Flycast 此前会一直保持请求被置位，直到发生该写入，因此当驱动程序在其处理程序内重新启用中断时，会再次收到同一个中断并再次重启定时器。每次虚假重启将一个时钟周期拉长为 45 个采样，增加 0.02 毫秒延迟，在三分钟的曲目中累积超过一百毫秒。同时，语音包络、ADPCM 循环结束点和 MIDI 队列上报与主机行为不符，迫使模拟器为《Test Drive Le Mans》、《NBA 2K》系列和《NFL 2K》系列保留三个独立的变通方案。"
+    },
+    {
+      "type": "heading",
+      "text": "周期精确的 ARM7 时序与中断模型"
+    },
+    {
+      "type": "paragraph",
+      "text": "该拉取请求用新的 Timing 结构取代了旧的周期计数器，该结构跟踪 ARM7 在每个 512 周期采样内的位置，区分内存访问步骤（8 个周期）和内部步骤（4 个周期）。一张基于硬件实测的忙槽表现在会告诉 CPU 声音 RAM 何时被语音或 DSP 占用，从而使指令取指和数据访问像在主机上一样精确等待。中断控制器被重写为模仿 AICA 使用的 68000 风格电平方案：读取 L 寄存器接受中断，写入 M 寄存器结束中断，新增的 in-service 位掩码防止在当前电平被清除前再次触发 FIQ。这消除了导致漂移的重复定时器重启，同时仍允许真实的晚重启以在 Dreamcast 上测得的相同速率发生——约每千个时钟周期 7.9 次。"
+    },
+    {
+      "type": "heading",
+      "text": "语音包络、ADPCM 解码与 MIDI 队列"
+    },
+    {
+      "type": "paragraph",
+      "text": "音量和滤波器包络现在使用从真实 Dreamcast 采集的步进表，修正了手册四舍五入数值引入的约 6% 速度误差。ADPCM 循环结束点现在精确停在循环点；解码器仍以四个采样为一组读取，因此最后一组自然完成，而不是被四舍五入到下一个 4 的倍数。一次性语音在包络继续运行时返回位置零，且语音必须显式关闭后才能重新启动——在同一采样内关闭再开启无效。MIDI 输出现在在最后一个字节离开缓冲区后报告空队列，修复了《Sports Jam》中的一条驱动程序路径。这些变更共同使三个长期存在的变通方案变得不再必要，因此它们被移除了。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与剩余工作"
+    },
+    {
+      "type": "paragraph",
+      "text": "作者在 Dreamcast 和模拟器上测量了《Rhythm Tengoku》的二十八首音乐曲目。二十七首曲目现在结束时间与硬件相差在一毫秒以内；剩余曲目 extra_6 早结束 1.7 毫秒，该差异归因于一个不一致发生的单次晚时钟。《Test Drive Le Mans》运行了八分钟，《Looney Tunes: Space Race》运行了三分钟，均无音频间隙。《NBA 2K2》的人群循环在从原始存档状态开始的四场比赛中保持干净，且《NBA 2K2》中先前卡住的语音在三十次测试运行后消失。ARM64、x86-64 和 ARM32 的重编译器后端已重写以发射新的时序模型；在每个后端完成之前，解释器处理受影响的指令。用户可通过游玩《Rhythm Tengoku Remix 6》并聆听音乐是否在整首曲目中与视觉提示保持同步来验证修复。"
+    }
+  ]
+}

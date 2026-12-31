@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-aica-timing-voice-accuracy-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast dosahuje časování zvuku Dreamcastu a chování hlasů",
+  "summary": "Komplexní přepsání časování zvukového CPU AICA eliminuje posun hudby v Rhythm Tengoku a odstraňuje dlouho existující obejití pro několik her shodou s hardwarovým zpracováním přerušení a hlasů.",
+  "heroAlt": "Konzole Dreamcast s její charakteristickým spirálovým logem, ležící vedle paměťové karty VMU a ovladače na tmavém povrchu",
+  "searchKeywords": [
+    "Flycast",
+    "Dreamcast",
+    "AICA",
+    "emulace zvuku",
+    "přesnost časování",
+    "Rhythm Tengoku",
+    "ARM7",
+    "recompiler"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Pull request Flycast #2721",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Proč hudba posouvala a hlasy se chovaly nesprávně"
+    },
+    {
+      "type": "paragraph",
+      "text": "Zvukový ovladač Dreamcastu restartuje svůj časovač zhruba tisíckrát za sekundu, každých čtricet čtyři vzorky. Na skutečném hardwaru čtení úrovně přerušení na adrese 0x2D00 vymaže linku požadavku, která pak zůstane v obsluze, dokud ovladač nezapíše do 0x2D04. Flycast dříve udržoval požadavek potvrzený až do toho zápisu, takže když ovladač znovu povolil přerušení uvnitř svého obslužného programu, obdržel stejné přerušení podruhé a znovu restartoval časovač. Každý falešný restart prodloužil jeden tik na čtricet pět vzorků, což přidalo zpoždění 0,02 ms, které se v třiminutové písni nahromádilo na více než sto milisekund. Současně obalky hlasů, konce smyček ADPCM a hlášení fronty MIDI neshodovaly s konzolí, což donutilo emulátor udržovat tři samostatná obejití pro Test Drive Le Mans, sérii NBA 2K a sérii NFL 2K."
+    },
+    {
+      "type": "heading",
+      "text": "Cyklicky přesné časování ARM7 a model přerušení"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pull request nahrazuje starý čítač cyklů novou strukturou Timing, která sleduje pozici ARM7 uvnitř každého 512cyklového vzorku, a rozlišuje kroky přístupu do paměti (osm cyklů) od interních kroků (čtyři cykly). Tabulka obsazených slotů změřená na hardwaru nyní říká CPU, kdy je zvuková RAM obsazená hlasy nebo DSP, takže načítání instrukcí a přístupy k datům čekají přesně jako na konzoli. Řadič přerušení byl přepsán tak, aby napodoboval schématu úrovní ve stylu 68000 používané AICA: čtení registru L přijme přerušení, zápis do registru M ho ukončí, a nová bitová maska v obsluze zabraňuje spuštění druhého FIQ, dokud se aktuální úroveň nevymaže. To eliminuje duplicitní restart časovače, který způsobil posun, přičemž stále umožňuje skutečný pozdní restart ve stejné míře změřené na Dreamcastu — zhruba 7,9 na tisíc tiků."
+    },
+    {
+      "type": "heading",
+      "text": "Hlasové obalky, dekódování ADPCM a fronta MIDI"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hlasitostní a filtrované obalky nyní používají krokové tabulky zachycené z skutečného Dreamcastu, což opravuje zhruba šestiprocentní chybu rychlosti zavedenou zaokrouhlenými údaji v manuálu. Konce smyček ADPCM zastaví přesně v bodě smyčky; dekodér stále čte po čtyřech vzorcích, takže poslední skupina skončí přirozeně místo aby byla zaokrouhlena na další násobek čtyř. Jednorázové hlasy se vrátí do pozice nuly, zatímco jejich obalka pokračuje v běhu, a hlas musí být explicitně vypnut, než může restartovat — přepnutí vypnuto a zapnuto ve stejném vzorku nemá žádný účinek. MIDI výstup nyní hlásí prázdnou frontu, jakmile poslední bajt opustí vyrovnávací paměť, což opravuje cestu ovladače ve Sports Jam. Společně tyto změny učinily tři dlouho existující obejití zbytečnými, takže byla odstraněna."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a zbývající práce"
+    },
+    {
+      "type": "paragraph",
+      "text": "Autor změřil dvacet osm hudebních stop z Rhythm Tengoku na Dreamcastu a v emulátoru. Dvacet sedm stop nyní končí do jednoho milisekundy od hardwaru; zbývající stopa, extra_6, končí o 1,7 ms dřív, rozdíl připsaný jednomu pozdnímu tiku, který se vyskytuje nekonzistentně. Test Drive Le Mans běžel osm minut a Looney Tunes: Space Race tři minuty bez zvukových mezer. Smyčky davu v NBA 2K2 zůstal čisté přes čtyři zápasy z původního uloženého stavu, a dříve zaseknutý hlas v NBA 2K2 zmizel po třiceti testovacích bězích. Zadní části recompiléru pro ARM64, x86-64 a ARM32 byly přepsány tak, aby generovaly nový časovací model; dokud není každá zadní část dokončena, interpret zpracovává ovlivněné instrukce. Uživatelé mohou opravu ověřit hraním Rhythm Tengoku Remix 6 a poslouchením, zda hudba zůstane v synchronizaci s vizuálními signály po celou píseň."
+    }
+  ]
+}

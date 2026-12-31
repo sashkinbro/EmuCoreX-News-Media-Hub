@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-vulkan-fence-batch-fix-amd-driver-crash",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Vulkan Renderer corrige le crash d'attente de fence du pilote AMD",
+  "summary": "Un crash du renderer Vulkan sur les pilotes AMD Windows lors de l'attente de plus de 64 fences est corrigé en groupant les attentes de fences par lots de 64, en préservant la sémantique de synchronisation.",
+  "heroAlt": "Photo d'une console portable PlayStation Vita montrant son écran avant et ses contrôles",
+  "searchKeywords": [
+    "Vita3K",
+    "Vulkan",
+    "AMD",
+    "fence",
+    "crash",
+    "renderer",
+    "Windows",
+    "emulation",
+    "barrière",
+    "plantage"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4846",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Ce qui a déclenché le crash"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le crash s'est produit car le pilote Vulkan d'AMD sous Windows renvoie VK_ERROR_UNKNOWN lorsque vkWaitForFences est appelé avec plus de 64 fences en un seul lot. Cela a été observé dans Plants vs. Zombies lors de la transition de l'écran de chargement au menu principal, où 221 fences ont été soumises à une seule opération d'attente. L'exception vk::UnknownError non gérée provenant de Vulkan-Hpp a terminé le thread du renderer à l'intérieur de new_frame(), rendant le jeu injouable sur le matériel affecté. Les tests ont confirmé le seuil d'échec à 65 fences, 64 réussissant et tout nombre plus grand échouant."
+    },
+    {
+      "type": "heading",
+      "text": "Comment fonctionne le correctif par lots"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le correctif divise l'attente de fences en lots séquentiels de 64 fences maximum chacun, en utilisant vk::ArrayProxy pour référencer des sous-ensembles du tableau de fences original. Chaque lot utilise le même drapeau waitAll = VK_TRUE et le même délai d'attente infini que l'appel original, préservant la sémantique de synchronisation prévue. Les fences ne sont réinitialisées qu'après la réussite de tous les lots, laissant la logique de récupération des ressources et du thread de complétion inchangée. La taille de lot de 64 est une solution de contournement de compatibilité pour le comportement de pilote observé, et non une limite de la spécification Vulkan."
+    },
+    {
+      "type": "heading",
+      "text": "Impact pour les joueurs"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les joueurs utilisant des cartes graphiques AMD sous Windows avec le backend Vulkan ne subiront plus de crashes du renderer dans les titres qui soumettent un grand nombre de fences lors des transitions de scène. Plants vs. Zombies progresse désormais au-delà de l'écran de chargement sans terminer l'émulateur. Le changement est transparent pour les autres pilotes et backends, et n'altère ni le cadencement des images ni les garanties de synchronisation. Les jeux qui crashaient auparavant à des moments similaires à forte charge de fences devraient désormais rester stables."
+    },
+    {
+      "type": "heading",
+      "text": "Limites et suivi"
+    },
+    {
+      "type": "paragraph",
+      "text": "La solution de contournement repose sur le seuil observé de 64 fences, qui peut varier selon les versions de pilote ou les familles de GPU ; de futures mises à jour de pilote pourraient déplacer ou éliminer cette limite. Les tests dans l'émulateur de la version corrigée sont encore en attente, donc des régressions dans l'ordre de réinitialisation des fences ou l'interaction avec le thread de complétion restent possibles. Les développeurs devraient surveiller les rapports similaires de VK_ERROR_UNKNOWN sur d'autres opérations et envisager si une taille de lot dynamique basée sur les limites rapportées par le fournisseur serait plus robuste."
+    }
+  ]
+}

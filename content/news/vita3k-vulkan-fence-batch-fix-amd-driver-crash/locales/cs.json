@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-vulkan-fence-batch-fix-amd-driver-crash",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Vulkan Renderer opravuje pád ovladače AMD při čekání na fence",
+  "summary": "Pád Vulkan rendereru v ovladačích AMD pro Windows při čekání na více než 64 fencí je opraven dávkováním čekání na fence do skupin po 64, přičemž se zachovávají semantiky synchronizace.",
+  "heroAlt": "Fotografie rukovité konzole PlayStation Vita zobrazující její přední obrazovku a ovládání",
+  "searchKeywords": [
+    "Vita3K",
+    "Vulkan",
+    "AMD",
+    "fence",
+    "pád",
+    "renderer",
+    "Windows",
+    "emulace"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4846",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co spustilo pád"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pád nastal, protože AMD Vulkan ovladač na Windows vrací VK_ERROR_UNKNOWN, když je vkWaitForFences voláno s více než 64 fencemi v jedné dávce. To bylo pozorováno ve hře Plants vs. Zombies při přechodu z načítací obrazovky do hlavního menu, kde bylo 221 fencí předáno jedné operaci čekání. Neošetřená výjimka vk::UnknownError z Vulkan-Hpp ukončila vlákno rendereru uvnitř new_frame(), čímž se hra stala nehratelná na ovlivněném hardwaru. Testování potvrdilo prahovou hodnotu selhání na 65 fencích, kde 64 uspělo a jakýkoli vyšší počet selhal."
+    },
+    {
+      "type": "heading",
+      "text": "Jak funguje oprava dávkování"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oprava rozdělí čekání na fence do sekvenčních dávek po maximálně 64 fencích každá, pomocí vk::ArrayProxy k odkazování na podmnožiny původního pole fencí. Každá dávka používá stejnou značku waitAll = VK_TRUE a nekonečný časový limit jako původní volání, čímž zachovává zamýšlené semantiky synchronizace. Fence jsou resetovány až po úspěšném dokončení všech dávek, což nechává logiku uvolňování zdrojů a dokončovacího vlákna beze změny. Velikost dávky 64 je kompatibilní obejití pro pozorované chování ovladače, ne limit specifikace Vulkan."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad pro hráče"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hráči používající AMD grafické karty na Windows s Vulkan backendem již nebudou zažívat pády rendereru v titulech, které při přechodech scén předávají velké množství fencí. Plants vs. Zombies nyní pokročí přes načítací obrazovku bez ukončení emulátoru. Změna je transparentní pro ostatní ovladače a back-endy a nemění tempo snímků ani záruky synchronizace. Hry, které dříve padaly v podobných situacích s velkým počtem fencí, by nyní měly zůstat stabilní."
+    },
+    {
+      "type": "heading",
+      "text": "Limity a další kroky"
+    },
+    {
+      "type": "paragraph",
+      "text": "Obejití spoléhá na pozorovanou 64-fence prahovou hodnotu, která se může lišit napříč verzemi ovladačů nebo rodinami GPU; budoucí aktualizace ovladačů by mohly posunout nebo eliminovat limit. Testování v emulátoru opravené sestavy je stále nedokončené, takže regrese v pořadí resetování fencí nebo interakci s dokončovacím vláknem zůstávají možné. Vývojáři by měli sledovat podobné hlášení VK_ERROR_UNKNOWN u jiných operací a zvážit, zda by dynamická velikost dávky založená na limitech hlášených dodavatelem nebyla robustnější."
+    }
+  ]
+}

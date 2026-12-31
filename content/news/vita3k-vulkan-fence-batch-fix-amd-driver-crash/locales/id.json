@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-vulkan-fence-batch-fix-amd-driver-crash",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Vulkan Renderer Memperbaiki Crash Tunggu Fence Driver AMD",
+  "summary": "Crash renderer Vulkan pada driver AMD Windows saat menunggu lebih dari 64 fence diperbaiki dengan membagi tunggu fence menjadi kelompok-kelompok 64, mempertahankan semantik sinkronisasi.",
+  "heroAlt": "Foto konsol genggam PlayStation Vita yang menampilkan layar depan dan kontrolnya",
+  "searchKeywords": [
+    "Vita3K",
+    "Vulkan",
+    "AMD",
+    "fence (pagar)",
+    "crash (kejutan)",
+    "renderer (renderer)",
+    "Windows",
+    "emulation (emulasi)"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Vita3K permintaan tarik #4846",
+    "implementation": "Pembuatan patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Apa yang memicu crash"
+    },
+    {
+      "type": "paragraph",
+      "text": "Crash terjadi karena driver Vulkan AMD di Windows mengembalikan VK_ERROR_UNKNOWN ketika vkWaitForFences dipanggil dengan lebih dari 64 fence dalam satu batch. Hal ini diamati pada Plants vs. Zombies selama transisi dari layar loading ke menu utama, di mana 221 fence dikirimkan ke satu operasi tunggu. Eksepsi vk::UnknownError yang tidak tertangani dari Vulkan-Hpp menghentikan thread renderer di dalam new_frame(), membuat game tidak dapat dimainkan pada perangkat keras yang terpengaruh. Pengujian mengonfirmasi ambang kegagalan pada 65 fence, dengan 64 berhasil dan jumlah yang lebih besar gagal."
+    },
+    {
+      "type": "heading",
+      "text": "Cara kerja perbaikan pembagian batch"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perbaikan memecah tunggu fence menjadi batch-batch berurutan hingga 64 fence masing-masing, menggunakan vk::ArrayProxy untuk merujuk subset array fence asli. Setiap batch menggunakan flag waitAll = VK_TRUE yang sama dan timeout tak terbatas seperti panggilan asli, mempertahankan semantik sinkronisasi yang dimaksudkan. Fence hanya direset setelah semua batch selesai dengan sukses, membiarkan logika pemulihan sumber daya dan thread penyelesaian tidak berubah. Ukuran batch 64 adalah solusi kompatibilitas untuk perilaku driver yang diamati, bukan batasan spesifikasi Vulkan."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak bagi pemain"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pemain yang menggunakan kartu grafis AMD di Windows dengan backend Vulkan tidak akan lagi mengalami crash renderer pada judul yang mengirimkan jumlah fence besar selama transisi adegan. Plants vs. Zombies kini melangkah melewati layar loading tanpa menghentikan emulator. Perubahan ini transparan bagi driver dan backend lain, dan tidak mengubah penjadwalan frame atau jaminan sinkronisasi. Game yang sebelumnya crash pada momen fence-yang-banyak seharusnya kini tetap stabil."
+    },
+    {
+      "type": "heading",
+      "text": "Batasan dan tindak lanjut"
+    },
+    {
+      "type": "paragraph",
+      "text": "Solusi ini bergantung pada ambang 64-fence yang diamati, yang dapat bervariasi di seluruh versi driver atau keluarga GPU; pembaruan driver mendatang dapat menggeser atau menghilangkan batas tersebut. Pengujian dalam emulator pada build yang dipatch masih tertunda, sehingga regresi pada urutan reset fence atau interaksi thread penyelesaian tetap mungkin. Pengembang harus memantau laporan VK_ERROR_UNKNOWN serupa pada operasi lain dan mempertimbangkan apakah ukuran batch dinamis berdasarkan batas yang dilaporkan vendor akan lebih tangguh."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-profiler-arm64-timer-accuracy-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Profiler Fixes ARM64 Android Timer Drift Causing 35% Inflated Frame Times",
+  "summary": "A timer initialization race on ARM64 Android caused the profiler to use a guessed 19.2 MHz frequency instead of the actual 26 MHz, making all frame-time measurements 35% too high. The fix re-reads the calibrated timer at each frame end.",
+  "heroAlt": "A silver PlayStation Portable console resting on a dark surface, showing its characteristic wide screen and control layout.",
+  "searchKeywords": [
+    "PPSSPP",
+    "profiler",
+    "ARM64",
+    "Android",
+    "timer",
+    "frame-time",
+    "performance-analysis"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "tooling": "Tooling"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23698",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "What was wrong"
+    },
+    {
+      "type": "paragraph",
+      "text": "On many ARM64 Android devices the frame profiler reported frame times roughly 1.35× longer than reality. A game running at a steady 60 fps appeared to take about 22.7 ms per frame instead of the correct 16.7 ms. The root cause was a one-time calibration performed during `PROFILE_INIT()`. The helper `fast_ticks_to_nanos()` only produces an accurate tick-to-nanosecond conversion roughly 50 ms after `TimeInit()` completes; before that it returns a conservative guess of 19.2 MHz. Affected phones actually run a 26 MHz timer, so the profiler locked in the wrong scale factor and never updated it."
+    },
+    {
+      "type": "heading",
+      "text": "How the change works"
+    },
+    {
+      "type": "paragraph",
+      "text": "The fix adds a single line at the end of `internal_profiler_end_frame()` that re-reads `fast_ticks_to_nanos()` and updates the global `g_secondsPerTick` variable. Once the 50 ms warm-up window has passed, the function returns the true calibrated value, so the profiler silently corrects itself on the very next frame. The extra call is negligible in cost because the calibrated path is a simple arithmetic operation. No other profiler logic or data structures were touched."
+    },
+    {
+      "type": "heading",
+      "text": "Impact for players and developers"
+    },
+    {
+      "type": "paragraph",
+      "text": "Developers who rely on `--profile-log` or the in-app profiler window will now see frame-time numbers that match wall-clock measurements. Validation on a Galaxy S8+ and an S21 Ultra showed the sum of logged frame times drop from 1.352× and 1.351× real time down to 0.998× in both cases. Percentages inside the profiler were never affected, so relative cost breakdowns remain valid. Historical logs captured on these devices before the fix are uniformly inflated by the same 1.35× factor; only absolute millisecond values need mental adjustment."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and remaining considerations"
+    },
+    {
+      "type": "paragraph",
+      "text": "The change is self-verifying: after the first 50 ms of emulation the profiler automatically converges to the correct scale. Users can confirm the fix by comparing the profiler's total frame time against a stopwatch or the device's frame-rate overlay. No configuration is required, and the fix applies to all ARM64 Android and Linux targets using the same timer subsystem. Future work could explore exposing the calibrated frequency in the UI for transparency, but the current solution already restores trustworthy absolute timing without user intervention."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-profiler-arm64-timer-accuracy-fix",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP-Profiler behebt ARM64-Android-Timer-Drift, die zu 35 % aufgeblähten Frame-Zeiten führt",
+  "summary": "Ein Timer-Initialisierungs-Race auf ARM64 Android veranlasste den Profiler, eine geschätzte Frequenz von 19,2 MHz anstelle der tatsächlichen 26 MHz zu verwenden, wodurch alle Frame-Zeit-Messungen um 35 % zu hoch ausfielen. Die Korrektur liest den kalibrierten Timer bei jedem Frame-Ende erneut ein.",
+  "heroAlt": "Eine silberne PlayStation Portable-Konsole ruht auf einer dunklen Oberfläche und zeigt ihren charakteristischen breiten Bildschirm und die Steuerungsanordnung.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Profiler",
+    "ARM64",
+    "Android",
+    "Timer",
+    "Frame-Zeit",
+    "Leistungsanalyse"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "tooling": "Werkzeuge"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP Pull Request #23698",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Was war falsch"
+    },
+    {
+      "type": "paragraph",
+      "text": "Auf vielen ARM64-Android-Geräten meldete der Frame-Profiler Frame-Zeiten, die etwa 1,35× so lang waren wie die tatsächlichen. Ein Spiel, das mit konstanten 60 fps lief, schien etwa 22,7 ms pro Frame zu benötigen, anstatt der korrekten 16,7 ms. Die Ursache war eine einmalige Kalibrierung, die während `PROFILE_INIT()` durchgeführt wurde. Die Hilfsfunktion `fast_ticks_to_nanos()` liefert erst ungefähr 50 ms nach Abschluss von `TimeInit()` eine genaue Umrechnung von Ticks in Nanosekunden; davor gibt sie einen konservativen Schätzwert von 19,2 MHz zurück. Die betroffenen Telefone nutzen tatsächlich einen 26-MHz-Timer, sodass der Profiler den falschen Skalierungsfaktor festlegte und ihn nie aktualisierte."
+    },
+    {
+      "type": "heading",
+      "text": "Wie die Änderung funktioniert"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Korrektur fügt am Ende von `internal_profiler_end_frame()` eine einzelne Zeile hinzu, die `fast_ticks_to_nanos()` erneut einliest und die globale Variable `g_secondsPerTick` aktualisiert. Sobald das 50-ms-Aufwärmfenster abgelaufen ist, liefert die Funktion den echten kalibrierten Wert, sodass der Profiler sich im unmittelbar nächsten Frame stillschweigend selbst korrigiert. Der zusätzliche Aufruf ist vernachlässigbar, da der kalibrierte Pfad nur eine einfache arithmetische Operation ist. Keine andere Profiler-Logik oder Datenstruktur wurde verändert."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen für Spieler und Entwickler"
+    },
+    {
+      "type": "paragraph",
+      "text": "Entwickler, die sich auf `--profile-log` oder das In-App-Profiler-Fenster verlassen, sehen nun Frame-Zeit-Werte, die mit Stoppuhr-Messungen übereinstimmen. Tests auf einem Galaxy S8+ und einem S21 Ultra zeigten, dass die Summe der protokollierten Frame-Zeiten von 1,352× und 1,351× der realen Zeit auf 0,998× in beiden Fällen sank. Prozentwerte im Profiler waren nie betroffen, sodass relative Kostenaufschlüsselungen weiterhin gültig bleiben. Historische Logs, die vor der Korrektur auf diesen Geräten erfasst wurden, sind einheitlich um den gleichen Faktor 1,35× aufgebläht; nur die absoluten Millisekundenwerte erfordern eine gedankliche Anpassung."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikation und verbleibende Überlegungen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Änderung ist selbstverifizierend: nach den ersten 50 ms der Emulation konvergiert der Profiler automatisch zum korrekten Skalierungsfaktor. Nutzer können die Korrektur bestätigen, indem sie die gesamte Frame-Zeit des Profilers mit einer Stoppuhr oder dem Frame-Rate-Overlay des Geräts vergleichen. Keine Konfiguration ist erforderlich, und die Korrektur gilt für alle ARM64-Android- und Linux-Ziele, die das gleiche Timer-Subsystem verwenden. Zukünftige Arbeiten könnten prüfen, ob die kalibrierte Frequenz in der UI angezeigt werden sollte, um Transparenz zu schaffen, doch die aktuelle Lösung stellt bereits vertrauenswürdige absolute Zeitmessungen ohne Benutzereingriff wieder her."
+    }
+  ]
+}

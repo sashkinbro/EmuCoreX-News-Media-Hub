@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "flycast-aica-timing-voice-accuracy-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Flycast Matches Dreamcast Sound Timing and Voice Behavior",
+  "summary": "A comprehensive rewrite of the AICA sound CPU timing eliminates music drift in Rhythm Tengoku and removes long-standing workarounds for several games by matching hardware interrupt handling and voice processing.",
+  "heroAlt": "A Dreamcast console with its distinctive spiral logo, sitting next to a VMU memory card and controller on a dark surface",
+  "searchKeywords": [
+    "Flycast",
+    "Dreamcast",
+    "AICA",
+    "sound emulation",
+    "timing accuracy",
+    "Rhythm Tengoku",
+    "ARM7",
+    "recompiler"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "audio": "Audio"
+  },
+  "sourceLabels": {
+    "change": "Flycast pull request #2721",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Why Music Drifted and Voices Misbehaved"
+    },
+    {
+      "type": "paragraph",
+      "text": "The Dreamcast's sound driver restarts its timer roughly one thousand times per second, every forty-four samples. On real hardware, reading the interrupt level at address 0x2D00 clears the request line, which then stays in service until the driver writes to 0x2D04. Flycast previously kept the request asserted until that write, so when the driver re-enabled interrupts inside its handler it received the same interrupt a second time and restarted the timer again. Each spurious restart stretched one tick to forty-five samples, adding a 0.02 ms delay that accumulated to over a hundred milliseconds in a three-minute song. At the same time, voice envelopes, ADPCM loop ends, and MIDI queue reporting did not match the console, forcing the emulator to keep three separate workarounds for Test Drive Le Mans, NBA 2K series, and NFL 2K series."
+    },
+    {
+      "type": "heading",
+      "text": "Cycle-Accurate ARM7 Timing and Interrupt Model"
+    },
+    {
+      "type": "paragraph",
+      "text": "The pull request replaces the old cycle counter with a new Timing structure that tracks the ARM7 position inside each 512-cycle sample, distinguishing memory-access steps (eight cycles) from internal steps (four cycles). A hardware-measured busy-slot table now tells the CPU when the sound RAM is occupied by voices or the DSP, so instruction fetches and data accesses wait exactly as on the console. The interrupt controller was rewritten to mimic the 68000-style level scheme used by the AICA: reading the L register accepts an interrupt, writing the M register ends it, and a new in-service bitmask prevents a second FIQ from firing until the current level is cleared. This eliminates the duplicate timer restart that caused the drift, while still allowing a genuine late restart to occur at the same rate measured on a Dreamcast — about 7.9 per thousand ticks."
+    },
+    {
+      "type": "heading",
+      "text": "Voice Envelopes, ADPCM Decoding, and MIDI Queue"
+    },
+    {
+      "type": "paragraph",
+      "text": "Volume and filter envelopes now use step tables captured from a real Dreamcast, correcting the roughly six percent speed error introduced by the manual's rounded figures. ADPCM loop ends stop exactly at the loop point; the decoder still reads four samples at a time, so the final group finishes naturally instead of being rounded to the next multiple of four. One-shot voices return to position zero while their envelope continues running, and a voice must be explicitly switched off before it can restart — toggling it off and on within the same sample has no effect. The MIDI output now reports an empty queue once the last byte leaves the buffer, fixing a driver path in Sports Jam. Together these changes made the three long-standing workarounds unnecessary, so they were removed."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and Remaining Work"
+    },
+    {
+      "type": "paragraph",
+      "text": "The author measured twenty-eight music tracks from Rhythm Tengoku on a Dreamcast and in the emulator. Twenty-seven tracks now end within one millisecond of the hardware; the remaining track, extra_6, finishes 1.7 ms early, a difference attributed to a single late tick that occurs inconsistently. Test Drive Le Mans ran for eight minutes and Looney Tunes: Space Race for three minutes without audio gaps. NBA 2K2 crowd loops stayed clean across four matches from the original save state, and a previously stuck voice in NBA 2K2 disappeared after thirty test runs. The recompiler back-ends for ARM64, x86-64, and ARM32 were rewritten to emit the new timing model; until each back-end is complete the interpreter handles the affected instructions. Users can verify the fix by playing Rhythm Tengoku Remix 6 and listening for the music to stay in sync with the visual cues through the entire song."
+    }
+  ]
+}

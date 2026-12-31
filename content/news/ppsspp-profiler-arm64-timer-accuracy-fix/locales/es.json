@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-profiler-arm64-timer-accuracy-fix",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "El Profiler de PPSSPP Corrige la Deriva del Temporizador ARM64 Android que Causaba Tiempos de Frame Inflados en un 35%",
+  "summary": "Una carrera de inicialización del temporizador en ARM64 Android hizo que el profiler usara una frecuencia estimada de 19.2 MHz en lugar de la real de 26 MHz, haciendo que todas las mediciones de tiempo de frame fueran un 35% demasiado altas. La solución vuelve a leer el temporizador calibrado al final de cada frame.",
+  "heroAlt": "Una consola PlayStation Portable plateada reposando sobre una superficie oscura, mostrando su característica pantalla ancha y disposición de controles.",
+  "searchKeywords": [
+    "PPSSPP",
+    "profiler / perfilador",
+    "ARM64",
+    "Android",
+    "timer / temporizador",
+    "frame-time / tiempo-de-frame",
+    "performance-analysis / análisis-de-rendimiento"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "tooling": "Herramientas"
+  },
+  "sourceLabels": {
+    "change": "Pull request #23698 de PPSSPP",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Qué fallaba"
+    },
+    {
+      "type": "paragraph",
+      "text": "En muchos dispositivos ARM64 Android, el profiler de frames reportaba tiempos de frame aproximadamente 1,35× más largos que la realidad. Un juego que se ejecutaba a 60 fps estables parecía tomar unos 22,7 ms por frame en lugar de los 16,7 ms correctos. La causa raíz era una calibración única realizada durante `PROFILE_INIT()`. La función auxiliar `fast_ticks_to_nanos()` solo produce una conversión precisa de ticks a nanosegundos aproximadamente 50 ms después de que `TimeInit()` finaliza; antes de eso devuelve una estimación conservadora de 19,2 MHz. Los teléfonos afectados en realidad usan un temporizador de 26 MHz, por lo que el profiler fijó el factor de escala incorrecto y nunca lo actualizó."
+    },
+    {
+      "type": "heading",
+      "text": "Cómo funciona el cambio"
+    },
+    {
+      "type": "paragraph",
+      "text": "La solución añade una sola línea al final de `internal_profiler_end_frame()` que vuelve a leer `fast_ticks_to_nanos()` y actualiza la variable global `g_secondsPerTick`. Una vez que ha pasado la ventana de calentamiento de 50 ms, la función devuelve el valor calibrado real, por lo que el profiler se corrige silenciosamente en el siguiente frame. La llamada adicional es insignificante en costo porque la ruta calibrada es una simple operación aritmética. No se tocó ninguna otra lógica o estructura de datos del profiler."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto para jugadores y desarrolladores"
+    },
+    {
+      "type": "paragraph",
+      "text": "Los desarrolladores que dependen de `--profile-log` o de la ventana del profiler dentro de la app ahora verán números de tiempo de frame que coinciden con las mediciones de reloj real. La validación en un Galaxy S8+ y un S21 Ultra mostró que la suma de los tiempos de frame registrados pasó de 1,352× y 1,351× el tiempo real a 0,998× en ambos casos. Los porcentajes dentro del profiler nunca se vieron afectados, por lo que los desgloses de costos relativos siguen siendo válidos. Los registros históricos capturados en estos dispositivos antes de la solución están uniformemente inflados por el mismo factor de 1,35×; solo los valores absolutos en milisegundos necesitan ajuste mental."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y consideraciones restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "El cambio es auto-verificable: después de los primeros 50 ms de emulación, el profiler converge automáticamente a la escala correcta. Los usuarios pueden confirmar la solución comparando el tiempo total de frame del profiler contra un cronómetro o la superposición de tasa de frames del dispositivo. No se requiere configuración, y la solución se aplica a todos los objetivos ARM64 Android y Linux que usan el mismo subsistema de temporizador. Trabajos futuros podrían explorar exponer la frecuencia calibrada en la UI para mayor transparencia, pero la solución actual ya restaura una temporización absoluta confiable sin intervención del usuario."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-vulkan-fence-batch-fix-amd-driver-crash",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Vulkan Renderer Corrige Falha de Espera de Fence no Driver AMD",
+  "summary": "Uma falha no renderer Vulkan em drivers AMD no Windows ao esperar mais de 64 fences é corrigida agrupando as esperas de fences em lotes de 64, preservando a semântica de sincronização.",
+  "heroAlt": "Foto de um console portátil PlayStation Vita mostrando sua tela frontal e controles",
+  "searchKeywords": [
+    "Vita3K",
+    "Vulkan",
+    "AMD",
+    "fence",
+    "crash",
+    "renderer",
+    "Windows",
+    "emulation",
+    "falha",
+    "espera"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Pull request #4846 do Vita3K",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "O que desencadeou a falha"
+    },
+    {
+      "type": "paragraph",
+      "text": "A falha ocorreu porque o driver Vulkan da AMD no Windows retorna VK_ERROR_UNKNOWN quando vkWaitForFences é chamado com mais de 64 fences em um único lote. Isso foi observado em Plants vs. Zombies durante a transição da tela de carregamento para o menu principal, onde 221 fences foram submetidos a uma única operação de espera. A exceção vk::UnknownError não tratada do Vulkan-Hpp encerrou a thread do renderer dentro de new_frame(), tornando o jogo injogável no hardware afetado. Testes confirmaram o limite de falha em 65 fences, com 64 tendo sucesso e qualquer contagem maior falhando."
+    },
+    {
+      "type": "heading",
+      "text": "Como funciona a correção por lotes"
+    },
+    {
+      "type": "paragraph",
+      "text": "A correção divide a espera de fences em lotes sequenciais de até 64 fences cada, usando vk::ArrayProxy para referenciar subconjuntos do array original de fences. Cada lote usa a mesma flag waitAll = VK_TRUE e tempo limite infinito da chamada original, preservando a semântica de sincronização pretendida. Os fences só são reiniciados após todos os lotes serem concluídos com sucesso, deixando a lógica de recuperação de recursos e da thread de conclusão inalteradas. O tamanho do lote de 64 é uma solução alternativa de compatibilidade para o comportamento observado do driver, não um limite da especificação Vulkan."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto para jogadores"
+    },
+    {
+      "type": "paragraph",
+      "text": "Jogadores que usam placas de vídeo AMD no Windows com o backend Vulkan não experimentarão mais falhas do renderer em títulos que submetem grandes contagens de fences durante transições de cena. Plants vs. Zombies agora avança além da tela de carregamento sem encerrar o emulador. A mudança é transparente para outros drivers e backends, e não altera o pacing de frames ou garantias de sincronização. Jogos que anteriormente falhavam em momentos semelhantes com muitos fences agora devem permanecer estáveis."
+    },
+    {
+      "type": "heading",
+      "text": "Limitações e acompanhamento"
+    },
+    {
+      "type": "paragraph",
+      "text": "A solução alternativa depende do limite observado de 64 fences, que pode variar entre versões de driver ou famílias de GPU; atualizações futuras de driver podem deslocar ou eliminar o limite. Testes no emulador da build corrigida ainda estão pendentes, então regressões na ordem de reinicialização de fences ou na interação da thread de conclusão permanecem possíveis. Desenvolvedores devem monitorar relatórios semelhantes de VK_ERROR_UNKNOWN em outras operações e considerar se um tamanho de lote dinâmico baseado em limites reportados pelo fornecedor seria mais robusto."
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-vulkan-fence-batch-fix-amd-driver-crash",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Naprawa awarii oczekiwania na fence w sterowniku AMD w rendererze Vulkan Vita3K",
+  "summary": "Awaria renderera Vulkan na sterownikach AMD w systemie Windows przy oczekiwaniu na więcej niż 64 fenców została naprawiona poprzez grupowanie oczekiwań na fencze w partie po 64, zachowując semantykę synchronizacji.",
+  "heroAlt": "Zdjęcie konsoli przenośnej PlayStation Vita pokazujące jej przedni ekran i kontrolki",
+  "searchKeywords": [
+    "Vita3K",
+    "Vulkan",
+    "AMD",
+    "fence",
+    "awaria",
+    "renderer",
+    "Windows",
+    "emulacja"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4846",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co wywołało awarię"
+    },
+    {
+      "type": "paragraph",
+      "text": "Awaria wystąpiła, ponieważ sterownik Vulkan AMD w systemie Windows zwraca VK_ERROR_UNKNOWN, gdy vkWaitForFences jest wywoływane z więcej niż 64 fencami w jednej partii. Zaobserwowano to w Plants vs. Zombies podczas przejścia z ekranu ładowania do menu głównego, gdzie 221 fenców zostało przesłanych do jednej operacji oczekiwania. Nieobsłużony wyjątek vk::UnknownError z Vulkan-Hpp zakończył wątek renderera wewnątrz new_frame(), sprawiając, że gra była niegrywalna na dotkniętym sprzęcie. Testy potwierdziły próg awarii na 65 fencach, przy czym 64 się udało, a każda większa liczba kończyła się niepowodzeniem."
+    },
+    {
+      "type": "heading",
+      "text": "Jak działa naprawa poprzez grupowanie"
+    },
+    {
+      "type": "paragraph",
+      "text": "Naprawa dzieli oczekiwanie na fencze na sekwencyjne partie po maksymalnie 64 fencze każda, używając vk::ArrayProxy do odwoływania się do podzbiorów oryginalnej tablicy fenców. Każda partia używa tej samej flagi waitAll = VK_TRUE i nieskończonego limitu czasu co oryginalne wywołanie, zachowując zamierzoną semantykę synchronizacji. Fencze są resetowane dopiero po pomyślnym zakończeniu wszystkich partii, pozostawiając logikę odzyskiwania zasobów i wątku ukończenia bez zmian. Rozmiar partii 64 to obejście kompatybilności dla obserwowanego zachowania sterownika, a nie limit specyfikacji Vulkan."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na graczy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gracze korzystający z kart graficznych AMD w systemie Windows z backendem Vulkan nie będą już doświadczać awarii renderera w tytułach, które przesyłają dużą liczbę fenców podczas przejść między scenami. Plants vs. Zombies teraz przechodzi ekran ładowania bez zamykania emulatora. Zmiana jest transparentna dla innych sterowników i backendów, a nie zmienia temp klatek ani gwarancje synchronizacji. Gry, które wcześniej się zawieszały w podobnych momentach z dużą liczbą fenców, powinny teraz pozostać stabilne."
+    },
+    {
+      "type": "heading",
+      "text": "Limity i dalsze kroki"
+    },
+    {
+      "type": "paragraph",
+      "text": "Obejście opiera się na obserwowanym progu 64 fenców, który może się różnić w zależności od wersji sterowników lub rodzin GPU; przyszłe aktualizacje sterowników mogą przesunąć lub usunąć ten limit. Testowanie w emulatorze skompilowanej z poprawką wersji nadal trwa, więc regresje w kolejności resetowania fenców lub interakcji z wątkiem ukończenia pozostają możliwe. Programiści powinni monitorować podobne zgłoszenia VK_ERROR_UNKNOWN na innych operacjach i rozważyć, czy dynamiczny rozmiar partii oparty na limitach raportowanych przez dostawcę byłby bardziej niezawodny."
+    }
+  ]
+}

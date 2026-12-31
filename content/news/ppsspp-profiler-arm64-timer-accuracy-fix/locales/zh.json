@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-profiler-arm64-timer-accuracy-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP 分析器修复 ARM64 Android 计时器漂移导致的 35% 帧时间虚高问题",
+  "summary": "ARM64 Android 上的计时器初始化竞态导致分析器使用猜测的 19.2 MHz 频率而非实际的 26 MHz，使所有帧时间测量值虚高 35%。修复方案在每帧结束时重新读取已校准的计时器。",
+  "heroAlt": "一台银色的 PlayStation Portable 掌机放置在深色表面上，展示其标志性的宽屏和控制布局。",
+  "searchKeywords": [
+    "PPSSPP",
+    "profiler",
+    "ARM64",
+    "Android",
+    "timer",
+    "frame-time",
+    "performance-analysis",
+    "PPSSPP",
+    "分析器",
+    "ARM64"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "tooling": "工具"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP 拉取请求 #23698",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "问题所在"
+    },
+    {
+      "type": "paragraph",
+      "text": "在许多 ARM64 Android 设备上，帧分析器报告的帧时间比实际长约 1.35 倍。以稳定 60 fps 运行的游戏显示每帧约 22.7 ms，而非正确的 16.7 ms。根本原因是在 `PROFILE_INIT()` 期间执行的一次性校准。辅助函数 `fast_ticks_to_nanos()` 仅在 `TimeInit()` 完成约 50 ms 后才能产生准确的滴答到纳秒转换；在此之前它返回 19.2 MHz 的保守估计值。受影响的手机实际运行 26 MHz 计时器，因此分析器锁定了错误的缩放因子且从未更新。"
+    },
+    {
+      "type": "heading",
+      "text": "修复原理"
+    },
+    {
+      "type": "paragraph",
+      "text": "修复在 `internal_profiler_end_frame()` 末尾添加一行代码，重新读取 `fast_ticks_to_nanos()` 并更新全局变量 `g_secondsPerTick`。一旦 50 ms 预热窗口过去，该函数返回真实的校准值，因此分析器在下一帧即可静默自我修正。额外调用的开销可忽略不计，因为校准路径只是简单的算术运算。未修改任何其他分析器逻辑或数据结构。"
+    },
+    {
+      "type": "heading",
+      "text": "对玩家和开发者的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "依赖 `--profile-log` 或应用内分析器窗口的开发者现在将看到与挂钟测量相符的帧时间数值。在 Galaxy S8+ 和 S21 Ultra 上的验证显示，记录的帧时间总和分别从实际时间的 1.352 倍和 1.351 倍降至 0.998 倍。分析器内部的百分比从未受影响，因此相对开销分解仍然有效。修复前在这些设备上捕获的历史日志均以相同的 1.35 倍因子虚高；仅绝对毫秒值需要心理换算。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与后续考量"
+    },
+    {
+      "type": "paragraph",
+      "text": "该更改具有自我验证性：模拟运行前 50 ms 后，分析器会自动收敛到正确的缩放比例。用户可通过将分析器的总帧时间与秒表或设备的帧率叠加层对比来确认修复。无需配置，该修复适用于所有使用相同计时器子系统的 ARM64 Android 和 Linux 目标。未来工作可探索在 UI 中暴露校准频率以提高透明度，但当前方案已在无需用户干预的情况下恢复了可信的绝对计时。"
+    }
+  ]
+}

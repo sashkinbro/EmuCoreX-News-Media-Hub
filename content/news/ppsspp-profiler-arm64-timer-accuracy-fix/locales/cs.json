@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-profiler-arm64-timer-accuracy-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Profiler opravuje posun časovače ARM64 Android způsobující 35% zafouknuté časy snímků",
+  "summary": "Soutěž při inicializaci časovače na ARM64 Android způsobila, že profiler použil odhadovanou frekvenci 19,2 MHz místo skutečných 26 MHz, což zvedlo všechna měření časů snímků o 35 %. Oprava znovu přečte kalibrovaný časovač na konci každého snímku.",
+  "heroAlt": "Stříbrná konzole PlayStation Portable spočívající na tmavém povrchu, ukazující její charakteristickou širokou obrazovku a rozložení ovládání.",
+  "searchKeywords": [
+    "PPSSPP",
+    "profiler",
+    "ARM64",
+    "Android",
+    "timer",
+    "frame-time",
+    "performance-analysis",
+    "profiler",
+    "časovač",
+    "čas-snímku"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "tooling": "Nástroje"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23698",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co bylo špatně"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na mnoha zařízeních ARM64 Android hlásil profiler snímků časy snímků zhruba 1,35× delší než realita. Hra běžící stabilně na 60 fps se zdála trvat přibližně 22,7 ms na snímku místo správných 16,7 ms. Příčinou byla jednorázová kalibrace prováděná během `PROFILE_INIT()`. Pomocná funkce `fast_ticks_to_nanos()` produkuje přesnou převod tiků na nanosekundy až zhruba 50 ms po dokončení `TimeInit()`; předtím vrací konzervativní odhad 19,2 MHz. Postižené telefony ve skutečnosti používají časovač 26 MHz, takže profiler zamkl nesprávný měřítko a nikdy ho neaktualizoval."
+    },
+    {
+      "type": "heading",
+      "text": "Jak změna funguje"
+    },
+    {
+      "type": "paragraph",
+      "text": "Oprava přidává jeden řádek na konci `internal_profiler_end_frame()`, který znovu přečte `fast_ticks_to_nanos()` a aktualizuje globální proměnnou `g_secondsPerTick`. Jakmile uplyne 50 ms prodleva pro zahřátí, funkce vrátí skutečnou kalibrovanou hodnotu, takže profiler se tiše sám opraví již v příštím snímku. Dodatečné volání je v nákladech zanedbatelné, protože kalibrovaná cesta je jednoduchá aritmetická operace. Žádná jiná logika profileru ani datové struktury nebyly dotčeny."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad pro hráče a vývojáře"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vývojáři spoléhající na `--profile-log` nebo okno profileru v aplikaci nyní uvidí časy snímků odpovídající měřením reálného času. Ověření na Galaxy S8+ a S21 Ultra ukázalo, že součet zalogovaných časů snímků klesl z 1,352× a 1,351× reálného času na 0,998× v obou případech. Procenta uvnitř profileru nikdy nebyla ovlivněna, takže relativní rozpis nákladů zůstává platný. Historické logy zachycené na těchto zařízeních před opravou jsou jednotně zafouknuty stejným faktorem 1,35×; pouze absolutní hodnoty v milisekundách vyžadují úpravu v paměti."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a zbývající úvahy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Změna je samoověřující: po prvních 50 ms emulace profiler automaticky konverguje ke správnému měřítku. Uživatelé mohou opravu potvrdit porovnáním celkového času snímku profileru se stopkami nebo překryvem frekvence snímků zařízení. Žádná konfigurace není vyžadována, a oprava se vztahuje na všechny cíle ARM64 Android a Linux používající stejný podsystém časovače. Budoucí práce by mohla zkoumat zveřejnění kalibrované frekvence v UI pro transparentnost, ale současné řešení již obnovuje důvěryhodné absolutní časování bez uživatelského zásahu."
+    }
+  ]
+}

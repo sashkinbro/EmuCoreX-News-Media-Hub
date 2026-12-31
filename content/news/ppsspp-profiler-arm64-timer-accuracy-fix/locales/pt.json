@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-profiler-arm64-timer-accuracy-fix",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Profiler Corrige Deriva do Timer ARM64 Android Causando Tempos de Frame 35% Inflacionados",
+  "summary": "Uma condição de corrida na inicialização do timer no ARM64 Android fez o profiler usar uma frequência estimada de 19,2 MHz em vez dos reais 26 MHz, tornando todas as medições de tempo de frame 35% maiores. A correção relê o timer calibrado a cada fim de frame.",
+  "heroAlt": "Um console PlayStation Portable prateado repousando sobre uma superfície escura, mostrando sua característica tela larga e layout de controles.",
+  "searchKeywords": [
+    "PPSSPP",
+    "profiler",
+    "ARM64",
+    "Android",
+    "timer",
+    "tempo-de-frame",
+    "análise-de-desempenho"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "tooling": "Ferramentas"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23698",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "O que estava errado"
+    },
+    {
+      "type": "paragraph",
+      "text": "Em muitos dispositivos ARM64 Android, o profiler de frame reportava tempos de frame aproximadamente 1,35× maiores que a realidade. Um jogo rodando a 60 fps constantes parecia levar cerca de 22,7 ms por frame em vez dos corretos 16,7 ms. A causa raiz era uma calibração única realizada durante `PROFILE_INIT()`. O auxiliar `fast_ticks_to_nanos()` só produz uma conversão precisa de ticks para nanossegundos aproximadamente 50 ms após a conclusão de `TimeInit()`; antes disso, ele retorna uma estimativa conservadora de 19,2 MHz. Os telefones afetados na verdade rodam um timer de 26 MHz, então o profiler travou no fator de escala errado e nunca o atualizou."
+    },
+    {
+      "type": "heading",
+      "text": "Como a mudança funciona"
+    },
+    {
+      "type": "paragraph",
+      "text": "A correção adiciona uma única linha no final de `internal_profiler_end_frame()` que relê `fast_ticks_to_nanos()` e atualiza a variável global `g_secondsPerTick`. Uma vez passada a janela de aquecimento de 50 ms, a função retorna o valor calibrado verdadeiro, então o profiler se corrige silenciosamente no frame imediatamente seguinte. A chamada extra tem custo desprezível porque o caminho calibrado é uma simples operação aritmética. Nenhuma outra lógica ou estrutura de dados do profiler foi alterada."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto para jogadores e desenvolvedores"
+    },
+    {
+      "type": "paragraph",
+      "text": "Desenvolvedores que dependem de `--profile-log` ou da janela do profiler no aplicativo agora verão números de tempo de frame que correspondem a medições de relógio real. Validação em um Galaxy S8+ e um S21 Ultra mostrou que a soma dos tempos de frame registrados caiu de 1,352× e 1,351× do tempo real para 0,998× em ambos os casos. Porcentagens dentro do profiler nunca foram afetadas, então detalhamentos de custo relativo permanecem válidos. Logs históricos capturados nesses dispositivos antes da correção estão uniformemente inflacionados pelo mesmo fator de 1,35×; apenas valores absolutos em milissegundos precisam de ajuste mental."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e considerações restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "A mudança é auto-verificável: após os primeiros 50 ms de emulação, o profiler converge automaticamente para a escala correta. Usuários podem confirmar a correção comparando o tempo total de frame do profiler com um cronômetro ou a sobreposição de taxa de frames do dispositivo. Nenhuma configuração é necessária, e a correção se aplica a todos os alvos ARM64 Android e Linux que usam o mesmo subsistema de timer. Trabalhos futuros poderiam explorar expor a frequência calibrada na UI para transparência, mas a solução atual já restaura temporização absoluta confiável sem intervenção do usuário."
+    }
+  ]
+}

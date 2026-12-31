@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-profiler-arm64-timer-accuracy-fix",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Profiler PPSSPP naprawia dryft timera ARM64 Android powodujący 35% zawyżone czasy klatek",
+  "summary": "Wyścig inicjalizacji timera na ARM64 Android spowodował, że profiler używał zgadywanej częstotliwości 19,2 MHz zamiast rzeczywistej 26 MHz, co sprawiło, że wszystkie pomiary czasów klatek były o 35% za wysokie. Naprawa powoduje ponowne odczytanie skalibrowanego timera na końcu każdej klatki.",
+  "heroAlt": "Srebrna konsola PlayStation Portable spoczywająca na ciemnej powierzchni, pokazująca swój charakterystyczny szeroki ekran i układ sterowania.",
+  "searchKeywords": [
+    "PPSSPP",
+    "profilowanie",
+    "ARM64",
+    "Android",
+    "timer",
+    "czas-klatki",
+    "analiza-wydajności"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "tooling": "Narzędzia"
+  },
+  "sourceLabels": {
+    "change": "Pull request PPSSPP #23698",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Co było nie tak"
+    },
+    {
+      "type": "paragraph",
+      "text": "Na wielu urządzeniach ARM64 z Androidem profiler klatek zgłaszał czasy klatek około 1,35× dłuższe niż w rzeczywistości. Gra działająca stabilnie z 60 fps wydawała się zajmować około 22,7 ms na klatkę zamiast poprawnych 16,7 ms. Przyczyną główną była jednorazowa kalibracja wykonywana podczas `PROFILE_INIT()`. Funkcja pomocnicza `fast_ticks_to_nanos()` generuje dokładną konwersję tików na nanosekundy dopiero około 50 ms po zakończeniu `TimeInit()`; wcześniej zwraca ona zachowawczą szacunkową wartość 19,2 MHz. Dotknięte telefony faktycznie pracują z timerem 26 MHz, więc profiler zapamiętał niewłaściwy czynnik skalowania i nigdy go nie aktualizował."
+    },
+    {
+      "type": "heading",
+      "text": "Jak działa zmiana"
+    },
+    {
+      "type": "paragraph",
+      "text": "Naprawa dodaje pojedynczą linię na końcu `internal_profiler_end_frame()`, która ponownie odczytuje `fast_ticks_to_nanos()` i aktualizuje globalną zmienną `g_secondsPerTick`. Gdy upłynie 50-msowe okno rozgrzewki, funkcja zwraca prawdziwą skalibrowaną wartość, dzięki czemu profiler cicho koryguje się już w najbliższej klatce. Dodatkowe wywołanie jest pomijalne kosztowo, ponieważ skalibrowana ścieżka to prosta operacja arytmetyczna. Żadna inna logika profilera ani struktury danych nie zostały zmodyfikowane."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na graczy i deweloperów"
+    },
+    {
+      "type": "paragraph",
+      "text": "Deweloperzy korzystający z `--profile-log` lub okna profilera w aplikacji zobaczą teraz wartości czasów klatek zgodne z pomiarami zegara ściennego. Walidacja na Galaxy S8+ oraz S21 Ultra wykazała, że suma zalogowanych czasów klatek spadła z 1,352× i 1,351× czasu rzeczywistego do 0,998× w obu przypadkach. Procenty wewnątrz profilera nigdy nie były wpływane, więc rozkłady kosztów względnych pozostają ważne. Historyczne logi zebrane na tych urządzeniach przed naprawą są jednolicie zawyżone tym samym czynnikiem 1,35×; do korekty potrzebne są tylko absolutne wartości w milisekundach."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i pozostałe kwestie"
+    },
+    {
+      "type": "paragraph",
+      "text": "Zmiana jest samo-weryfikująca: po pierwszych 50 ms emulacji profiler automatycznie dąży do poprawnej skali. Użytkownicy mogą potwierdzić naprawę, porównując całkowity czas klatki profilera z stoperem lub nakładką częstotliwości klatek urządzenia. Nie wymagana jest żadna konfiguracja, a naprawa dotyczy wszystkich celów ARM64 Android i Linux korzystających z tego samego podsystemu timera. Prace przyszłe mogłyby badać udostępnienie skalibrowanej częstotliwości w interfejsie dla przejrzystości, ale obecne rozwiązanie już teraz przywraca wiarygodne absolutne czasowanie bez interwencji użytkownika."
+    }
+  ]
+}

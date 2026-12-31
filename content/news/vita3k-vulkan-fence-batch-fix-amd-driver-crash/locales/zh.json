@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-vulkan-fence-batch-fix-amd-driver-crash",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Vulkan 渲染器修复 AMD 驱动程序栅栏等待崩溃",
+  "summary": "当在 AMD Windows 驱动程序上等待超过 64 个栅栏时发生的 Vulkan 渲染器崩溃，通过将栅栏等待分批为每组 64 个来修复，同时保留同步语义。",
+  "heroAlt": "显示正面屏幕和控制器的 PlayStation Vita 掌上游戏机照片",
+  "searchKeywords": [
+    "Vita3K",
+    "Vulkan",
+    "AMD",
+    "栅栏",
+    "崩溃",
+    "渲染器",
+    "Windows",
+    "模拟"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 拉取请求 #4846",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "崩溃的触发原因"
+    },
+    {
+      "type": "paragraph",
+      "text": "崩溃发生的原因是 AMD 的 Windows 版 Vulkan 驱动程序在单次批量调用 vkWaitForFences 等待超过 64 个栅栏时返回 VK_ERROR_UNKNOWN。这在《植物大战僵尸》从加载画面过渡到主菜单时被观察到，当时有 221 个栅栏被提交给单次等待操作。来自 Vulkan-Hpp 的未处理 vk::UnknownError 异常在 new_frame() 内部终止了渲染线程，导致游戏在受影响硬件上无法运行。测试确认故障阈值为 65 个栅栏，64 个成功，任何更大数量均会失败。"
+    },
+    {
+      "type": "heading",
+      "text": "分批修复的工作原理"
+    },
+    {
+      "type": "paragraph",
+      "text": "该修复将栅栏等待拆分为每批最多 64 个栅栏的顺序批次，使用 vk::ArrayProxy 引用原始栅栏数组的子集。每个批次使用与原始调用相同的 waitAll = VK_TRUE 标志和无限超时，保留预期的同步语义。栅栏仅在所有批次成功完成后才会重置，保持资源回收和完成线程逻辑不变。64 的批次大小是针对观察到的驱动程序行为的兼容性变通方案，而非 Vulkan 规范限制。"
+    },
+    {
+      "type": "heading",
+      "text": "对玩家的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "使用 AMD 显卡且在 Windows 上采用 Vulkan 后端的玩家，将不再在场景过渡期间提交大量栅栏的标题中遇到渲染器崩溃。《植物大战僵尸》现在能顺利通过加载画面而不会终止模拟器。该更改对其他驱动程序和后端透明，且不会改变帧节奏或同步保证。之前在类似栅栏密集时刻崩溃的游戏现在应保持稳定。"
+    },
+    {
+      "type": "heading",
+      "text": "局限与后续工作"
+    },
+    {
+      "type": "paragraph",
+      "text": "该变通方案依赖观察到的 64 栅栏阈值，该阈值可能因驱动程序版本或 GPU 系列而异；未来的驱动程序更新可能会改变或消除该限制。模拟器内对修补版本的测试仍在进行中，因此栅栏重置顺序或完成线程交互方面的回归仍有可能。开发者应监控其他操作上类似的 VK_ERROR_UNKNOWN 报告，并考虑基于厂商报告限制的动态批次大小是否会更稳健。"
+    }
+  ]
+}

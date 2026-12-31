@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-profiler-arm64-timer-accuracy-fix",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Le profileur PPSSPP corrige la dérive du minuteur ARM64 Android qui gonflait les temps de frame de 35 %",
+  "summary": "Une condition de concurrence lors de l'initialisation du minuteur sur ARM64 Android a conduit le profileur à utiliser une fréquence estimée de 19,2 MHz au lieu des 26 MHz réels, ce qui gonflait de 35 % toutes les mesures de temps de frame. La correction relit le minuteur calibré à la fin de chaque frame.",
+  "heroAlt": "Une console PlayStation Portable argentée posée sur une surface sombre, montrant son écran large caractéristique et sa disposition des commandes.",
+  "searchKeywords": [
+    "PPSSPP",
+    "profileur",
+    "ARM64",
+    "Android",
+    "minuteur",
+    "temps-de-frame",
+    "analyse-de-performance"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "tooling": "Outillage"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23698",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Ce qui n'allait pas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sur de nombreux appareils ARM64 Android, le profileur de frames signalait des temps de frame environ 1,35 fois plus longs que la réalité. Un jeu tournant à 60 fps stables semblait prendre environ 22,7 ms par frame au lieu des 16,7 ms corrects. La cause racine était un étalonnage unique effectué lors de `PROFILE_INIT()`. La fonction auxiliaire `fast_ticks_to_nanos()` ne produit une conversion tick-vers-nanoseconde précise qu'environ 50 ms après la fin de `TimeInit()` ; avant cela, elle renvoie une estimation conservatrice de 19,2 MHz. Les téléphones concernés utilisent en réalité un minuteur à 26 MHz, si bien que le profileur a verrouillé le mauvais facteur d'échelle et ne l'a jamais mis à jour."
+    },
+    {
+      "type": "heading",
+      "text": "Comment fonctionne la correction"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correction ajoute une seule ligne à la fin de `internal_profiler_end_frame()` qui relit `fast_ticks_to_nanos()` et met à jour la variable globale `g_secondsPerTick`. Une fois la fenêtre de préchauffage de 50 ms écoulée, la fonction renvoie la valeur calibrée réelle, si bien que le profileur se corrige silencieusement dès la frame suivante. L'appel supplémentaire est négligeable en coût car le chemin calibré est une simple opération arithmétique. Aucune autre logique ou structure de données du profileur n'a été modifiée."
+    },
+    {
+      "type": "heading",
+      "text": "Impact pour les joueurs et les développeurs"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les développeurs qui s'appuient sur `--profile-log` ou sur la fenêtre de profilage intégrée verront désormais des valeurs de temps de frame correspondant aux mesures horloge réelle. La validation sur un Galaxy S8+ et un S21 Ultra a montré que la somme des temps de frame journalisés passe de 1,352× et 1,351× le temps réel à 0,998× dans les deux cas. Les pourcentages à l'intérieur du profileur n'ont jamais été affectés, donc les répartitions de coûts relatives restent valides. Les journaux historiques capturés sur ces appareils avant la correction sont uniformément gonflés du même facteur 1,35× ; seules les valeurs absolues en millisecondes nécessitent un ajustement mental."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et considérations restantes"
+    },
+    {
+      "type": "paragraph",
+      "text": "La correction est auto-vérifiante : après les premiers 50 ms d'émulation, le profileur converge automatiquement vers l'échelle correcte. Les utilisateurs peuvent confirmer la correction en comparant le temps total de frame du profileur à un chronomètre ou à l'overlay de taux de frames de l'appareil. Aucune configuration n'est requise, et la correction s'applique à toutes les cibles ARM64 Android et Linux utilisant le même sous-système de minuteur. De futurs travaux pourraient envisager d'exposer la fréquence calibrée dans l'interface pour plus de transparence, mais la solution actuelle restaure déjà un chronométrage absolu fiable sans intervention de l'utilisateur."
+    }
+  ]
+}
