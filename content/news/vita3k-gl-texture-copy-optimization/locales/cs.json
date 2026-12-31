@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gl-texture-copy-optimization",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K OpenGL renderer se vyhňuje zbytečným kopiím textur na draw call",
+  "summary": "OpenGL backend nyní ukládá kopie povrchů do mezipaměti, dokud se povrch skutečně nezmění, čímž eliminuje opakované nahrávání, která dominovala GPU časem ve hrách jako Uncharted: Golden Abyss. sRGB textury jsou také vytvořeny ve správném formátu již od začátku.",
+  "heroAlt": "Stříbrná ruční konzole PlayStation Vita odpočívající na tmavém povrchu, ukazující svou OLED obrazovku a zadní touchpad.",
+  "searchKeywords": [
+    "Vita3K",
+    "OpenGL",
+    "renderer",
+    "renderování",
+    "texture",
+    "textury",
+    "cache",
+    "mezipaměť",
+    "performance",
+    "výkon"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4836",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Opakované kopie povrchů na draw call"
+    },
+    {
+      "type": "paragraph",
+      "text": "Když textura představovala pouze část povrchu nebo používala jiný formát, OpenGL backend vytvořil úplnou kopii obrázku povrchu pokaždé, když byla tato textura vzorkována v draw callu. U rozlišení vyšších než 1x se to dělo pro každou úroveň mipmapy také. U hry jako Uncharted: Golden Abyss tento vzor vytvořil přibližně sedmdesát kopií na snímek, což spotřebovalo většinu GPU času při vyšších interních rozlišeních. Stejný problém postihl gamma-korektní textury: nejprve byly zkopírovány jako lineární data a pak znovu zkopírovány do sRGB obrázku pro každý draw."
+    },
+    {
+      "type": "heading",
+      "text": "Uložené kopie neplatné pouze při skutečných změnách"
+    },
+    {
+      "type": "paragraph",
+      "text": "Patch přidá dirty flag (značku nečistoty) ke každé casted textuře a pomocnou funkci mark_changed() do surface cache. Když scéna nebo explicitní transfer zapíše do povrchu, nastaví se flag pro všechny odvozené textury. Následné drawy znovu použijí existující kopii místo opětovného nahrávání. U sRGB textur je počáteční kopie nyní vytvořena se správným interním formátem, což odstraní druhý převodní průchod. Mipmapové řetězce jsou také obnoveny jednou po dokončení renderování scény do povrchu, nikoliv zůstanou v poloaktualizovaném stavu."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na hratelnost a kompatibilitu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hráči spouštějící náročné tituly při 2x nebo vyšším škálování by měli vidět výrazné snížení GPU frame time, protože driver již nezpracovává zbytečné nahrávání textur. Změna je čistě interní pro OpenGL backend; Vulkan a software cesty nejsou ovlivněny. Přesnost se zlepšuje, protože mipmapy nyní odrážejí finální obsah povrchu po renderovacím průchodu, což lépe odpovídá chování hardwaru. Nejsou zavedeny žádné nové konfigurační volby, takže stávající profily pokračují v práci bez úprav."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a budoucí práce"
+    },
+    {
+      "type": "paragraph",
+      "text": "Optimalizaci lze ověřit profilováním GPU command bufferů v nástroji pro zachycení snímku jako RenderDoc: počet volání glTexImage2D nebo glCopyImageSubData pro casted textury by měl klesnout na jedno na změnu povrchu. Vývojáři mohou také přidat debug počítadla kolem mark_changed() k potvrzení, že neplatnosti nastávají pouze při skutečných zápisech. Další zisky mohou přinést rozšíření stejné dirty-tracking logiky na depth-stencil povrchy a dávkování více aktualizací povrchu do jednoho vyprázdnění cache."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gl-texture-copy-optimization",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K OpenGL 렌더러가 드로우 콜당 중복 텍스처 복사를 방지합니다",
+  "summary": "이제 OpenGL 백엔드는 표면이 실제로 변경될 때까지 표면 복사본을 캐시하여, Uncharted: Golden Abyss와 같은 게임에서 GPU 시간을 지배하던 반복 업로드를 제거합니다. sRGB 텍스처도 처음부터 올바른 형식으로 생성됩니다.",
+  "heroAlt": "어두운 표면 위에 놓인 은색 PlayStation Vita 휴대용 콘솔로, OLED 화면과 후면 터치패드가 보입니다.",
+  "searchKeywords": [
+    "Vita3K",
+    "OpenGL",
+    "renderer",
+    "렌더러",
+    "texture",
+    "텍스처",
+    "cache",
+    "캐시",
+    "performance",
+    "성능"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "graphics": "그래픽스"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 풀 리퀘스트 #4836",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "드로우 콜당 반복되는 표면 복사"
+    },
+    {
+      "type": "paragraph",
+      "text": "텍스처가 표면의 일부만 나타내거나 다른 형식을 사용할 때, OpenGL 백엔드는 해당 텍스처가 드로우 콜에서 샘플링될 때마다 표면 이미지의 전체 복사본을 생성했습니다. 1x 이상의 해상도에서는 이가 각 밉맵 레벨에서도 발생했습니다. Uncharted: Golden Abyss와 같은 게임의 경우 이 패턴으로 프레임당 약 70회의 복사가 발생하여, 높은 내부 해상도에서 GPU 시간의 대부분을 소비했습니다. 동일한 문제가 감마 보정 텍스처에도 영향을 미쳤습니다: 이들은 먼저 선형 데이터로 복사된 다음, 모든 드로우마다 다시 sRGB 이미지로 복사되었습니다."
+    },
+    {
+      "type": "heading",
+      "text": "실제 변경 시에만 캐시된 복사본 무효화"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 패치는 각 캐스팅된 텍스처에 더티 플래그를, 표면 캐시에 mark_changed() 헬퍼를 추가합니다. 장면이나 명시적 전송이 표면에 쓸 때, 모든 파생 텍스처에 플래그가 설정됩니다. 이후 드로우는 재업로드 대신 기존 복사본을 재사용합니다. sRGB 텍스처의 경우 초기 복사본이 이제 올바른 내부 형식으로 생성되어 두 번째 변환 패스가 제거됩니다. 밉맵 체인도 장면이 표면 렌더링을 마친 후 한 번만 새로 고쳐지며, 반쯤 업데이트된 상태에 머무르지 않습니다."
+    },
+    {
+      "type": "heading",
+      "text": "게임플레이 및 호환성에 미치는 영향"
+    },
+    {
+      "type": "paragraph",
+      "text": "2x 이상의 스케일링으로 요구사항이 높은 타이틀을 실행하는 플레이어는 드라이버가 더 이상 중복 텍스처 업로드를 처리하지 않으므로 GPU 프레임 시간이 눈에 띄게 감소하는 것을 볼 수 있습니다. 이 변경은 OpenGL 백엔드 내부에만 국한되며, Vulkan 및 소프트웨어 경로는 영향을 받지 않습니다. 밉맵이 이제 렌더 패스 후 최종 표면 내용을 반영하여 하드웨어 동작과 더 가깝게 일치하므로 정확성이 향상됩니다. 새로운 구성 옵션이 도입되지 않아 기존 프로필이 수정 없이 계속 작동합니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 향후 작업"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 최적화는 RenderDoc과 같은 프레임 캡처 도구에서 GPU 명령 버퍼를 프로파일링하여 검증할 수 있습니다: 캐스팅된 텍스처에 대한 glTexImage2D 또는 glCopyImageSubData 호출 횟수가 표면 수정당 하나로 줄어들어야 합니다. 개발자는 mark_changed() 주변에 디버그 카운터를 추가하여 무효화가 실제 쓰기에서만 발생하는지 확인할 수도 있습니다. 동일한 더티 추적 로직을 깊이-스텐실 표면으로 확장하고 여러 표면 업데이트를 단일 캐시 플러시로 일괄 처리하면 추가적인 이득을 얻을 수 있습니다."
+    }
+  ]
+}

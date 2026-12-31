@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gl-texture-copy-optimization",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Renderer OpenGL Vita3K menghindari penyalinan tekstur berulang per draw call",
+  "summary": "Backend OpenGL kini menyimpan salinan surface dalam cache hingga surface benar-benar berubah, menghilangkan unggahan berulang yang mendominasi waktu GPU dalam game seperti Uncharted: Golden Abyss. Tekstur sRGB juga dibuat dalam format yang benar sejak awal.",
+  "heroAlt": "Konsol genggam PlayStation Vita berwarna perak beristirahat di permukaan gelap, menampilkan layar OLED dan touchpad belakangnya.",
+  "searchKeywords": [
+    "Vita3K",
+    "OpenGL",
+    "renderer",
+    "rendering",
+    "texture",
+    "tekstur",
+    "cache",
+    "performance",
+    "performa",
+    "Uncharted"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Pull request Vita3K #4836",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Penyalinan surface berulang per draw call"
+    },
+    {
+      "type": "paragraph",
+      "text": "Saat sebuah tekstur hanya mewakili sebagian dari surface atau menggunakan format berbeda, backend OpenGL membuat salinan penuh dari gambar surface setiap kali tekstur tersebut di-sampling dalam draw call. Pada resolusi di atas 1x hal ini terjadi untuk setiap level mipmap juga. Untuk game seperti Uncharted: Golden Abyss pola ini menghasilkan sekitar tujuh puluh salinan per frame, mengkonsumsi mayoritas waktu GPU pada resolusi internal yang lebih tinggi. Masalah yang sama memengaruhi tekstur gamma-korekt: mereka pertama disalin sebagai data linear lalu disalin lagi ke dalam gambar sRGB untuk setiap draw."
+    },
+    {
+      "type": "heading",
+      "text": "Salinan cache hanya dibatalkan pada perubahan nyata"
+    },
+    {
+      "type": "paragraph",
+      "text": "Patch ini menambahkan dirty flag ke setiap casted texture dan helper mark_changed() pada surface cache. Saat scene atau transfer eksplisit menulis ke surface, flag disetel untuk semua tekstur turunan. Draw berikutnya menggunakan kembali salinan yang ada alih-alih mengunggah ulang. Untuk tekstur sRGB salinan awal kini dibuat dengan format internal yang benar, menghilangkan pass konversi kedua. Rantai mipmap juga diperbarui sekali setelah scene selesai merender ke surface, alih-alih tetap dalam keadaan setengah diperbarui."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada gameplay dan kompatibilitas"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pemain yang menjalankan title berat pada penskalaan 2x atau lebih tinggi seharusnya melihat pengurangan signifikan pada waktu frame GPU karena driver tidak lagi memproses unggahan tekstur berulang. Perubahan ini murni internal pada backend OpenGL; jalur Vulkan dan software tidak terpengaruh. Akurasi meningkat karena mipmap kini mencerminkan isi surface final setelah render pass, lebih cocok dengan perilaku hardware. Tidak ada opsi konfigurasi baru yang diperkenalkan, sehingga profil yang ada terus berfungsi tanpa modifikasi."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan pekerjaan masa depan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Optimasi ini dapat diverifikasi dengan memprofil buffer perintah GPU di alat tangkapan frame seperti RenderDoc: jumlah pemanggilan glTexImage2D atau glCopyImageSubData untuk casted textures harus turun menjadi satu per modifikasi surface. Pengembang juga dapat menambahkan debug counter di sekitar mark_changed() untuk memastikan invalidasi hanya terjadi pada penulisan aktual. Peningkatan lebih lanjut mungkin berasal dari memperluas logika dirty-tracking yang sama ke surface depth-stencil dan dari mengelompokkan beberapa pembaruan surface menjadi satu cache flush."
+    }
+  ]
+}

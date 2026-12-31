@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gl-texture-copy-optimization",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K OpenGL-Renderer vermeidet redundante Texturkopien pro Draw Call",
+  "summary": "Das OpenGL-Backend zwischenspeichert nun Surface-Kopien, bis sich das Surface tatsächlich ändert, und eliminiert so wiederholte Uploads, die die GPU-Zeit in Spielen wie Uncharted: Golden Abyss dominierten. sRGB-Texturen werden zudem von Anfang an im korrekten Format erstellt.",
+  "heroAlt": "Ein silbernes PlayStation Vita-Handheld liegt auf einer dunklen Oberfläche und zeigt seinen OLED-Bildschirm und das rückseitige Touchpad.",
+  "searchKeywords": [
+    "Vita3K",
+    "OpenGL",
+    "Renderer",
+    "Textur",
+    "Cache",
+    "Leistung",
+    "Uncharted"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Vita3K Pull Request #4836",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Wiederholte Surface-Kopien pro Draw Call"
+    },
+    {
+      "type": "paragraph",
+      "text": "Wenn eine Textur nur einen Teil eines Surfaces darstellte oder ein anderes Format verwendete, erstellte das OpenGL-Backend bei jedem Sampling dieser Textur in einem Draw Call eine vollständige Kopie des Surface-Bildes. Bei Auflösungen über 1x geschah dies für jede Mipmap-Ebene ebenfalls. Bei einem Spiel wie Uncharted: Golden Abyss erzeugte dieses Muster etwa siebzig Kopien pro Frame, was den Großteil der GPU-Zeit bei höheren internen Auflösungen verbrauchte. Dasselbe Problem betraf gamma-korrigierte Texturen: Sie wurden zunächst als lineare Daten kopiert und dann für jeden Draw erneut in ein sRGB-Bild kopiert."
+    },
+    {
+      "type": "heading",
+      "text": "Zwischengespeicherte Kopien werden nur bei echten Änderungen invalidiert"
+    },
+    {
+      "type": "paragraph",
+      "text": "Der Patch fügt jedem gecasteten Texture ein Dirty-Flag und einen mark_changed()-Helper im Surface-Cache hinzu. Wenn eine Szene oder ein expliziter Transfer in das Surface schreibt, wird das Flag für alle abgeleiteten Texturen gesetzt. Nachfolgende Draws verwenden die vorhandene Kopie erneut, anstatt sie erneut hochzuladen. Für sRGB-Texturen wird die initiale Kopie nun mit dem korrekten internen Format erstellt, wodurch der zweite Konvertierungsschritt entfällt. Mipmap-Ketten werden zudem einmalig aktualisiert, nachdem die Szene das Rendering in das Surface abgeschlossen hat, anstatt in einem halbaktualisierten Zustand zu verbleiben."
+    },
+    {
+      "type": "heading",
+      "text": "Auswirkungen auf Gameplay und Kompatibilität"
+    },
+    {
+      "type": "paragraph",
+      "text": "Spieler, die anspruchsvolle Titel mit 2x oder höherer Skalierung ausführen, sollten eine spürbare Reduzierung der GPU-Frame-Zeit feststellen, da der Treiber keine redundanten Textur-Uploads mehr verarbeitet. Die Änderung ist rein intern im OpenGL-Backend; Vulkan- und Software-Pfade sind nicht betroffen. Die Genauigkeit verbessert sich, da Mipmaps nun den endgültigen Surface-Inhalt nach einem Render Pass widerspiegeln und damit dem Hardware-Verhalten näher kommen. Es werden keine neuen Konfigurationsoptionen eingeführt, sodass bestehende Profile ohne Änderungen weiter funktionieren."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikation und zukünftige Arbeit"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Optimierung kann verifiziert werden, indem GPU-Command-Buffer in einem Frame-Capture-Tool wie RenderDoc profiliert werden: Die Anzahl der glTexImage2D- oder glCopyImageSubData-Aufrufe für gecastete Texturen sollte auf einen pro Surface-Änderung sinken. Entwickler können auch Debug-Zähler um mark_changed() herum hinzufügen, um zu bestätigen, dass Invalidierungen nur bei tatsächlichen Schreibvorgängen auftreten. Weitere Gewinne könnten durch die Erweiterung der gleichen Dirty-Tracking-Logik auf Depth-Stencil-Surfaces und durch das Bündeln mehrerer Surface-Updates in einen einzigen Cache-Flush erzielt werden."
+    }
+  ]
+}

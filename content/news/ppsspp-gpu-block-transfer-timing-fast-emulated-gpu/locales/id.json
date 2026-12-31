@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-gpu-block-transfer-timing-fast-emulated-gpu",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Meningkatkan Waktu Transfer Blok GPU, Memperbaiki Batas 30 FPS Ghost of Sparta",
+  "summary": "Waktu transfer blok yang diukur dari perangkat keras baru menggantikan estimasi sepuluh tahun lalu, dan FastEmulatedGPU kini melewati biaya transfer. God of War: Ghost of Sparta mencapai 60 FPS di adegan yang sebelumnya memangkas laju frame menjadi setengahnya.",
+  "heroAlt": "Konsol genggam PlayStation Portable berwarna perak beristirahat di permukaan gelap, menampilkan LCD lebar dan tata letak kontrolnya di bawah pencahayaan lembut.",
+  "searchKeywords": [
+    "PPSSPP",
+    "GPU timing, waktu GPU",
+    "block transfer, transfer blok",
+    "God of War Ghost of Sparta",
+    "FastEmulatedGPU",
+    "emulation accuracy, akurasi emulasi",
+    "PSP emulator, emulator PSP"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23688",
+    "implementation": "Patch dan review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Mengapa laju frame turun ke 30 FPS"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sejak PPSSPP 2.0.2, God of War: Ghost of Sparta dengan benar menunggu Graphics Engine menyelesaikan setiap frame. Namun, model waktu internal emulator memperkirakan bahwa menyalin hampir empat megabyte tekstur dari RAM sistem ke VRAM setiap frame mengkonsumsi lebih dari satu interval vertikal blank. Estimasi itu didasarkan pada angka tetap 1,6 siklus CPU per byte yang dibawa dari tahun 2014. Karena GE tampak memakan waktu lebih dari satu frame, logika pacing permainan sendiri turun ke 30 FPS di pintu masuk kuil dan adegan transfer berat lainnya. Bendera kompatibilitas FastEmulatedGPU, yang sudah melewati biaya pemrosesan vertex, belum melewati biaya transfer blok, sehingga bottleneck tetap ada."
+    },
+    {
+      "type": "heading",
+      "text": "Pengukuran perangkat keras menggantikan rumus lama"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pengembang menjalankan probe baru, `gpu/timing/transfertiming`, pada perangkat keras PSP asli pada 333/166 MHz dan 222/111 MHz. Probe mengungkapkan bahwa waktu transfer terdiri dari overhead tetap per transfer ditambah biaya per burst untuk setiap burst 64-byte yang dimulai (empat unit 16-byte) di setiap baris, dengan laju yang berbeda tergantung arah: RAM→VRAM, VRAM→VRAM, VRAM→RAM, dan RAM→RAM. Fungsi `EstimateTransferCycles` baru mengimplementasikan laju terukur ini, diskalakan untuk kecepatan clock lain. Di 100 kasus uji, rata-rata kesalahan turun dari 45% menjadi 4%, dengan deviasi kasus terburuk 30% untuk baris 16-byte yang sangat sempit. Pada 222/111 MHz faktor skala 1,5× meninggalkan rata-rata kesalahan hanya 4,7%."
+    },
+    {
+      "type": "heading",
+      "text": "FastEmulatedGPU kini juga melewati waktu transfer"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dengan model waktu baru, bendera FastEmulatedGPU diperluas untuk juga melewati siklus transfer blok yang diperkirakan. Dalam empat savestate yang diambil dari Ghost of Sparta—dua di antaranya sebelumnya berjalan di 30 FPS—permainan kini mempertahankan 60 FPS stabil. Bendera yang sama sudah diaktifkan untuk OutRun 2006 di database kompatibilitas, meskipun judul itu belum diuji. Entri compat.ini untuk Ghost of Sparta (UCUS98737, UCAS40323, NPHG00092) kini membawa komentar yang menjelaskan bahwa permainan menyalin hampir 4 MB tekstur per frame di adegan tertentu, yang sebelumnya melebihi vblank di bawah waktu lama."
+    },
+    {
+      "type": "heading",
+      "text": "Risiko regresi dan langkah verifikasi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Permainan yang menunggu GE dan melakukan transfer blok besar kini mungkin berjalan pada laju frame yang berbeda dari sebelumnya, karena estimasi transfer berubah secara substansial. Pengembang mencatat bahwa unit test dan suite pspautotest lolos, tetapi Ghost of Sparta adalah satu-satunya judul komersial yang terverifikasi sejauh ini. Pengguna pada perangkat lebih lambat akan melihat lebih banyak pekerjaan per detik di adegan ini, karena permainan kini merender dua kali lebih banyak frame. Siapa pun yang mengalami perubahan kecepatan tak terduga di judul lain yang menggunakan salinan VRAM↔RAM berat sebaiknya melaporkannya, idealnya dengan savestate, agar model waktu atau daftar kelayakan FastEmulatedGPU dapat disesuaikan."
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gl-texture-copy-optimization",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "El renderizador OpenGL de Vita3K evita copias redundantes de texturas por llamada de dibujo",
+  "summary": "El backend OpenGL ahora almacena en caché las copias de superficies hasta que la superficie realmente cambia, eliminando subidas repetidas que dominaban el tiempo de GPU en juegos como Uncharted: Golden Abyss. Las texturas sRGB también se crean en el formato correcto desde el principio.",
+  "heroAlt": "Una consola portátil PlayStation Vita plateada reposando sobre una superficie oscura, mostrando su pantalla OLED y panel táctil trasero.",
+  "searchKeywords": [
+    "Vita3K",
+    "OpenGL",
+    "renderer",
+    "renderizador",
+    "texture",
+    "textura",
+    "cache",
+    "caché",
+    "performance",
+    "rendimiento"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Solicitud de extracción #4836 de Vita3K",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Copias repetidas de superficies por llamada de dibujo"
+    },
+    {
+      "type": "paragraph",
+      "text": "Cuando una textura representaba solo una porción de una superficie o usaba un formato diferente, el backend OpenGL creaba una copia completa de la imagen de la superficie cada vez que esa textura se muestreaba en una llamada de dibujo. En resoluciones superiores a 1x esto ocurría para cada nivel de mipmap también. Para un juego como Uncharted: Golden Abyss, el patrón producía aproximadamente setenta copias por fotograma, consumiendo la mayor parte del tiempo de GPU en resoluciones internas más altas. El mismo problema afectaba a las texturas con corrección gamma: primero se copiaban como datos lineales y luego se volvían a copiar en una imagen sRGB para cada dibujo."
+    },
+    {
+      "type": "heading",
+      "text": "Copias en caché invalidadas solo ante cambios reales"
+    },
+    {
+      "type": "paragraph",
+      "text": "El parche añade una bandera dirty a cada textura convertida (casted) y una función auxiliar mark_changed() en la caché de superficies. Cuando una escena o una transferencia explícita escribe en la superficie, la bandera se establece para todas las texturas derivadas. Los dibujos subsiguientes reutilizan la copia existente en lugar de volver a subirla. Para las texturas sRGB, la copia inicial ahora se crea con el formato interno correcto, eliminando el segundo paso de conversión. Las cadenas de mipmaps también se actualizan una vez después de que la escena termina de renderizar en la superficie, en lugar de permanecer en un estado semiactualizado."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en la jugabilidad y compatibilidad"
+    },
+    {
+      "type": "paragraph",
+      "text": "Los jugadores que ejecuten títulos exigentes a 2x o mayor escalado deberían ver una reducción notable en el tiempo de fotograma de GPU porque el controlador ya no procesa subidas redundantes de texturas. El cambio es puramente interno al backend OpenGL; las rutas Vulkan y de software no se ven afectadas. La precisión mejora porque los mipmaps ahora reflejan el contenido final de la superficie después de una pasada de renderizado, coincidiendo más estrechamente con el comportamiento del hardware. No se introducen nuevas opciones de configuración, por lo que los perfiles existentes siguen funcionando sin modificaciones."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y trabajo futuro"
+    },
+    {
+      "type": "paragraph",
+      "text": "La optimización puede verificarse perfilando los búferes de comandos de GPU en una herramienta de captura de fotogramas como RenderDoc: el número de llamadas a glTexImage2D o glCopyImageSubData para texturas convertidas debería reducirse a una por modificación de superficie. Los desarrolladores también pueden añadir contadores de depuración alrededor de mark_changed() para confirmar que las invalidaciones solo ocurren en escrituras reales. Ganancias adicionales pueden provenir de extender la misma lógica de seguimiento dirty a superficies de profundidad-esténcil y de agrupar múltiples actualizaciones de superficie en un solo vaciado de caché."
+    }
+  ]
+}

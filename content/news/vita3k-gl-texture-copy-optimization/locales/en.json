@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gl-texture-copy-optimization",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K OpenGL renderer avoids redundant texture copies per draw call",
+  "summary": "The OpenGL backend now caches surface copies until the surface actually changes, eliminating repeated uploads that dominated GPU time in games like Uncharted: Golden Abyss. sRGB textures are also created in the correct format from the start.",
+  "heroAlt": "A silver PlayStation Vita handheld resting on a dark surface, showing its OLED screen and rear touchpad.",
+  "searchKeywords": [
+    "Vita3K",
+    "OpenGL",
+    "renderer",
+    "texture",
+    "cache",
+    "performance",
+    "Uncharted"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4836",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Repeated surface copies per draw call"
+    },
+    {
+      "type": "paragraph",
+      "text": "When a texture represented only a portion of a surface or used a different format, the OpenGL backend created a full copy of the surface image every time that texture was sampled in a draw call. At resolutions above 1x this happened for each mipmap level as well. For a game such as Uncharted: Golden Abyss the pattern produced roughly seventy copies per frame, consuming the majority of GPU time at higher internal resolutions. The same problem affected gamma-correct textures: they were first copied as linear data and then copied again into an sRGB image for every draw."
+    },
+    {
+      "type": "heading",
+      "text": "Cached copies invalidated only on real changes"
+    },
+    {
+      "type": "paragraph",
+      "text": "The patch adds a dirty flag to each casted texture and a mark_changed() helper on the surface cache. When a scene or an explicit transfer writes to the surface, the flag is set for all derived textures. Subsequent draws reuse the existing copy instead of re-uploading. For sRGB textures the initial copy is now created with the correct internal format, removing the second conversion pass. Mipmap chains are also refreshed once after the scene finishes rendering to the surface, rather than staying in a half-updated state."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on gameplay and compatibility"
+    },
+    {
+      "type": "paragraph",
+      "text": "Players running demanding titles at 2x or higher scaling should see a noticeable reduction in GPU frame time because the driver no longer processes redundant texture uploads. The change is purely internal to the OpenGL backend; Vulkan and software paths are unaffected. Accuracy improves because mipmaps now reflect the final surface contents after a render pass, matching the hardware behavior more closely. No new configuration options are introduced, so existing profiles continue to work without modification."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and future work"
+    },
+    {
+      "type": "paragraph",
+      "text": "The optimization can be verified by profiling GPU command buffers in a frame capture tool such as RenderDoc: the number of glTexImage2D or glCopyImageSubData calls for casted textures should drop to one per surface modification. Developers can also add debug counters around mark_changed() to confirm invalidations only occur on actual writes. Further gains may come from extending the same dirty-tracking logic to depth-stencil surfaces and from batching multiple surface updates into a single cache flush."
+    }
+  ]
+}

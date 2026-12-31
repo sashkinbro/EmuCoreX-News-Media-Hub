@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gl-texture-copy-optimization",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K OpenGL 渲染器避免每次绘制调用的冗余纹理复制",
+  "summary": "OpenGL 后端现在会缓存表面副本，直到表面真正发生变化，消除了在《神秘海域：黄金深渊》等游戏中占据 GPU 时间大头的重复上传。sRGB 纹理也从一开始就以正确的格式创建。",
+  "heroAlt": "一台银色的 PlayStation Vita 掌机放在深色表面上，显示其 OLED 屏幕和背部触控板。",
+  "searchKeywords": [
+    "Vita3K",
+    "OpenGL",
+    "渲染器",
+    "纹理",
+    "缓存",
+    "性能",
+    "神秘海域",
+    "Uncharted"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "Vita3K 拉取请求 #4836",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "每次绘制调用重复的表面复制"
+    },
+    {
+      "type": "paragraph",
+      "text": "当纹理仅代表表面的一部分或使用不同格式时，OpenGL 后端会在每次绘制调用中对该纹理采样时创建表面图像的完整副本。在 1x 以上的分辨率下，这种情况也会发生在每个 mipmap 级别上。对于《神秘海域：黄金深渊》这样的游戏，这种模式每帧会产生约七十次复制，在较高内部分辨率下消耗了大部分 GPU 时间。同一个问题也影响伽马校正纹理：它们首先作为线性数据被复制，然后在每次绘制时再次被复制到 sRGB 图像中。"
+    },
+    {
+      "type": "heading",
+      "text": "仅在真实变化时使缓存副本失效"
+    },
+    {
+      "type": "paragraph",
+      "text": "该补丁为每个转换纹理添加了一个脏标志，并在表面缓存上添加了一个 mark_changed() 辅助函数。当场景或显式传输写入表面时，会为所有派生纹理设置该标志。后续绘制会重用现有副本，而不是重新上传。对于 sRGB 纹理，初始副本现在以正确的内部格式创建，移除了第二次转换过程。Mipmap 链也在场景完成对表面的渲染后刷新一次，而不是保持半更新状态。"
+    },
+    {
+      "type": "heading",
+      "text": "对游戏体验和兼容性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "在 2x 或更高缩放下运行大型游戏的玩家应该会看到 GPU 帧时间的显著减少，因为驱动程序不再处理冗余的纹理上传。该更改纯粹是 OpenGL 后端内部的；Vulkan 和软件渲染路径不受影响。准确性得到提升，因为 mipmap 现在反映渲染通道后的最终表面内容，更接近硬件行为。没有引入新的配置选项，因此现有配置文件无需修改即可继续工作。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与未来工作"
+    },
+    {
+      "type": "paragraph",
+      "text": "可以通过在 RenderDoc 等帧捕获工具中分析 GPU 命令缓冲区来验证该优化：转换纹理的 glTexImage2D 或 glCopyImageSubData 调用次数应降至每次表面修改一次。开发者还可以在 mark_changed() 周围添加调试计数器，以确认失效仅在实际写入时发生。进一步的收益可能来自将相同的脏标记跟踪逻辑扩展到深度模板表面，以及将多个表面更新批处理为单次缓存刷新。"
+    }
+  ]
+}

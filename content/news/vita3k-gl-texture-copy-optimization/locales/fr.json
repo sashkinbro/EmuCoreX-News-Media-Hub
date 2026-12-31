@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gl-texture-copy-optimization",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Le rendu OpenGL de Vita3K évite les copies de texture redondantes par appel de dessin",
+  "summary": "Le backend OpenGL met maintenant en cache les copies de surface jusqu'à ce que la surface change réellement, éliminant les téléchargements répétés qui dominaient le temps GPU dans des jeux comme Uncharted: Golden Abyss. Les textures sRGB sont également créées dans le bon format dès le départ.",
+  "heroAlt": "Une console PlayStation Vita argentée reposant sur une surface sombre, montrant son écran OLED et son pavé tactile arrière.",
+  "searchKeywords": [
+    "Vita3K",
+    "OpenGL",
+    "rendu",
+    "texture",
+    "mémoire cache",
+    "performances",
+    "Uncharted"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "Demande de tirage Vita3K #4836",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Copies de surface répétées par appel de dessin"
+    },
+    {
+      "type": "paragraph",
+      "text": "Lorsqu'une texture ne représentait qu'une partie d'une surface ou utilisait un format différent, le backend OpenGL créait une copie complète de l'image de surface chaque fois que cette texture était échantillonnée dans un appel de dessin. Aux résolutions supérieures à 1x, cela se produisait également pour chaque niveau de mipmap. Pour un jeu tel qu'Uncharted: Golden Abyss, ce motif produisait environ soixante-dix copies par image, consommant la majeure partie du temps GPU aux résolutions internes plus élevées. Le même problème affectait les textures à correction gamma : elles étaient d'abord copiées en tant que données linéaires, puis copiées à nouveau dans une image sRGB pour chaque dessin."
+    },
+    {
+      "type": "heading",
+      "text": "Copies en cache invalidées uniquement lors de changements réels"
+    },
+    {
+      "type": "paragraph",
+      "text": "Le correctif ajoute un indicateur de saleté à chaque texture castée et une fonction auxiliaire mark_changed() sur le cache de surface. Lorsqu'une scène ou un transfert explicite écrit sur la surface, l'indicateur est défini pour toutes les textures dérivées. Les dessins ultérieurs réutilisent la copie existante au lieu de la retélécharger. Pour les textures sRGB, la copie initiale est maintenant créée avec le format interne correct, supprimant la seconde passe de conversion. Les chaînes de mipmap sont également rafraîchies une fois que la scène a terminé le rendu sur la surface, au lieu de rester dans un état à moitié mis à jour."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur le jeu et la compatibilité"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les joueurs exécutant des titres exigeants à une mise à l'échelle de 2x ou plus devraient constater une réduction notable du temps d'image GPU car le pilote ne traite plus les téléchargements de texture redondants. Le changement est purement interne au backend OpenGL ; les chemins Vulkan et logiciel ne sont pas affectés. La précision s'améliore car les mipmaps reflètent maintenant le contenu final de la surface après une passe de rendu, correspondant plus étroitement au comportement du matériel. Aucune nouvelle option de configuration n'est introduite, donc les profils existants continuent de fonctionner sans modification."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et travaux futurs"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'optimisation peut être vérifiée en profilant les tampons de commandes GPU dans un outil de capture d'image tel que RenderDoc : le nombre d'appels glTexImage2D ou glCopyImageSubData pour les textures castées devrait chuter à un par modification de surface. Les développeurs peuvent également ajouter des compteurs de débogage autour de mark_changed() pour confirmer que les invalidations ne se produisent que lors d'écritures réelles. D'autres gains pourraient provenir de l'extension de la même logique de suivi de saleté aux surfaces de profondeur-stencil et du regroupement de plusieurs mises à jour de surface en une seule vidange de cache."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gl-texture-copy-optimization",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Il renderer OpenGL di Vita3K evita copie di texture ridondanti per ogni draw call",
+  "summary": "Il backend OpenGL ora memorizza nella cache le copie delle superfici finché la superficie non cambia effettivamente, eliminando i caricamenti ripetuti che dominavano il tempo GPU in giochi come Uncharted: Golden Abyss. Le texture sRGB vengono inoltre create nel formato corretto fin dall'inizio.",
+  "heroAlt": "Una console portatile PlayStation Vita argento appoggiata su una superficie scura, che mostra il suo schermo OLED e il touchpad posteriore.",
+  "searchKeywords": [
+    "Vita3K",
+    "OpenGL",
+    "renderer",
+    "texture",
+    "cache",
+    "prestazioni",
+    "Uncharted"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4836",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Copie ripetute di superfici per draw call"
+    },
+    {
+      "type": "paragraph",
+      "text": "Quando una texture rappresentava solo una porzione di una superficie o utilizzava un formato diverso, il backend OpenGL creava una copia completa dell'immagine della superficie ogni volta che quella texture veniva campionata in un draw call. A risoluzioni superiori a 1x questo accadeva anche per ogni livello di mipmap. Per un gioco come Uncharted: Golden Abyss questo schema produceva circa settanta copie per frame, consumando la maggior parte del tempo GPU a risoluzioni interne più elevate. Lo stesso problema affliggeva le texture gamma-corrette: venivano prima copiate come dati lineari e poi copiate di nuovo in un'immagine sRGB per ogni draw."
+    },
+    {
+      "type": "heading",
+      "text": "Copie in cache invalidate solo su cambiamenti reali"
+    },
+    {
+      "type": "paragraph",
+      "text": "La patch aggiunge un flag dirty a ogni texture casted e un helper mark_changed() nella cache delle superfici. Quando una scena o un trasferimento esplicito scrive sulla superficie, il flag viene impostato per tutte le texture derivate. I draw successivi riutilizzano la copia esistente invece di ricaricarla. Per le texture sRGB la copia iniziale viene ora creata con il formato interno corretto, rimuovendo il secondo passaggio di conversione. Le catene di mipmap vengono inoltre aggiornate una sola volta dopo che la scena termina il rendering sulla superficie, invece di rimanere in uno stato semi-aggiornato."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto su gameplay e compatibilità"
+    },
+    {
+      "type": "paragraph",
+      "text": "I giocatori che eseguono titoli impegnativi con scaling 2x o superiore dovrebbero notare una riduzione significativa del tempo di frame GPU perché il driver non processa più caricamenti di texture ridondanti. Il cambiamento è puramente interno al backend OpenGL; i percorsi Vulkan e software non sono interessati. L'accuratezza migliora perché i mipmap ora riflettono i contenuti finali della superficie dopo un render pass, corrispondendo più fedelmente al comportamento hardware. Non vengono introdotte nuove opzioni di configurazione, quindi i profili esistenti continuano a funzionare senza modifiche."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e lavori futuri"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'ottimizzazione può essere verificata profilando i command buffer GPU in uno strumento di cattura frame come RenderDoc: il numero di chiamate glTexImage2D o glCopyImageSubData per le texture casted dovrebbe scendere a una per modifica della superficie. Gli sviluppatori possono anche aggiungere contatori di debug attorno a mark_changed() per confermare che le invalidazioni avvengano solo su scritture effettive. Ulteriori guadagni potrebbero derivare dall'estensione della stessa logica di dirty-tracking alle superfici depth-stencil e dal raggruppamento di più aggiornamenti di superficie in un'unica operazione di flush della cache."
+    }
+  ]
+}

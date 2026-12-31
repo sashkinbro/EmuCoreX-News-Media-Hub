@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gl-texture-copy-optimization",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Renderer OpenGL Vita3K unika nadmiarowych kopii tekstur na wywołanie rysowania",
+  "summary": "Backend OpenGL teraz buforuje kopie powierzchni do momentu ich rzeczywistej zmiany, eliminując powtarzające się przesyły, które dominowały w czasie GPU w grach takich jak Uncharted: Golden Abyss. Tekstury sRGB są również tworzone w poprawnym formacie od samego początku.",
+  "heroAlt": "Srebrna konsola PlayStation Vita położona na ciemnej powierzchni, pokazująca swój ekran OLED i tylny panel dotykowy.",
+  "searchKeywords": [
+    "Vita3K",
+    "OpenGL",
+    "renderer",
+    "renderowanie",
+    "texture",
+    "tekstura",
+    "cache",
+    "bufor",
+    "performance",
+    "wydajność"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Pull request Vita3K #4836",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Powtarzane kopie powierzchni na wywołanie rysowania"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gdy tekstura reprezentowała tylko fragment powierzchni lub używała innego formatu, backend OpenGL tworzył pełną kopię obrazu powierzchni za każdym razem, gdy ta tekstura była próbkowana w wywołaniu rysowania. Przy rozdzielczościach powyżej 1x zdarzało się to dla każdego poziomu mipmapy. W grze takiej jak Uncharted: Golden Abyss ten wzorzec generował około siedemdziesięciu kopii na klatkę, zużywając większość czasu GPU przy wyższych rozdzielczościach wewnętrznych. Ten sam problem dotyczył tekstur z korekcją gamma: były one najpierw kopiowane jako dane liniowe, a następnie ponownie kopiowane do obrazu sRGB przy każdym rysowaniu."
+    },
+    {
+      "type": "heading",
+      "text": "Buforowane kopie unieważniane tylko przy rzeczywistych zmianach"
+    },
+    {
+      "type": "paragraph",
+      "text": "Poprawka dodaje flagę brudną do każdej rzutowanej tekstury oraz pomocniczą funkcję mark_changed() w buforze powierzchni. Gdy scena lub jawne przeniesienie zapisuje dane do powierzchni, flaga jest ustawiana dla wszystkich pochodnych tekstur. Kolejne rysowania ponownie używają istniejącej kopii zamiast przesyłać ją ponownie. Dla tekstur sRGB początkowa kopia jest teraz tworzona z poprawnym formatem wewnętrznym, eliminując drugą przebieg konwersji. Łańcuchy mipmap są również odświeżane raz po zakończeniu renderowania sceny do powierzchni, zamiast pozostawać w stanie półzaktualizowanym."
+    },
+    {
+      "type": "heading",
+      "text": "Wpływ na rozgrywkę i kompatybilność"
+    },
+    {
+      "type": "paragraph",
+      "text": "Gracze uruchamiający wymagające tytuły przy skalowaniu 2x lub wyższym powinni zauważyć wyraźne skrócenie czasu klatki GPU, ponieważ sterownik nie przetwarza już nadmiarowych przesyłów tekstur. Zmiana jest czysto wewnętrzna dla backendu OpenGL; ścieżki Vulkan i programowe pozostają bez zmian. Dokładność poprawia się, ponieważ mipmapy teraz odzwierciedlają ostateczną zawartość powierzchni po przebiegu renderowania, co lepiej odpowiada zachowaniu sprzętowemu. Nie wprowadzono nowych opcji konfiguracji, więc istniejące profile kontynuują działanie bez modyfikacji."
+    },
+    {
+      "type": "heading",
+      "text": "Weryfikacja i dalsza praca"
+    },
+    {
+      "type": "paragraph",
+      "text": "Optymalizację można zweryfikować, profilując bufora poleceń GPU w narzędziu do przechwytywania klatek takim jak RenderDoc: liczba wywołań glTexImage2D lub glCopyImageSubData dla rzutowanych tekstur powinna spaść do jednej na modyfikację powierzchni. Programiści mogą również dodać liczniki debugowe wokół mark_changed(), aby potwierdzić, że unieważnienia występują tylko przy rzeczywistych zapisach. Dalsze zyski mogą pochodzić z rozszerzenia tej samej logiki śledzenia brudnych obszarów na powierzchnie głębi i szablonu oraz z grupowania wielu aktualizacji powierzchni w pojedyncze opróżnienie bufora."
+    }
+  ]
+}

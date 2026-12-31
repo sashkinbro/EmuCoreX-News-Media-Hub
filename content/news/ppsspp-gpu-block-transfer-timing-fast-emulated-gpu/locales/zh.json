@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-gpu-block-transfer-timing-fast-emulated-gpu",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP 改进 GPU 块传输时序，修复《战神：斯巴达幽灵》 30 FPS 上限",
+  "summary": "新的基于硬件实测的块传输时序取代了沿用十年的估算，FastEmulatedGPU 现在也会跳过传输开销。《战神：斯巴达幽灵》在之前帧率减半的场景中现可达到 60 FPS。",
+  "heroAlt": "一台银色 PlayStation Portable 掌机静置于深色表面，柔和灯光下展示其宽屏 LCD 与按键布局。",
+  "searchKeywords": [
+    "PPSSPP",
+    "GPU 时序",
+    "块传输",
+    "God of War Ghost of Sparta",
+    "FastEmulatedGPU",
+    "模拟准确性",
+    "PSP 模拟器"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP 拉取请求 #23688",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "为何帧率降至 30 FPS"
+    },
+    {
+      "type": "paragraph",
+      "text": "自 PPSSPP 2.0.2 起，《战神：斯巴达幽灵》会正确等待图形引擎完成每一帧。然而，模拟器内部的时序模型估算，每帧将近 4 MB 的纹理从系统 RAM 复制到 VRAM 会消耗超过一个垂直消隐间隔。该估算基于一个沿用自 2014 年的固定值：每字节 1.6 CPU 周期。由于图形引擎似乎需要超过一帧的时间，游戏自身的节奏逻辑在神庙入口等大量传输场景中将帧率降至 30 FPS。FastEmulatedGPU 兼容性标志虽已跳过顶点处理开销，但尚未跳过块传输开销，因此瓶颈依然存在。"
+    },
+    {
+      "type": "heading",
+      "text": "硬件实测取代旧公式"
+    },
+    {
+      "type": "paragraph",
+      "text": "开发者在真实 PSP 硬件上运行了新探针 `gpu/timing/transfertiming`，测试频率为 333/166 MHz 和 222/111 MHz。探针揭示，传输时间由固定的每次传输开销加上每行每个已启动的 64 字节突发（四个 16 字节单元）的每突发成本组成，且不同方向的速率各异：RAM→VRAM、VRAM→VRAM、VRAM→RAM 和 RAM→RAM。新的 `EstimateTransferCycles` 函数实现了这些实测速率，并针对其他时钟频率进行了缩放。在 100 个测试用例中，平均误差从 45% 降至 4%，极窄的 16 字节行最坏偏差为 30%。在 222/111 MHz 下，1.5× 的缩放因子使平均误差仅为 4.7%。"
+    },
+    {
+      "type": "heading",
+      "text": "FastEmulatedGPU 现也跳过传输时间"
+    },
+    {
+      "type": "paragraph",
+      "text": "有了新时序模型，FastEmulatedGPU 标志被扩展为同时跳过估算的块传输周期。在从《斯巴达幽灵》捕获的四个存档状态中——其中两个此前运行在 30 FPS——游戏现可稳定保持 60 FPS。兼容性数据库中已为《OutRun 2006》启用该标志，但该标题尚未经过测试。《斯巴达幽灵》（UCUS98737、UCAS40323、NPHG00092）的 compat.ini 条目现附带注释，说明游戏在某些场景每帧复制近 4 MB 纹理，这在旧时序下曾超过一个 vblank。"
+    },
+    {
+      "type": "heading",
+      "text": "回归风险与验证步骤"
+    },
+    {
+      "type": "paragraph",
+      "text": "等待图形引擎并执行大量块传输的游戏现在可能以不同于之前的帧率运行，因为传输估算已大幅变更。开发者指出单元测试和 pspautotest 测试套件均通过，但目前仅验证了《斯巴达幽灵》这一商业标题。较慢设备上的用户在这些场景中将看到每秒工作量增加，因为游戏现在渲染的帧数翻倍。遇到其他使用大量 VRAM↔RAM 复制的标题出现意外速度变化的用户应予以报告，最好附带存档状态，以便调整时序模型或 FastEmulatedGPU 资格列表。"
+    }
+  ]
+}

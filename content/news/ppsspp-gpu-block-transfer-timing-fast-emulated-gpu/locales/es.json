@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-gpu-block-transfer-timing-fast-emulated-gpu",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP mejora el tiempo de transferencia de bloques de GPU, corrige el límite de 30 FPS en Ghost of Sparta",
+  "summary": "El nuevo tiempo de transferencia de bloques medido en hardware reemplaza una estimación de una década, y FastEmulatedGPU ahora omite los costos de transferencia. God of War: Ghost of Sparta alcanza 60 FPS en escenas que antes reducían a la mitad la tasa de frames.",
+  "heroAlt": "Una consola PlayStation Portable plateada reposando sobre una superficie oscura, mostrando su pantalla LCD panorámica y disposición de controles bajo una iluminación suave.",
+  "searchKeywords": [
+    "PPSSPP",
+    "tiempo de GPU",
+    "transferencia de bloques",
+    "God of War Ghost of Sparta",
+    "FastEmulatedGPU",
+    "precisión de emulación",
+    "emulador PSP"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23688",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Por qué la tasa de frames cayó a 30 FPS"
+    },
+    {
+      "type": "paragraph",
+      "text": "Desde PPSSPP 2.0.2, God of War: Ghost of Sparta espera correctamente a que el Graphics Engine termine cada frame. Sin embargo, el modelo de tiempo interno del emulador estimaba que copiar casi cuatro megabytes de texturas de la RAM del sistema a la VRAM cada frame consumía más de un intervalo de blanking vertical. Esa estimación se basaba en una cifra plana de 1.6 ciclos de CPU por byte heredada de 2014. Como el GE parecía tardar más de un solo frame, la lógica de ritmo del juego bajaba a 30 FPS en entradas de templos y otras escenas con transferencias pesadas. La bandera de compatibilidad FastEmulatedGPU, que ya omitía los costos de procesamiento de vértices, aún no omitía los costos de transferencia de bloques, por lo que el cuello de botella persistía."
+    },
+    {
+      "type": "heading",
+      "text": "Las mediciones en hardware reemplazan la fórmula antigua"
+    },
+    {
+      "type": "paragraph",
+      "text": "El desarrollador ejecutó una nueva prueba, `gpu/timing/transfertiming`, en hardware PSP real a 333/166 MHz y 222/111 MHz. La prueba reveló que el tiempo de transferencia consiste en una sobrecarga fija por transferencia más un costo por ráfaga para cada ráfaga de 64 bytes iniciada (cuatro unidades de 16 bytes) en cada fila, con tasas que difieren según la dirección: RAM→VRAM, VRAM→VRAM, VRAM→RAM y RAM→RAM. La nueva función `EstimateTransferCycles` implementa estas tasas medidas, escaladas para otras velocidades de reloj. En 100 casos de prueba, el error promedio cayó del 45% al 4%, con una desviación máxima del 30% para filas muy estrechas de 16 bytes. A 222/111 MHz, el factor de escalado de 1.5× deja solo un error promedio del 4.7%."
+    },
+    {
+      "type": "heading",
+      "text": "FastEmulatedGPU ahora también omite el tiempo de transferencia"
+    },
+    {
+      "type": "paragraph",
+      "text": "Con el nuevo modelo de tiempo en su lugar, la bandera FastEmulatedGPU se extendió para también omitir los ciclos estimados de transferencia de bloques. En cuatro savestates capturados de Ghost of Sparta —dos de los cuales antes corrían a 30 FPS—, el juego ahora mantiene un 60 FPS estable. La misma bandera ya está activada para OutRun 2006 en la base de datos de compatibilidad, aunque ese título aún no ha sido probado. Las entradas de compat.ini para Ghost of Sparta (UCUS98737, UCAS40323, NPHG00092) ahora incluyen un comentario que explica que el juego copia casi 4 MB de texturas por frame en ciertas escenas, lo que antes superaba un vblank bajo el tiempo antiguo."
+    },
+    {
+      "type": "heading",
+      "text": "Riesgo de regresión y pasos de verificación"
+    },
+    {
+      "type": "paragraph",
+      "text": "Los juegos que esperan al GE y realizan grandes transferencias de bloques ahora pueden ejecutarse a una tasa de frames distinta a la anterior, porque la estimación de transferencia ha cambiado sustancialmente. El desarrollador señala que las pruebas unitarias y la suite pspautotest pasan, pero Ghost of Sparta es el único título comercial verificado hasta ahora. Los usuarios en dispositivos más lentos verán más trabajo por segundo en estas escenas, ya que el juego ahora renderiza el doble de frames. Quien encuentre cambios de velocidad inesperados en otros títulos que usen copias intensivas VRAM↔RAM debería reportarlos, idealmente con un savestate, para que el modelo de tiempo o la lista de elegibilidad de FastEmulatedGPU puedan ajustarse."
+    }
+  ]
+}

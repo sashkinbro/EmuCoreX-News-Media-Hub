@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-gpu-block-transfer-timing-fast-emulated-gpu",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PPSSPP Improves GPU Block Transfer Timing, Fixes Ghost of Sparta 30 FPS Cap",
+  "summary": "New hardware-measured block transfer timing replaces a decade-old estimate, and FastEmulatedGPU now skips transfer costs. God of War: Ghost of Sparta reaches 60 FPS in scenes that previously halved frame rate.",
+  "heroAlt": "A silver PlayStation Portable handheld resting on a dark surface, showing its widescreen LCD and control layout under soft lighting.",
+  "searchKeywords": [
+    "PPSSPP",
+    "GPU timing",
+    "block transfer",
+    "God of War Ghost of Sparta",
+    "FastEmulatedGPU",
+    "emulation accuracy",
+    "PSP emulator"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23688",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Why the frame rate dropped to 30 FPS"
+    },
+    {
+      "type": "paragraph",
+      "text": "Since PPSSPP 2.0.2, God of War: Ghost of Sparta correctly waits for the Graphics Engine to finish each frame. However, the emulator's internal timing model estimated that copying nearly four megabytes of textures from system RAM to VRAM every frame consumed more than one vertical blank interval. That estimate was based on a flat 1.6 CPU cycles per byte figure carried over from 2014. Because the GE appeared to take longer than a single frame, the game's own pacing logic dropped to 30 FPS in temple entrances and other heavy-transfer scenes. The FastEmulatedGPU compatibility flag, which already skipped vertex processing costs, did not yet skip block transfer costs, so the bottleneck remained."
+    },
+    {
+      "type": "heading",
+      "text": "Hardware measurements replace the old formula"
+    },
+    {
+      "type": "paragraph",
+      "text": "The developer ran a new probe, `gpu/timing/transfertiming`, on real PSP hardware at 333/166 MHz and 222/111 MHz. The probe revealed that transfer time consists of a fixed per-transfer overhead plus a per-burst cost for each started 64-byte burst (four 16-byte units) in every row, with rates that differ by direction: RAM→VRAM, VRAM→VRAM, VRAM→RAM, and RAM→RAM. The new `EstimateTransferCycles` function implements these measured rates, scaled for other clock speeds. Across 100 test cases the average error fell from 45% to 4%, with a worst-case deviation of 30% for very narrow 16-byte rows. At 222/111 MHz the scaling factor of 1.5× leaves only a 4.7% average error."
+    },
+    {
+      "type": "heading",
+      "text": "FastEmulatedGPU now skips transfer time too"
+    },
+    {
+      "type": "paragraph",
+      "text": "With the new timing model in place, the FastEmulatedGPU flag was extended to also skip the estimated block transfer cycles. In four savestates captured from Ghost of Sparta—two of which previously ran at 30 FPS—the game now holds a steady 60 FPS. The same flag is already enabled for OutRun 2006 in the compatibility database, though that title has not been tested yet. The compat.ini entries for Ghost of Sparta (UCUS98737, UCAS40323, NPHG00092) now carry a comment explaining that the game copies almost 4 MB of textures per frame in certain scenes, which previously exceeded a vblank under the old timing."
+    },
+    {
+      "type": "heading",
+      "text": "Regression risk and verification steps"
+    },
+    {
+      "type": "paragraph",
+      "text": "Games that wait for the GE and perform large block transfers may now run at a different frame rate than before, because the transfer estimate has changed substantially. The developer notes that unit tests and the pspautotest suite pass, but Ghost of Sparta is the only commercial title verified so far. Users on slower devices will see more work per second in these scenes, since the game now renders twice as many frames. Anyone encountering unexpected speed changes in other titles that use heavy VRAM↔RAM copies should report them, ideally with a savestate, so the timing model or the FastEmulatedGPU eligibility list can be adjusted."
+    }
+  ]
+}
