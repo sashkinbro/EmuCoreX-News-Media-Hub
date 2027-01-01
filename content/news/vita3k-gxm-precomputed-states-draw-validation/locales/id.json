@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-precomputed-states-draw-validation",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Penyempurnaan Logika Draw GXM dan Validasi Status",
+  "summary": "Vita3K meningkatkan pipeline grafisnya dengan menyatukan implementasi draw call dan memperkenalkan validasi yang lebih ketat untuk status vertex dan fragment guna mencegah crash serta meningkatkan akurasi.",
+  "heroAlt": "Tampilan jarak dekat bagian depan PlayStation Vita, memperlihatkan D-pad dan layar OLED yang cerah.",
+  "searchKeywords": [
+    "Vita3K",
+    "emulator PlayStation Vita",
+    "GXM",
+    "pipeline grafis",
+    "shader uniforms",
+    "validasi draw call",
+    "akurasi emulasi"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Pull request Vita3K #4852",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Penanganan Status yang Tidak Konsisten dan Celah Keamanan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sebelumnya, backend grafis Vita3K menangani draw call dengan ketidakkonsistenan arsitektur yang signifikan. Meskipun emulator mendukung status vertex dan fragment yang telah dihitung sebelumnya (precomputed) untuk panggilan tertentu seperti sceGxmDrawPrecomputed, fungsi draw standar dan instanced draw tetap menarik status langsung dari konteks global. Perbedaan ini mengharuskan pemeliharaan jalur kode duplikat untuk manajemen status, yang meningkatkan risiko bug. Selain itu, emulator tidak memiliki pemeriksaan keamanan yang kuat untuk beberapa kasus ekstrem. Melewatkan vertex stream NULL akan menghentikan emulator sepenuhnya, dan instanced draw dengan indeks nol mengakibatkan crash pembagian dengan nol. Selain itu, proses draw dapat berlanjut meskipun program tidak memiliki default uniforms yang dicadangkan, yang menyebabkan emulator membaca data sampah dari draw sebelumnya atau mengalami crash selama eksekusi."
+    },
+    {
+      "type": "heading",
+      "text": "Menyatukan Pipeline Draw GXM"
+    },
+    {
+      "type": "paragraph",
+      "text": "Untuk mengatasi masalah ini, implementasi GXM telah dirombak untuk menggunakan jalur terpadu bagi semua fungsi draw. Status vertex dan fragment yang telah dihitung sebelumnya kini menggantikan uniform buffer dan tekstur dari konteks untuk setiap operasi draw saat diatur. Perubahan ini menggabungkan tiga implementasi draw yang terpisah menjadi satu, sehingga secara signifikan mengurangi kompleksitas kode. Pembaruan ini juga memperkenalkan validasi argumen yang ketat. Emulator kini memeriksa apakah suatu program memerlukan default uniforms dan memverifikasi bahwa aplikasi telah mencadangkannya sebelum melanjutkan. Jika sebuah game mencoba melakukan draw dengan depth atau stencil test pada permukaan yang tidak mendukung fitur tersebut, emulator kini mengembalikan kode kesalahan tertentu alih-alih gagal secara diam-diam atau mengalami crash."
+    },
+    {
+      "type": "heading",
+      "text": "Dampak pada Stabilitas dan Akurasi Rendering"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bagi pemain, perubahan ini secara langsung diterjemahkan ke dalam peningkatan stabilitas dan perilaku rendering yang lebih dapat diprediksi. Dengan menangkap panggilan API yang tidak valid—seperti draw tanpa program yang ditetapkan atau yang menargetkan permukaan depth-stencil yang tidak ada—emulator dapat menangani kesalahan dengan baik yang sebelumnya menyebabkan crash total. Perbaikan untuk instanced draw secara khusus mencegah crash pada judul game yang mungkin mengirimkan draw call kosong dalam kondisi tertentu. Selain itu, logika blending yang disempurnakan memastikan bahwa blending hanya aktif ketika program fragment menghasilkan warna dalam format yang berbeda dari format asli permukaan. Hal ini lebih mencerminkan perilaku perangkat keras asli, memastikan bahwa efek visual dirender dengan fidelitas yang lebih tinggi dan lebih sedikit artefak di seluruh pustaka game."
+    },
+    {
+      "type": "heading",
+      "text": "Verifikasi dan Penyempurnaan di Masa Depan"
+    },
+    {
+      "type": "paragraph",
+      "text": "Efektivitas perubahan arsitektur ini telah diverifikasi melalui rangkaian VitaAutotests yang diperbarui, yang kini mencakup pemeriksaan khusus untuk informasi blending dan validasi panggilan scene GXM. Pengujian ini mengonfirmasi bahwa emulator kini menangani skenario yang sebelumnya bermasalah dengan benar, seperti penetapan program NULL dan konfigurasi depth-stencil yang tidak valid. Meskipun pembaruan ini secara signifikan memperkuat backend grafis, beberapa perilaku driver tingkat rendah yang terkait dengan pointer memori internal tetap dilewati dalam pengujian otomatis karena sifatnya yang spesifik terhadap host. Pengembang kini dapat memantau log untuk pengembalian kesalahan yang baru diimplementasikan guna mendiagnosis masalah rendering pada game tertentu, memberikan jalur yang lebih jelas untuk peningkatan kompatibilitas di masa mendatang seiring dengan terus matangnya implementasi GXM."
+    }
+  ]
+}

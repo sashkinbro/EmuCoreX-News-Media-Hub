@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-precomputed-states-draw-validation",
+  "locale": "es",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Lógica de dibujo GXM refinada y validación de estado",
+  "summary": "Vita3K mejora su pipeline de gráficos unificando las implementaciones de llamadas de dibujo e introduciendo una validación más estricta para los estados de vértices y fragmentos para evitar bloqueos y mejorar la precisión.",
+  "heroAlt": "Un primer plano de la parte frontal de la PlayStation Vita, mostrando la cruceta y la vibrante pantalla OLED.",
+  "searchKeywords": [
+    "Vita3K",
+    "emulador de PlayStation Vita",
+    "GXM",
+    "pipeline de gráficos",
+    "shader uniforms",
+    "validación de llamadas de dibujo",
+    "precisión de emulación"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulación",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Pull request #4852 de Vita3K",
+    "implementation": "Parche y revisión"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Manejo inconsistente de estados y brechas de seguridad"
+    },
+    {
+      "type": "paragraph",
+      "text": "Anteriormente, el backend de gráficos de Vita3K manejaba las llamadas de dibujo con una inconsistencia arquitectónica significativa. Aunque el emulador admitía estados de vértices y fragmentos precalculados para llamadas específicas como sceGxmDrawPrecomputed, las funciones de dibujo estándar y de instancia continuaban extrayendo estados directamente del contexto global. Esta discrepancia obligaba a mantener rutas de código duplicadas para la gestión de estados, aumentando el riesgo de errores. Además, el emulador carecía de comprobaciones de seguridad robustas para varios casos extremos. Pasar un flujo de vértices NULL terminaba el emulador por completo, y las llamadas de instancia con cero índices resultaban en un bloqueo por división entre cero. Adicionalmente, los dibujos podían proceder incluso si un programa carecía de uniformes predeterminados reservados, lo que llevaba al emulador a leer datos basura de dibujos anteriores o a bloquearse durante la ejecución."
+    },
+    {
+      "type": "heading",
+      "text": "Unificación del pipeline de dibujo GXM"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para resolver estos problemas, la implementación de GXM ha sido revisada para utilizar una ruta unificada para todas las funciones de dibujo. Los estados de vértices y fragmentos precalculados ahora reemplazan los buffers de uniformes y las texturas del contexto para cada operación de dibujo mientras estén establecidos. Este cambio consolida tres implementaciones de dibujo separadas en una sola, reduciendo significativamente la complejidad del código. La actualización también introduce una validación rigurosa de argumentos. El emulador ahora comprueba si un programa requiere uniformes predeterminados y verifica que la aplicación los haya reservado antes de proceder. Si un juego intenta un dibujo con una prueba de profundidad o stencil en una superficie que no admite esas características, el emulador ahora devuelve un código de error específico en lugar de fallar silenciosamente o bloquearse."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto en la estabilidad y la precisión del renderizado"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para los jugadores, estos cambios se traducen directamente en una mayor estabilidad y un comportamiento de renderizado más predecible. Al detectar llamadas a la API no válidas (como dibujos sin un programa asignado o aquellos que apuntan a superficies de profundidad-stencil inexistentes), el emulador puede manejar con elegancia errores que anteriormente causaban bloqueos graves. La corrección para los dibujos de instancia evita específicamente bloqueos en títulos que podrían enviar llamadas de dibujo vacías bajo ciertas condiciones. Además, la lógica de mezcla refinada asegura que la mezcla solo esté activa cuando los programas de fragmentos emiten color en un formato que difiere del formato nativo de la superficie. Esto refleja más fielmente el comportamiento del hardware original, asegurando que los efectos visuales se rendericen con mayor fidelidad y menos artefactos en toda la biblioteca."
+    },
+    {
+      "type": "heading",
+      "text": "Verificación y refinamientos futuros"
+    },
+    {
+      "type": "paragraph",
+      "text": "La efectividad de estos cambios arquitectónicos ha sido verificada a través de un conjunto actualizado de VitaAutotests, que ahora incluye comprobaciones específicas para la información de mezcla y la validación de llamadas de escena GXM. Estas pruebas confirman que el emulador ahora maneja correctamente escenarios anteriormente problemáticos, como asignaciones de programas NULL y configuraciones de profundidad-stencil no válidas. Aunque esta actualización fortalece significativamente el backend de gráficos, algunos comportamientos de controladores de bajo nivel relacionados con punteros de memoria internos permanecen omitidos en las pruebas automatizadas debido a su naturaleza específica del host. Los desarrolladores ahora pueden monitorear los registros en busca de los retornos de error recién implementados para diagnosticar problemas de renderizado en juegos específicos, proporcionando un camino más claro para futuras mejoras de compatibilidad a medida que la implementación de GXM continúa madurando."
+    }
+  ]
+}

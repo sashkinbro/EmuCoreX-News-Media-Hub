@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-precomputed-states-draw-validation",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Logique de rendu GXM et validation d'état affinées",
+  "summary": "Vita3K améliore son pipeline graphique en unifiant les implémentations des appels de rendu et en introduisant une validation plus stricte des états de sommets et de fragments pour prévenir les plantages et améliorer la précision.",
+  "heroAlt": "Un gros plan sur la face avant de la PlayStation Vita, montrant la croix directionnelle et l'écran OLED vibrant.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "émulateur PlayStation Vita",
+    "GXM",
+    "graphics pipeline",
+    "pipeline graphique",
+    "shader uniforms",
+    "uniformes de shader",
+    "draw call validation",
+    "validation des appels de rendu"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "Pull request Vita3K #4852",
+    "implementation": "Correctif et revue"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Gestion incohérente des états et failles de sécurité"
+    },
+    {
+      "type": "paragraph",
+      "text": "Auparavant, le backend graphique de Vita3K gérait les appels de rendu avec une incohérence architecturale significative. Bien que l'émulateur prenne en charge les états de sommets et de fragments précalculés pour des appels spécifiques comme sceGxmDrawPrecomputed, les fonctions de rendu standard et de rendu instancié continuaient de récupérer les états directement depuis le contexte global. Cette divergence nécessitait le maintien de chemins de code en double pour la gestion des états, augmentant le risque de bugs. De plus, l'émulateur manquait de contrôles de sécurité robustes pour plusieurs cas limites. Le passage d'un flux de sommets NULL entraînait l'arrêt complet de l'émulateur, et les rendus instanciés avec zéro index provoquaient un plantage par division par zéro. En outre, les rendus pouvaient se poursuivre même si un programme manquait d'uniformes par défaut réservés, conduisant l'émulateur à lire des données corrompues provenant de rendus précédents ou à planter pendant l'exécution."
+    },
+    {
+      "type": "heading",
+      "text": "Unification du pipeline de rendu GXM"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour résoudre ces problèmes, l'implémentation GXM a été remaniée afin d'utiliser un chemin unifié pour toutes les fonctions de rendu. Les états de sommets et de fragments précalculés remplacent désormais les tampons d'uniformes et les textures du contexte pour chaque opération de rendu lorsqu'ils sont définis. Ce changement consolide trois implémentations de rendu distinctes en une seule, réduisant considérablement la complexité du code. La mise à jour introduit également une validation rigoureuse des arguments. L'émulateur vérifie désormais si un programme nécessite des uniformes par défaut et s'assure que l'application les a réservés avant de continuer. Si un jeu tente un rendu avec un test de profondeur ou de stencil sur une surface qui ne prend pas en charge ces fonctionnalités, l'émulateur renvoie désormais un code d'erreur spécifique au lieu d'échouer silencieusement ou de planter."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur la stabilité et la précision du rendu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour les joueurs, ces changements se traduisent directement par une stabilité améliorée et un comportement de rendu plus prévisible. En détectant les appels API invalides — tels que les rendus sans programme assigné ou ceux ciblant des surfaces de profondeur-stencil inexistantes — l'émulateur peut gérer correctement les erreurs qui provoquaient auparavant des plantages critiques. Le correctif pour les rendus instanciés empêche spécifiquement les plantages dans les titres qui pourraient envoyer des appels de rendu vides dans certaines conditions. De plus, la logique de mélange (blending) affinée garantit que le mélange n'est actif que lorsque les programmes de fragments produisent des couleurs dans un format différent du format natif de la surface. Cela reflète plus fidèlement le comportement du matériel d'origine, garantissant que les effets visuels sont rendus avec une plus grande fidélité et moins d'artefacts dans toute la bibliothèque."
+    },
+    {
+      "type": "heading",
+      "text": "Vérification et améliorations futures"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'efficacité de ces changements architecturaux a été vérifiée grâce à une suite mise à jour de VitaAutotests, qui inclut désormais des contrôles spécifiques pour les informations de mélange et la validation des appels de scène GXM. Ces tests confirment que l'émulateur gère désormais correctement les scénarios problématiques précédents, tels que les assignations de programme NULL et les configurations de profondeur-stencil invalides. Bien que cette mise à jour renforce considérablement le backend graphique, certains comportements de pilotes de bas niveau liés aux pointeurs mémoire internes restent exclus des tests automatisés en raison de leur nature spécifique à l'hôte. Les développeurs peuvent désormais surveiller les journaux pour les retours d'erreurs nouvellement implémentés afin de diagnostiquer les problèmes de rendu dans des jeux spécifiques, offrant une voie plus claire pour les futures améliorations de compatibilité à mesure que l'implémentation GXM continue de mûrir."
+    }
+  ]
+}
