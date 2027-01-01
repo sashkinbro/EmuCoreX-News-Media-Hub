@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-gxm-uniform-data-layout-alignment-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "修正 GXM 中的着色器 Uniform 布局与对齐",
+  "summary": "Vita3K 的 GXM 模块迎来重大更新，修复了着色器 Uniform 的处理方式，确保了数组内存对齐的正确性，并提高了不同硬件间数据转换的一致性。",
+  "heroAlt": "PlayStation Vita 的 OLED 屏幕与正面按键特写。",
+  "searchKeywords": [
+    "Vita3K",
+    "GXM",
+    "shader uniforms",
+    "着色器 Uniform",
+    "memory alignment",
+    "内存对齐",
+    "PlayStation Vita emulation",
+    "PlayStation Vita 模拟",
+    "graphics rendering",
+    "图形渲染"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4849",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "着色器 Uniform 中不一致的内存布局"
+    },
+    {
+      "type": "paragraph",
+      "text": "此前，Vita3K 对 sceGxmSetUniformDataF 函数的实现与真实的 PlayStation Vita 硬件相比存在多处布局差异。具体而言，包含半精度浮点数或小整数（如 8 位和 16 位类型）的数组在内存中被紧密打包。然而，Vita 的 GXM 图形 API 要求这些数组中的每个元素都必须对齐到 4 字节的倍数。这种不匹配导致着色器在读取数组的第二个元素时出现偏移错误，从而读取到错误的值。此外，模拟器在写入 Uniform 数据时缺乏适当的边界检查，如果提供的数据超过了预期大小，可能会覆盖相邻的 Uniform，进而导致内存损坏。"
+    },
+    {
+      "type": "heading",
+      "text": "标准化数据转换与对齐"
+    },
+    {
+      "type": "paragraph",
+      "text": "最近的更改彻底重构了 Uniform 数据的处理及复制到 GPU 的方式。数组元素现在被正确地以 4 字节为间隔进行排布，确保着色器能够访问到预期的数据。此次更新还引入了稳健的错误处理机制；现在，尝试写入超出 Uniform 容量的数据或不兼容类型时会触发错误，而不是导致内存损坏。在数据转换方面，处理非数值（NaN）和整数 Uniform 溢出的逻辑已实现标准化，以防止出现主机特定的行为。此外，半精度浮点数转换过程被简化为两个统一的函数，取代了复杂的模板系统，并移除了如 F16C 等硬件特定的路径，从而确保在所有 CPU 架构上都能获得一致的渲染结果。"
+    },
+    {
+      "type": "heading",
+      "text": "对图形保真度与稳定性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "对于玩家而言，这些技术调整直接转化为图形保真度和系统稳定性的提升。许多 Vita 游戏中的渲染问题源于着色器接收到了格式错误的数据，这可能表现为纹理闪烁、光照效果损坏或 3D 模型扭曲。通过将内存布局与原始硬件的预期对齐，Vita3K 现在能够以更高的精度执行这些着色器。针对部分向量写入的修复也确保了游戏在仅更新坐标或颜色向量的特定分量时，不会影响到相邻数据。这些改进降低了未定义行为的可能性，减少了在繁重图形序列中导致模拟器不可预测崩溃的情况。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与未来的渲染改进"
+    },
+    {
+      "type": "paragraph",
+      "text": "gxm_set_uniform_data 自动化测试从失败转为通过，证实了此次更新的有效性。虽然此 pull request 解决了 GXM Uniform 系统中的关键问题，但并未解决所有剩余的图形错误。例如，着色器补丁程序（shader patcher）在主机内存报告和所有者检查方面仍需改进。开发者和测试人员可以通过运行使用复杂 Uniform 数组的游戏，或此前在繁重图形转换期间表现出稳定性问题的游戏来验证此修复。未来的开发将继续专注于着色器补丁程序及相关模块，以进一步缩小该平台模拟精度的差距。"
+    }
+  ]
+}
