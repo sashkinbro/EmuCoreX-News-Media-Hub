@@ -72,7 +72,7 @@ export function collectStore() {
       const packageSize = fs.statSync(packagePath).size;
       if (packageSize > spec.maxPackageBytes) errors.push(`${location}: package exceeds ${spec.maxPackageBytes / 1024 / 1024} MB`);
       const gallery = fs.readdirSync(outDir)
-        .filter((name) => name.endsWith(".webp") && name !== "cover.webp")
+        .filter((name) => name.endsWith(".webp") && name !== "cover.webp" && !name.startsWith("xbox-"))
         .sort()
         .map((name) => imageReference(path.join(outDir, name), `${location} ${name}`, errors));
       items.push({
@@ -85,7 +85,8 @@ export function collectStore() {
         publishedAt: listing.publishedAt,
         categories: listing.categories ?? [],
         // Controller skins also ship a neutral package (label-free art) that Nintendo and Sega apps install and
-        // label themselves, so an untagged skin fits every app. A "platform:<family>" tag still limits an item.
+        // label themselves, and an Xbox package with its own pictures, so an untagged skin fits every app.
+        // A "platform:<family>" tag still limits an item.
         tags: listing.tags ?? [],
         name: listing.name,
         description: listing.description,
@@ -94,7 +95,8 @@ export function collectStore() {
         gallery,
         packageFile: fileReference(packagePath),
         sizeBytes: packageSize,
-        ...neutralPackage(kind, outDir)
+        ...neutralPackage(kind, outDir),
+        ...xboxPackage(kind, outDir, spec, location, errors)
       });
     }
   }
@@ -153,6 +155,27 @@ function neutralPackage(kind, outDir) {
   const neutralPath = path.join(outDir, "neutral.ecxcontrols");
   if (!fs.existsSync(neutralPath)) return {};
   return { neutralPackageFile: fileReference(neutralPath), neutralSizeBytes: fs.statSync(neutralPath).size };
+}
+
+// Controller skins: the variant with the buttons of the Xbox pads, its cover and in-game picture (EmuCoreB).
+function xboxPackage(kind, outDir, spec, location, errors) {
+  if (kind !== "controls") return {};
+  const packagePath = path.join(outDir, "xbox.ecxcontrols");
+  if (!fs.existsSync(packagePath)) return {};
+  const coverPath = path.join(outDir, "xbox-cover.webp");
+  const ingamePath = path.join(outDir, "xbox-ingame.webp");
+  if (!fs.existsSync(coverPath) || !fs.existsSync(ingamePath)) {
+    errors.push(`${location}: xbox.ecxcontrols needs xbox-cover.webp and xbox-ingame.webp`);
+    return {};
+  }
+  const size = fs.statSync(packagePath).size;
+  if (size > spec.maxPackageBytes) errors.push(`${location}: Xbox package exceeds ${spec.maxPackageBytes / 1024 / 1024} MB`);
+  return {
+    xboxPackageFile: fileReference(packagePath),
+    xboxSizeBytes: size,
+    xboxCover: imageReference(coverPath, `${location} xbox-cover`, errors),
+    xboxGallery: [imageReference(ingamePath, `${location} xbox-ingame`, errors)]
+  };
 }
 
 function readCategories(kind, filePath, errors) {

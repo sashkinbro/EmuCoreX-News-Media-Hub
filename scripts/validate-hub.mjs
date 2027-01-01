@@ -53,6 +53,7 @@ if (!fs.existsSync(manifestPath)) {
         for (const image of item.gallery ?? []) validateReference(image, errors);
         validateReference(item.packageFile, errors);
         if (item.neutralPackageFile) validateReference(item.neutralPackageFile, errors);
+        for (const file of [item.xboxPackageFile, item.xboxCover, ...(item.xboxGallery ?? [])]) if (file) validateReference(file, errors);
         if (item.kind === "font") validateFontItem(item, errors);
         if (item.kind === "handle") validateHandleItem(item, errors);
         if (item.kind === "motion") validateMotionItem(item, errors);

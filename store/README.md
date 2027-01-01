@@ -80,6 +80,14 @@ Two flavours in one format:
   — applied through the app's own sanitizers (overlay positions are the app's `OverlayControlLayout` offsets).
 - Skin fields: `tint` `#RRGGBB`/`#AARRGGBB`, `opacity` 0..1, `pressEffect` grow|shrink|spring|glow; images
   64–1024 px, aspect ≤ 1.5; `<id>_pressed` entries live in the same `images` map.
+- Variants next to `item.ecxcontrols` (PlayStation buttons), all with the same item id and version:
+  - `neutral.ecxcontrols` → `neutralPackageFile`, `neutralSizeBytes`: label-free art (`blank_<id>`) for apps that print
+    their own labels.
+  - `xbox.ecxcontrols` → `xboxPackageFile`, `xboxSizeBytes`, with `xbox-cover.webp` → `xboxCover` and `xbox-ingame.webp` →
+    `xboxGallery`: the buttons of the Xbox and Xbox 360 pads, for EmuCoreB. Ids: `a`, `b`, `x`, `y`, `lb`, `rb`, `lt`, `rt`,
+    `ls`, `rs`, `back`, `start`, `white`, `black` (the small ones of the first Xbox pad), `guide`, and the shared
+    `dpad_*`, `analog_*`, `left_input_toggle`. Made by `python scripts/build-xbox-controls.py --jobs 3` after the skin
+    itself is built; it skips what is up to date.
 
 ### `font` — `.ecxfont`
 ```json
