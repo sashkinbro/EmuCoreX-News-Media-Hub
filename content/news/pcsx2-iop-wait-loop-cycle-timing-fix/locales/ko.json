@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-iop-wait-loop-cycle-timing-fix",
+  "locale": "ko",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "PlayStation 1 호환성을 위한 IOP 사이클 카운트 로직 수정",
+  "summary": "잘못된 메모리 복사 크기와 관련된 IOP 대기 루프의 로직 오류가 해결되어 PCSX2 내 PlayStation 1 게임의 사이클 카운트 정확도가 향상되었습니다.",
+  "heroAlt": "PlayStation 2 콘솔의 내부 회로와 프로세서 칩을 확대한 모습.",
+  "searchKeywords": [
+    "PCSX2",
+    "IOP",
+    "R3000A",
+    "PlayStation 1",
+    "플레이스테이션 1",
+    "Emulation Accuracy",
+    "에뮬레이션 정확도",
+    "Recompiler",
+    "리컴파일러",
+    "Cycle Counting"
+  ],
+  "categoryLabels": {
+    "emulation": "에뮬레이션",
+    "core": "코어"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15403",
+    "implementation": "패치 및 검토"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "사이클 카운트 불일치 식별"
+    },
+    {
+      "type": "paragraph",
+      "text": "PlayStation 2 아키텍처의 Input/Output Processor(IOP)는 하드웨어 추상화 및 하위 호환성을 위한 핵심 구성 요소로 작동합니다. 대기 루프를 에뮬레이션하는 동안 에뮬레이터는 IOP를 Emotion Engine(EE)과 동기화하기 위해 사이클 카운트를 추적합니다. x86 리컴파일러 내에서 이러한 사이클이 처리되는 방식에 기술적인 불일치가 확인되었습니다. 구체적으로, 시스템은 32비트로 의도된 변수에 대해 64비트 이동 작업을 수행하고 있었습니다. 이로 인해 에뮬레이터가 인접한 메모리 주소에서 데이터를 의도치 않게 가져오게 되었고, 특정 실행 상태에서 프로세서의 내부 로직을 방해할 수 있는 손상된 타이밍 값이 발생했습니다."
+    },
+    {
+      "type": "heading",
+      "text": "리컴파일러 이동 작업 개선"
+    },
+    {
+      "type": "paragraph",
+      "text": "기술적 수정 사항은 iR3000A 리컴파일러 코어 내의 iPsxBranchTest 함수를 수정하는 것을 포함합니다. 이전에는 코드가 iopCycleEE 값을 64비트 레지스터로 전송하기 위해 표준 xMOV 명령어를 사용했습니다. 이 변수는 부호 있는 32비트 정수이기 때문에, 64비트 작업은 메모리상 바로 위에 위치한 iopCycleEECarry 값까지 함께 가져왔습니다. 명령어를 xMOVSX로 교체함으로써, 이제 에뮬레이터는 적절한 부호 확장 이동(sign-extended move)을 수행합니다. 이를 통해 의도된 32비트 사이클 카운트만 로드되어 레지스터를 올바르게 채우게 되며, 캐리 값이 사이클 동기화에 사용되는 산술 계산을 오염시키는 것을 방지합니다."
+    },
+    {
+      "type": "heading",
+      "text": "PlayStation 1 모드 안정성에 미치는 영향"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 로직 오류는 표준 PlayStation 2 소프트웨어에는 최소한의 영향만 미쳤지만, PlayStation 1 호환성에는 상당한 문제를 야기했습니다. PS2 모드에서는 버그와 관련된 캐리 값이 일반적으로 0이므로 근본적인 문제가 가려집니다. 그러나 에뮬레이터가 PS1 모드에서 작동할 때 IOP는 기본 CPU 역할을 하며, 캐리 값에 터무니없는 사이클 카운트를 초래하는 데이터가 포함될 가능성이 더 높습니다. 이러한 부호 확장을 수정함으로써 에뮬레이터는 레거시 소프트웨어에 대해 더 높은 타이밍 정확도를 달성합니다. 플레이어는 게임 속도와 안정성을 유지하기 위해 정밀한 대기 루프 타이밍에 의존하는 PS1 타이틀에서 더 일관된 동작을 확인할 수 있을 것입니다."
+    },
+    {
+      "type": "heading",
+      "text": "검증 및 향후 타이밍 연구"
+    },
+    {
+      "type": "paragraph",
+      "text": "이 변경 사항을 검증하려면 타이밍에 민감한 작업이 의도대로 작동하는지 확인하기 위해 PlayStation 1 라이브러리 전반에 걸친 광범위한 테스트가 필요합니다. 개발자들은 PlayStation 2 게임에서 즉각적인 변화가 나타날 가능성은 낮지만, 개선된 리컴파일러 로직이 기존 성능 수준을 유지하는지 확인하기 위해 건전성 검사(sanity check)가 필요하다고 언급했습니다. 이번 수정은 크로스 플랫폼 에뮬레이션에서 정밀한 메모리 폭 처리가 얼마나 중요한지를 강조합니다. 프로젝트가 계속 성숙해짐에 따라 이러한 미묘한 아키텍처 버그를 해결함으로써 리컴파일러가 다양한 하드웨어 모드 전반에서 견고하게 유지되도록 하고, 원래 콘솔의 복잡한 타이밍 특성을 더욱 정확하게 재현할 수 있게 합니다."
+    }
+  ]
+}

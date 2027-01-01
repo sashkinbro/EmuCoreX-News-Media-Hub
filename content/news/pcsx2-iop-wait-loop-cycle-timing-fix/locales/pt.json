@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-iop-wait-loop-cycle-timing-fix",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Corrigindo a lógica de contagem de ciclos do IOP para compatibilidade com PlayStation 1",
+  "summary": "Um erro de lógica no loop de espera do IOP envolvendo tamanhos incorretos de cópia de memória foi resolvido, melhorando a precisão da contagem de ciclos para jogos de PlayStation 1 no PCSX2.",
+  "heroAlt": "Um close-up dos circuitos internos e chips de processador do console PlayStation 2.",
+  "searchKeywords": [
+    "PCSX2",
+    "IOP",
+    "R3000A",
+    "PlayStation 1",
+    "Emulation Accuracy",
+    "Precisão de Emulação",
+    "Recompiler",
+    "Recompilador",
+    "Cycle Counting",
+    "Contagem de Ciclos"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "core": "Núcleo"
+  },
+  "sourceLabels": {
+    "change": "Pull request #15403 do PCSX2",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identificando a discrepância na contagem de ciclos"
+    },
+    {
+      "type": "paragraph",
+      "text": "O Processador de Entrada/Saída (IOP) na arquitetura do PlayStation 2 serve como um componente crítico para abstração de hardware e compatibilidade retroativa. Durante a emulação de loops de espera, o emulador rastreia as contagens de ciclos para sincronizar o IOP com o Emotion Engine (EE). Uma discrepância técnica foi identificada na forma como esses ciclos estavam sendo tratados dentro do recompilador x86. Especificamente, o sistema estava realizando uma operação de movimentação de 64 bits em uma variável destinada a ter 32 bits. Isso fez com que o emulador puxasse inadvertidamente dados de um endereço de memória adjacente, levando a valores de tempo corrompidos que poderiam interromper a lógica interna do processador durante estados de execução específicos."
+    },
+    {
+      "type": "heading",
+      "text": "Refinando as operações de movimentação do recompilador"
+    },
+    {
+      "type": "paragraph",
+      "text": "A correção técnica envolve a modificação da função iPsxBranchTest dentro do núcleo do recompilador iR3000A. Anteriormente, o código utilizava uma instrução xMOV padrão para transferir o valor iopCycleEE para um registrador de 64 bits. Como essa variável é um inteiro de 32 bits com sinal, a operação de 64 bits também capturava o valor iopCycleEECarry localizado imediatamente acima dela na memória. Ao substituir a instrução por xMOVSX, o emulador agora realiza uma movimentação com extensão de sinal adequada. Isso garante que apenas a contagem de ciclos de 32 bits pretendida seja carregada e expandida corretamente para preencher o registrador, evitando que o valor de carry (transporte) polua os cálculos aritméticos usados para a sincronização de ciclos."
+    },
+    {
+      "type": "heading",
+      "text": "Impacto na estabilidade do modo PlayStation 1"
+    },
+    {
+      "type": "paragraph",
+      "text": "Embora esse erro de lógica tivesse um impacto mínimo no software padrão do PlayStation 2, ele representava um problema significativo para a compatibilidade com o PlayStation 1. No modo PS2, o valor de carry envolvido no bug é tipicamente zero, mascarando o problema subjacente. No entanto, quando o emulador opera no modo PS1, o IOP atua como a CPU principal, e os valores de carry têm maior probabilidade de conter dados que resultam em contagens de ciclos sem sentido. Ao corrigir essa extensão de sinal, o emulador alcança maior precisão de tempo para softwares legados. Os jogadores devem notar um comportamento mais consistente em títulos de PS1 que dependem de um tempo preciso de loop de espera para manter a velocidade e a estabilidade do jogo."
+    },
+    {
+      "type": "heading",
+      "text": "Verificação e futuras pesquisas de temporização"
+    },
+    {
+      "type": "paragraph",
+      "text": "A verificação dessa mudança requer testes extensivos em toda a biblioteca do PlayStation 1 para garantir que as operações sensíveis ao tempo funcionem conforme o pretendido. Os desenvolvedores observaram que, embora seja improvável que os jogos de PlayStation 2 mostrem mudanças imediatas, verificações de sanidade são necessárias para confirmar que a lógica refinada do recompilador mantém os níveis de desempenho existentes. Essa correção destaca a importância do manuseio preciso da largura de memória na emulação multiplataforma. À medida que o projeto continua a amadurecer, abordar esses bugs arquiteturais sutis garante que o recompilador permaneça robusto em diferentes modos de hardware, fornecendo uma representação mais precisa das características complexas de temporização do console original."
+    }
+  ]
+}

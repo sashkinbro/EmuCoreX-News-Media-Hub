@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-iop-wait-loop-cycle-timing-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "修正用于 PlayStation 1 兼容性的 IOP 周期计数逻辑",
+  "summary": "修复了 IOP 等待循环中涉及内存拷贝大小不正确的逻辑错误，提高了 PCSX2 中 PlayStation 1 游戏的周期计数准确性。",
+  "heroAlt": "PlayStation 2 主机内部电路和处理器芯片的特写。",
+  "searchKeywords": [
+    "PCSX2",
+    "IOP",
+    "R3000A",
+    "PlayStation 1",
+    "PlayStation 1 游戏",
+    "Emulation Accuracy",
+    "模拟准确性",
+    "Recompiler",
+    "重编译器",
+    "Cycle Counting"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "core": "核心"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15403",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "识别周期计数差异"
+    },
+    {
+      "type": "paragraph",
+      "text": "PlayStation 2 架构中的输入/输出处理器 (IOP) 是硬件抽象和向后兼容性的关键组件。在模拟等待循环期间，模拟器会跟踪周期计数以将 IOP 与 Emotion Engine (EE) 同步。在 x86 重编译器处理这些周期的方式中发现了一个技术差异。具体而言，系统对一个本应为 32 位的变量执行了 64 位移动操作。这导致模拟器无意中从相邻的内存地址提取了数据，从而导致定时值损坏，可能会在特定的执行状态下扰乱处理器的内部逻辑。"
+    },
+    {
+      "type": "heading",
+      "text": "优化重编译器移动操作"
+    },
+    {
+      "type": "paragraph",
+      "text": "该技术修复涉及修改 iR3000A 重编译器核心中的 iPsxBranchTest 函数。此前，代码使用标准的 xMOV 指令将 iopCycleEE 值传输到 64 位寄存器中。由于该变量是一个有符号 32 位整数，64 位操作同时也捕获了内存中位于其正上方的 iopCycleEECarry 值。通过将该指令替换为 xMOVSX，模拟器现在可以执行正确的符号扩展移动。这确保了仅加载预期的 32 位周期计数并正确扩展以填充寄存器，从而防止进位值污染用于周期同步的算术计算。"
+    },
+    {
+      "type": "heading",
+      "text": "对 PlayStation 1 模式稳定性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "虽然此逻辑错误对标准的 PlayStation 2 软件影响甚微，但它对 PlayStation 1 的兼容性构成了重大问题。在 PS2 模式下，该漏洞涉及的进位值通常为零，掩盖了潜在的问题。然而，当模拟器在 PS1 模式下运行时，IOP 作为主 CPU，进位值更有可能包含导致周期计数异常的数据。通过纠正这种符号扩展，模拟器为旧版软件实现了更高的定时准确性。玩家应该会注意到那些依赖精确等待循环定时来维持游戏速度和稳定性的 PS1 游戏表现得更加一致。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与未来定时研究"
+    },
+    {
+      "type": "paragraph",
+      "text": "此项更改的验证需要对 PlayStation 1 游戏库进行广泛测试，以确保对定时敏感的操作按预期运行。开发人员指出，虽然 PlayStation 2 游戏不太可能出现直接的变化，但仍需进行健全性检查，以确认优化后的重编译器逻辑保持了现有的性能水平。此修复凸显了在跨平台模拟中精确处理内存宽度的重要性。随着项目的不断成熟，解决这些细微的架构漏洞可确保重编译器在不同的硬件模式下保持稳健，从而更准确地呈现原始主机复杂的定时特性。"
+    }
+  ]
+}

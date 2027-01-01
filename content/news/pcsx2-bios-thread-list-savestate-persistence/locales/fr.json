@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-bios-thread-list-savestate-persistence",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Persistance des threads BIOS et des données de modules dans les savestates",
+  "summary": "PCSX2 préserve désormais les listes de threads et les adresses de modules de l'Emotion Engine et de l'I/O Processor au sein des savestates, garantissant ainsi la cohérence des fonctionnalités du débogueur après le chargement.",
+  "heroAlt": "Un gros plan sur la carte mère interne de la PlayStation 2 montrant les puces Emotion Engine et I/O Processor.",
+  "searchKeywords": [
+    "PCSX2",
+    "PlayStation 2",
+    "savestates",
+    "états de sauvegarde",
+    "debugger",
+    "débogueur",
+    "Emotion Engine",
+    "IOP",
+    "BIOS"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "savestates": "États de sauvegarde"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #14978",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Le défi de la cohérence de l'état du débogueur"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dans l'architecture complexe de la PlayStation 2, l'Emotion Engine (EE) et l'I/O Processor (IOP) gèrent divers threads et modules qui dictent la manière dont le logiciel s'exécute. Pour les développeurs et les utilisateurs avancés utilisant le débogueur PCSX2, avoir une visibilité sur ces listes de threads est essentiel pour diagnostiquer des problèmes ou comprendre la logique d'un jeu. Auparavant, l'émulateur s'appuyait sur des hooks syscall spécifiques pour identifier les adresses de base de ces listes en mémoire. Si un utilisateur chargeait une savestate, en particulier lors d'un démarrage depuis une machine virtuelle éteinte, ces hooks pouvaient ne pas encore avoir été déclenchés. Cela entraînait une liste de threads corrompue ou vide dans le débogueur, car l'émulateur manquait des pointeurs nécessaires vers les structures internes du BIOS."
+    },
+    {
+      "type": "heading",
+      "text": "Recherche de motifs et préservation des données"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour résoudre ce problème, l'émulateur utilise désormais une méthode plus robuste pour localiser les adresses des listes de threads et s'assure qu'elles sont préservées entre les sessions. Le système effectue une recherche de motifs (pattern matching) dans les premiers 0x5000 octets du BIOS, à la recherche de séquences d'instructions spécifiques qui révèlent où la liste des threads est stockée. Une fois identifiées, ces adresses—spécifiquement la liste des threads EE, la liste des threads IOP et la liste des modules IOP—sont désormais incluses dans les données de la savestate. En « gelant » ces valeurs dans le fichier d'état, l'émulateur peut restaurer immédiatement le contexte du débogueur lors du chargement, indépendamment du fait que le jeu ait été démarré à partir d'un état frais ou d'un état sauvegardé."
+    },
+    {
+      "type": "heading",
+      "text": "Impact sur l'émulation et l'expérience utilisateur"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bien que ce changement soit principalement technique, il améliore considérablement la fiabilité des outils de diagnostic de l'émulateur. Pour le joueur moyen, l'impact le plus notable est la stabilité accrue de la représentation de l'état interne. Pour ceux qui utilisent le débogueur pour suivre les performances ou le comportement d'un jeu, cela élimine le besoin de déclencher manuellement des événements pour peupler les informations sur les threads. L'implémentation inclut également une vérification de sécurité : si la version du BIOS utilisée lors de la création de la savestate ne correspond pas au BIOS actuel utilisé par l'émulateur, les adresses sauvegardées sont ignorées. Cela empêche l'émulateur de tenter de lire à partir d'emplacements mémoire incorrects, ce qui pourrait autrement entraîner des plantages ou une corruption des données."
+    },
+    {
+      "type": "heading",
+      "text": "Implémentation technique et vérification"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'intégration de ces pointeurs BIOS a nécessité une mise à jour de la version globale de sauvegarde, ce qui signifie que ce changement invalidera les anciennes savestates pour s'adapter au nouveau format de données. La vérification du correctif implique d'éteindre la machine virtuelle, de charger un jeu directement à partir d'une savestate et de confirmer que les listes de threads sont immédiatement visibles et précises dans le débogueur. Les modifications du code ciblent spécifiquement l'implémentation des opcodes R5900 et la logique principale de gestion des savestates. En s'assurant que les adresses de base des modules IOP et EE sont correctement sérialisées, PCSX2 maintient un miroir plus précis de l'environnement d'exploitation du matériel d'origine, même lors de sauts entre différents points de l'exécution d'un jeu."
+    }
+  ]
+}

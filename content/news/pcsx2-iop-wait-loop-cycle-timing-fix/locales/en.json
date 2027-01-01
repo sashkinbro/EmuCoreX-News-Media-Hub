@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "pcsx2-iop-wait-loop-cycle-timing-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Correcting IOP Cycle Count Logic for PlayStation 1 Compatibility",
+  "summary": "A logic error in the IOP wait loop involving incorrect memory copy sizes has been resolved, improving cycle count accuracy for PlayStation 1 games within PCSX2.",
+  "heroAlt": "A close-up of the PlayStation 2 console's internal circuitry and processor chips.",
+  "searchKeywords": [
+    "PCSX2",
+    "IOP",
+    "R3000A",
+    "PlayStation 1",
+    "Emulation Accuracy",
+    "Recompiler",
+    "Cycle Counting"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "core": "Core"
+  },
+  "sourceLabels": {
+    "change": "PCSX2 pull request #15403",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identifying the Cycle Count Discrepancy"
+    },
+    {
+      "type": "paragraph",
+      "text": "The Input/Output Processor (IOP) in the PlayStation 2 architecture serves as a critical component for hardware abstraction and backward compatibility. During the emulation of wait loops, the emulator tracks cycle counts to synchronize the IOP with the Emotion Engine (EE). A technical discrepancy was identified in how these cycles were being handled within the x86 recompiler. Specifically, the system was performing a 64-bit move operation on a variable intended to be 32 bits. This caused the emulator to inadvertently pull data from an adjacent memory address, leading to corrupted timing values that could disrupt the internal logic of the processor during specific execution states."
+    },
+    {
+      "type": "heading",
+      "text": "Refining the Recompiler Move Operations"
+    },
+    {
+      "type": "paragraph",
+      "text": "The technical fix involves modifying the iPsxBranchTest function within the iR3000A recompiler core. Previously, the code utilized a standard xMOV instruction to transfer the iopCycleEE value into a 64-bit register. Because this variable is a signed 32-bit integer, the 64-bit operation also captured the iopCycleEECarry value located immediately above it in memory. By replacing the instruction with xMOVSX, the emulator now performs a proper sign-extended move. This ensures that only the intended 32-bit cycle count is loaded and correctly expanded to fill the register, preventing the carry value from polluting the arithmetic calculations used for cycle synchronization."
+    },
+    {
+      "type": "heading",
+      "text": "Impact on PlayStation 1 Mode Stability"
+    },
+    {
+      "type": "paragraph",
+      "text": "While this logic error had minimal impact on standard PlayStation 2 software, it posed a significant issue for PlayStation 1 compatibility. In PS2 mode, the carry value involved in the bug is typically zero, masking the underlying problem. However, when the emulator operates in PS1 mode, the IOP acts as the primary CPU, and the carry values are more likely to contain data that results in nonsensical cycle counts. By correcting this sign extension, the emulator achieves higher timing accuracy for legacy software. Players should notice more consistent behavior in PS1 titles that rely on precise wait loop timing to maintain game speed and stability."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and Future Timing Research"
+    },
+    {
+      "type": "paragraph",
+      "text": "Verification of this change requires extensive testing across the PlayStation 1 library to ensure that timing-sensitive operations function as intended. Developers have noted that while PlayStation 2 games are unlikely to show immediate changes, sanity checks are necessary to confirm that the refined recompiler logic maintains existing performance levels. This fix highlights the importance of precise memory width handling in cross-platform emulation. As the project continues to mature, addressing these subtle architectural bugs ensures that the recompiler remains robust across different hardware modes, providing a more accurate representation of the original console's complex timing characteristics."
+    }
+  ]
+}
