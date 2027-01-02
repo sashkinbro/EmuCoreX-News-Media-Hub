@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-renderer-visibility-test-overhaul",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K überarbeitet Sichtbarkeitstests und die Handhabung des Command List-Status",
+  "summary": "Vita3K vereinheitlicht Sichtbarkeitstest-Abfragen über Vulkan und OpenGL hinweg und verhindert so Abstürze durch Puffer-Remapping, Fehler beim Shader-Kompilierungs-Culling und State-Leaks.",
+  "heroAlt": "Eine schwarze PlayStation Vita Handheld-Konsole auf einer neutralen, flachen Oberfläche.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita Emulation",
+    "Vulkan visibility buffer",
+    "Vulkan-Sichtbarkeitspuffer",
+    "GXM occlusion queries",
+    "GXM-Okklusionsabfragen",
+    "OpenGL ES emulation",
+    "OpenGL ES-Emulation",
+    "deferred context viewport",
+    "verzögerter Kontext-Viewport"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4857",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Status-Tracking-Fehler bei Okklusionsabfragen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sichtbarkeitstests ermöglichen es PlayStation Vita-Titeln abzufragen, ob Geometrie den Bildschirm erreicht hat, was häufig Okklusions-Culling, tiefenbasierte Effekte und das Ausblenden von Objekten steuert. Im Vulkan-Backend von Vita3K speicherte der Renderer den Host-Puffer, den Offset und die Größe dauerhaft zwischen, sobald ein Sichtbarkeitspuffer erstmals registriert wurde. Wenn ein Spiel diese Adresse später mit einer größeren Zähleranzahl wiederverwendete oder den zugrunde liegenden Speicher freigab und neu zuwies, schrieben nachfolgende Frames in veraltete Host-Puffer, was zu Abstürzen führen konnte. Darüber hinaus wurden Abfrageergebnisse jede Szene auf Null zurückgesetzt, anstatt sie zu akkumulieren, Auflösungsmultiplikatoren verzerrten die Sample-Anzahl, Back-Face-Sichtbarkeitstests wurden nicht emuliert und Command Lists ließen häufig Viewport- und Region-Clip-Status zwischen Kontexten durchsickern."
+    },
+    {
+      "type": "heading",
+      "text": "Vereinheitlichung der Abfragesammlung auf der CPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die aktualisierte Implementierung standardisiert Sichtbarkeitstests über Vulkan und OpenGL hinweg. Anstatt sich auf einen spezialisierten Vulkan-Compute-Shader und gemappten Host-Speicher zu verlassen, prüft die CPU nun die Abfrageergebnisse, sobald eine Szene fertig gezeichnet ist, und fügt sie direkt zu den Zähleradressen im Gast-Speicher hinzu. Sichtbarkeitswerte werden nun korrekt akkumuliert, alle Samples aus Multisampled-Szenen werden gezählt und die Auflösungsskalierung verfälscht die endgültige Zählung nicht mehr. Zudem wurde volle Unterstützung für Back-Face-Sichtbarkeitstests hinzugefügt, die nun beide Seiten bei zweiseitigen Zeichnungen berücksichtigen. Bei OpenGL ES, wo die Hardware nur boolesche Anwesenheitsprüfungen statt exakter Pixelzahlen liefert, werden sichtbare Zeichnungen nun als ein einzelnes Sample aufgezeichnet, anstatt Puffer mit Dummy-Daten zu füllen."
+    },
+    {
+      "type": "heading",
+      "text": "Behebung von Culling-Fehlern und Engine-Abstürzen"
+    },
+    {
+      "type": "paragraph",
+      "text": "Für Spieler beheben diese Anpassungen Stabilitätsprobleme in Spielen, die häufig Sichtbarkeitsspeicher zuweisen und freigeben. Okklusionssysteme verhalten sich zudem deutlich vorhersehbarer. Wenn zuvor ein Draw Call verzögert oder übersprungen wurde, während seine Shader im Hintergrund auf Vulkan kompiliert wurden, konnten Spiele das Zielobjekt als vollständig unsichtbar behandeln und es dauerhaft ausblenden. Der Renderer behandelt nun übersprungene Zeichnungen, die auf die Kompilierung warten, als sichtbar, wodurch verhindert wird, dass Gameplay-Assets fälschlicherweise verschwinden. Zusätzlich verhindert die korrekte Isolierung von Command List-Viewports und Region-Clips, dass verzögerte Kontexte widersprüchliche Einstellungen von unmittelbaren Kontexten erben, was Vulkan-Fehler durch Viewports mit der Breite Null verhindert."
+    },
+    {
+      "type": "heading",
+      "text": "Plattformnuancen und Testabdeckung"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die Änderungen wurden mithilfe automatisierter Testsuiten verifiziert, wodurch mehrere zuvor fehlerhafte Kontext- und Command List-Prüfungen nun erfolgreich bestanden werden. Einige Backend-spezifische Einschränkungen bleiben inhärent für Host-Grafik-APIs. Da OpenGL ES keine Funktionen zum Abrufen exakter Sample-Anzahlen besitzt, sind mobile Plattformen auf boolesche Sichtbarkeit beschränkt, was bedeutet, dass Spiele, die präzise Pixelschwellenwerte anstelle einfacher Sichtbar-gegenüber-Versteckt-Prüfungen erwarten, sich leicht anders verhalten können. Automatisierte Tests zeigen zudem, dass Desktop-OpenGL weiterhin bei bestimmten Kontext-Status-Tests fehlschlägt, bei denen alle Dreiecke im Back-Face-Polygon-Modus gezeichnet werden, obwohl das Verhalten der Sichtbarkeitsabfrage selbst nun über alle Backends hinweg konsistent ist."
+    }
+  ]
+}

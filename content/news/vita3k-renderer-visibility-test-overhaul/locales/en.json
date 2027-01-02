@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-renderer-visibility-test-overhaul",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Overhauls Visibility Tests and Command List State Handling",
+  "summary": "Vita3K unifies visibility test queries across Vulkan and OpenGL, preventing buffer-remapping crashes, shader-compilation culling bugs, and state leaks.",
+  "heroAlt": "A black PlayStation Vita handheld console resting on a neutral flat surface.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulation",
+    "Vulkan visibility buffer",
+    "GXM occlusion queries",
+    "OpenGL ES emulation",
+    "deferred context viewport"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4857",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "State Tracking Flaws in Occlusion Queries"
+    },
+    {
+      "type": "paragraph",
+      "text": "Visibility tests allow PlayStation Vita titles to query whether geometry reached the screen, often driving occlusion culling, depth-based effects, and object fading. In Vita3K's Vulkan backend, the renderer permanently cached the host buffer, offset, and size when a visibility buffer was first registered. If a game later reused that address with a larger counter count or unmapped and remapped the underlying memory, subsequent frames wrote to stale host buffers and could crash. Furthermore, query results were reset to zero every scene rather than accumulated, resolution multipliers distorted sample counts, back-face visibility tests were not emulated, and command lists frequently leaked viewport and region clip states between contexts."
+    },
+    {
+      "type": "heading",
+      "text": "Unifying Query Collection on the CPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "The updated implementation standardizes visibility tests across Vulkan and OpenGL. Instead of relying on a specialized Vulkan compute shader and mapped host memory, the CPU now inspects query results once a scene finishes drawing and adds them directly to the counter addresses in guest memory. Visibility values now accumulate properly, all samples from multisampled scenes are counted, and resolution scaling no longer skews the final tally. Full support was also added for back-face visibility tests, which now account for both faces on two-sided draws. On OpenGL ES, where hardware only provides boolean presence checks rather than exact pixel tallies, visible draws now record as a single sample instead of filling buffers with dummy data."
+    },
+    {
+      "type": "heading",
+      "text": "Fixing Culling Glitches and Engine Crashes"
+    },
+    {
+      "type": "paragraph",
+      "text": "For players, these adjustments resolve stability issues in games that frequently allocate and release visibility memory. Occlusion systems also behave much more predictably. Previously, if a draw call was deferred or skipped while its shaders compiled in the background on Vulkan, games could treat the target object as entirely invisible and hide it permanently. The renderer now treats skipped draws awaiting compilation as visible, preventing gameplay assets from erroneously vanishing. Additionally, proper command list viewport and region clip isolation stops deferred contexts from inheriting conflicting settings from immediate contexts, preventing Vulkan errors caused by zero-width viewports."
+    },
+    {
+      "type": "heading",
+      "text": "Platform Nuances and Test Coverage"
+    },
+    {
+      "type": "paragraph",
+      "text": "The changes were verified using automated test suites, flipping several previously failing context and command list checks to passing. Some backend-specific limits remain inherent to host graphics APIs. Because OpenGL ES lacks functions to fetch exact sample counts, mobile platforms are limited to boolean visibility, meaning games that expect precise pixel thresholds rather than simple visible-versus-hidden checks may behave slightly differently. Automated testing also notes that desktop OpenGL continues to fail specific context state tests where all triangles are drawn using the back-face polygon mode, though visibility query behavior itself is now consistent across backends."
+    }
+  ]
+}

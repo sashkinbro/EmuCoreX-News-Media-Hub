@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-renderer-visibility-test-overhaul",
+  "locale": "id",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Merombak Uji Visibilitas dan Penanganan Status Daftar Perintah",
+  "summary": "Vita3K menyatukan kueri uji visibilitas di seluruh Vulkan dan OpenGL, mencegah crash pemetaan ulang buffer, bug culling kompilasi shader, dan kebocoran status.",
+  "heroAlt": "Konsol genggam PlayStation Vita berwarna hitam yang diletakkan di atas permukaan datar netral.",
+  "searchKeywords": [
+    "Vita3K",
+    "Emulasi PlayStation Vita",
+    "Vulkan visibility buffer",
+    "GXM occlusion queries",
+    "Emulasi OpenGL ES",
+    "deferred context viewport",
+    "buffer visibilitas Vulkan",
+    "kueri oklusi GXM",
+    "viewport konteks tertunda"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulasi",
+    "graphics": "Grafis"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4857",
+    "implementation": "Patch dan tinjauan"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Cacat Pelacakan Status dalam Kueri Oklusi"
+    },
+    {
+      "type": "paragraph",
+      "text": "Uji visibilitas memungkinkan judul PlayStation Vita untuk menanyakan apakah geometri mencapai layar, yang sering kali mendorong occlusion culling, efek berbasis kedalaman, dan pemudaran objek. Pada backend Vulkan Vita3K, perender menyimpan buffer host, offset, dan ukuran secara permanen saat buffer visibilitas pertama kali didaftarkan. Jika sebuah game kemudian menggunakan kembali alamat tersebut dengan jumlah penghitung yang lebih besar atau membatalkan pemetaan dan memetakan ulang memori yang mendasarinya, frame berikutnya akan menulis ke buffer host yang usang dan dapat menyebabkan crash. Selain itu, hasil kueri diatur ulang ke nol setiap adegan alih-alih diakumulasikan, pengganda resolusi mendistorsi jumlah sampel, uji visibilitas sisi belakang tidak diemulasikan, dan daftar perintah sering membocorkan status viewport dan klip wilayah antar konteks."
+    },
+    {
+      "type": "heading",
+      "text": "Menyatukan Pengumpulan Kueri pada CPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "Implementasi yang diperbarui menstandardisasi uji visibilitas di seluruh Vulkan dan OpenGL. Alih-alih mengandalkan shader komputasi Vulkan khusus dan memori host yang dipetakan, CPU sekarang memeriksa hasil kueri setelah adegan selesai digambar dan menambahkannya langsung ke alamat penghitung di memori tamu. Nilai visibilitas sekarang terakumulasi dengan benar, semua sampel dari adegan multisampled dihitung, dan penskalaan resolusi tidak lagi memiringkan penghitungan akhir. Dukungan penuh juga ditambahkan untuk uji visibilitas sisi belakang, yang sekarang memperhitungkan kedua sisi pada gambar dua sisi. Pada OpenGL ES, di mana perangkat keras hanya menyediakan pemeriksaan keberadaan boolean alih-alih penghitungan piksel yang tepat, gambar yang terlihat sekarang dicatat sebagai sampel tunggal alih-alih mengisi buffer dengan data tiruan."
+    },
+    {
+      "type": "heading",
+      "text": "Memperbaiki Gangguan Culling dan Crash Engine"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bagi pemain, penyesuaian ini menyelesaikan masalah stabilitas dalam game yang sering mengalokasikan dan melepaskan memori visibilitas. Sistem oklusi juga berperilaku jauh lebih dapat diprediksi. Sebelumnya, jika panggilan gambar ditunda atau dilewati saat shader-nya dikompilasi di latar belakang pada Vulkan, game dapat menganggap objek target benar-benar tidak terlihat dan menyembunyikannya secara permanen. Perender sekarang memperlakukan gambar yang dilewati yang menunggu kompilasi sebagai terlihat, mencegah aset gameplay menghilang secara keliru. Selain itu, isolasi viewport dan klip wilayah daftar perintah yang tepat menghentikan konteks tertunda agar tidak mewarisi pengaturan yang bertentangan dari konteks langsung, mencegah kesalahan Vulkan yang disebabkan oleh viewport dengan lebar nol."
+    },
+    {
+      "type": "heading",
+      "text": "Nuansa Platform dan Cakupan Pengujian"
+    },
+    {
+      "type": "paragraph",
+      "text": "Perubahan tersebut diverifikasi menggunakan rangkaian pengujian otomatis, mengubah beberapa pemeriksaan konteks dan daftar perintah yang sebelumnya gagal menjadi lulus. Beberapa batasan khusus backend tetap melekat pada API grafis host. Karena OpenGL ES tidak memiliki fungsi untuk mengambil jumlah sampel yang tepat, platform seluler terbatas pada visibilitas boolean, yang berarti game yang mengharapkan ambang batas piksel yang tepat alih-alih pemeriksaan sederhana terlihat-versus-tersembunyi mungkin berperilaku sedikit berbeda. Pengujian otomatis juga mencatat bahwa OpenGL desktop terus gagal dalam pengujian status konteks tertentu di mana semua segitiga digambar menggunakan mode poligon sisi belakang, meskipun perilaku kueri visibilitas itu sendiri sekarang konsisten di seluruh backend."
+    }
+  ]
+}

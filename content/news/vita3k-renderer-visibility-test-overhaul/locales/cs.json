@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-renderer-visibility-test-overhaul",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K přepracovává testy viditelnosti a zpracování stavu seznamu příkazů",
+  "summary": "Vita3K sjednocuje dotazy na testy viditelnosti napříč Vulkan a OpenGL, čímž předchází pádům při přemapování bufferů, chybám při ořezávání během kompilace shaderů a únikům stavu.",
+  "heroAlt": "Černá kapesní konzole PlayStation Vita ležící na neutrálním rovném povrchu.",
+  "searchKeywords": [
+    "Vita3K",
+    "emulace PlayStation Vita",
+    "Vulkan visibility buffer",
+    "GXM occlusion queries",
+    "emulace OpenGL ES",
+    "deferred context viewport",
+    "testy viditelnosti",
+    "emulace",
+    "grafika"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4857",
+    "implementation": "Patch a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Nedostatky ve sledování stavu u okluzních dotazů"
+    },
+    {
+      "type": "paragraph",
+      "text": "Testy viditelnosti umožňují titulům pro PlayStation Vita zjišťovat, zda geometrie dosáhla obrazovky, což často řídí okluzní ořezávání (occlusion culling), efekty založené na hloubce a postupné mizení objektů. Ve Vulkan backendu Vita3K renderer trvale ukládal do mezipaměti hostitelský buffer, offset a velikost při prvním zaregistrování bufferu viditelnosti. Pokud hra později znovu použila tuto adresu s větším počtem čítačů nebo zrušila mapování a znovu namapovala podkladovou paměť, následné snímky zapisovaly do zastaralých hostitelských bufferů a mohly způsobit pád. Kromě toho se výsledky dotazů resetovaly na nulu v každé scéně namísto kumulace, multiplikátory rozlišení zkreslovaly počty vzorků, testy viditelnosti zadních stran (back-face) nebyly emulovány a seznamy příkazů často mezi kontexty propouštěly stavy viewportu a ořezu oblasti."
+    },
+    {
+      "type": "heading",
+      "text": "Sjednocení sběru dotazů na CPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "Aktualizovaná implementace standardizuje testy viditelnosti napříč Vulkan a OpenGL. Namísto spoléhání se na specializovaný Vulkan compute shader a mapovanou hostitelskou paměť nyní CPU kontroluje výsledky dotazů po dokončení vykreslování scény a přidává je přímo k adresám čítačů v hostované paměti. Hodnoty viditelnosti se nyní správně kumulují, započítávají se všechny vzorky z multisampled scén a škálování rozlišení již nezkresluje konečný součet. Byla také přidána plná podpora pro testy viditelnosti zadních stran, které nyní zohledňují obě strany u oboustranných vykreslování. V OpenGL ES, kde hardware poskytuje pouze booleovské kontroly přítomnosti namísto přesných počtů pixelů, se viditelná vykreslování nyní zaznamenávají jako jeden vzorek namísto plnění bufferů prázdnými daty."
+    },
+    {
+      "type": "heading",
+      "text": "Oprava chyb ořezávání a pádů enginu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pro hráče tato vylepšení řeší problémy se stabilitou ve hrách, které často alokují a uvolňují paměť pro viditelnost. Okluzní systémy se také chovají mnohem předvídatelněji. Dříve, pokud byl draw call odložen nebo přeskočen, zatímco se jeho shadery kompilovaly na pozadí ve Vulkanu, hry mohly cílový objekt považovat za zcela neviditelný a trvale jej skrýt. Renderer nyní považuje přeskočená vykreslování čekající na kompilaci za viditelná, což zabraňuje chybnému mizení herních assetů. Správná izolace viewportu seznamu příkazů a ořezu oblasti navíc zabraňuje tomu, aby odložené kontexty přebíraly konfliktní nastavení z okamžitých kontextů, čímž se předchází chybám Vulkanu způsobeným viewporty s nulovou šířkou."
+    },
+    {
+      "type": "heading",
+      "text": "Nuance platforem a pokrytí testy"
+    },
+    {
+      "type": "paragraph",
+      "text": "Změny byly ověřeny pomocí automatizovaných testovacích sad, přičemž několik dříve neúspěšných kontrol kontextu a seznamu příkazů bylo změněno na úspěšné. Některá omezení specifická pro backend zůstávají vlastní hostitelským grafickým API. Protože OpenGL ES postrádá funkce pro získání přesných počtů vzorků, mobilní platformy jsou omezeny na booleovskou viditelnost, což znamená, že hry očekávající přesné prahové hodnoty pixelů namísto jednoduchých kontrol viditelný versus skrytý se mohou chovat mírně odlišně. Automatizované testování také konstatuje, že desktopové OpenGL nadále selhává u specifických testů stavu kontextu, kde jsou všechny trojúhelníky vykresleny pomocí režimu polygonu zadní strany, ačkoliv chování samotného dotazu na viditelnost je nyní napříč backendy konzistentní."
+    }
+  ]
+}

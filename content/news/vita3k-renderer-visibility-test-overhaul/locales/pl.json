@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-renderer-visibility-test-overhaul",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K przebudowuje testy widoczności i obsługę stanów list poleceń",
+  "summary": "Vita3K ujednolica zapytania testów widoczności w Vulkanie i OpenGL, zapobiegając awariom przy ponownym mapowaniu buforów, błędom cullingu przy kompilacji shaderów i wyciekom stanów.",
+  "heroAlt": "Czarna konsola przenośna PlayStation Vita spoczywająca na neutralnej płaskiej powierzchni.",
+  "searchKeywords": [
+    "Vita3K",
+    "emulacja PlayStation Vita",
+    "bufor widoczności Vulkan",
+    "zapytania okkluzji GXM",
+    "emulacja OpenGL ES",
+    "widok kontekstu odroczonego"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4857",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Wady śledzenia stanów w zapytaniach okkluzji"
+    },
+    {
+      "type": "paragraph",
+      "text": "Testy widoczności pozwalają tytułom na PlayStation Vita na sprawdzanie, czy geometria dotarła do ekranu, co często steruje cullingiem okkluzji, efektami opartymi na głębi i zanikaniem obiektów. W backendzie Vulkan Vita3K, renderer trwale buforował bufor hosta, przesunięcie i rozmiar podczas pierwszej rejestracji bufora widoczności. Jeśli gra później ponownie używała tego adresu z większą liczbą liczników lub odmapowywała i ponownie mapowała bazową pamięć, kolejne klatki zapisywały do przestarzałych buforów hosta i mogły się zawiesić. Ponadto wyniki zapytań były resetowane do zera w każdej scenie zamiast być akumulowane, mnożniki rozdzielczości zniekształcały liczbę próbek, testy widoczności tyłu ścian nie były emulowane, a listy poleceń często ujawniały stany widoku i przycinania regionu między kontekstami."
+    },
+    {
+      "type": "heading",
+      "text": "Ujednolicenie zbierania zapytań na CPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "Zaktualizowana implementacja standaryzuje testy widoczności w Vulkanie i OpenGL. Zamiast polegać na wyspecjalizowanym shaderze obliczeniowym Vulkan i zmapowanej pamięci hosta, CPU teraz sprawdza wyniki zapytań po zakończeniu renderowania sceny i dodaje je bezpośrednio do adresów liczników w pamięci gościa. Wartości widoczności teraz akumulują się poprawnie, wszystkie próbki z scen wielokrotnie próbkowanych są liczone, a skalowanie rozdzielczości nie zniekształca już ostatecznego wyniku. Dodano również pełną obsługę testów widoczności tyłu ścian, które teraz uwzględniają obie twarze przy rysowaniu dwustronnym. Na OpenGL ES, gdzie sprzęt dostarcza tylko logiczne sprawdzanie obecności zamiast dokładnych zliczeń pikseli, widoczne rysowania teraz rejestrują się jako pojedyncza próbka zamiast wypełniać bufory danymi zastępczymi."
+    },
+    {
+      "type": "heading",
+      "text": "Naprawa błędów cullingu i awarii silnika"
+    },
+    {
+      "type": "paragraph",
+      "text": "Dla graczy te korekty rozwiązują problemy ze stabilnością w grach, które często alokują i zwalniają pamięć widoczności. Systemy okkluzji zachowują się również znacznie bardziej przewidywalnie. Wcześniej, jeśli wywołanie rysowania było odraczane lub pomijane, podczas gdy jego shadery kompilowały się w tle na Vulkanie, gry mogły traktować obiekt docelowy jako całkowicie niewidoczny i ukrywać go trwale. Renderer teraz traktuje pominięte rysowania oczekujące na kompilację jako widoczne, zapobiegając błędznemu zniknięciu zasobów rozgrywki. Dodatkowo, prawidłowa izolacja widoku i przycinania regionu list poleceń zapobiega kontekstom odroczonym dziedziczeniu konfliktujących ustawień z kontekstów natychmiastowych, uniemożliwiając błędy Vulkan spowodowane widokami o zerowej szerokości."
+    },
+    {
+      "type": "heading",
+      "text": "Specyfika platform i pokrycie testami"
+    },
+    {
+      "type": "paragraph",
+      "text": "Zmiany zweryfikowano za pomocą zautomatyzowanych zestawów testów, zamieniając kilka wcześniej nieudanych sprawdzeń kontekstu i list poleceń na udane. Niektóre limity specyficzne dla backendów pozostają nieodłączne od hostowych API graficznych. Ponieważ OpenGL ES nie posiada funkcji do pobierania dokładnych liczb próbek, platformy mobilne są ograniczone do widoczności logicznej, co oznacza, że gry oczekujące precyzyjnych progów pikseli zamiast prostych sprawdzeń widoczne-ukryte mogą zachowywać się nieco inaczej. Zautomatyzowane testy również zauważają, że desktopowy OpenGL nadal nie przechodzi określonych testów stanów kontekstu, w których wszystkie trójkąty są rysowane przy użyciu trybu wielokąta tyłu ściany, mimo że samo zachowanie zapytań widoczności jest teraz spójne na wszystkich backendach."
+    }
+  ]
+}

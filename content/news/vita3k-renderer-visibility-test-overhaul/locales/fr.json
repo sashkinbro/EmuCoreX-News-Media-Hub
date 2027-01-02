@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-renderer-visibility-test-overhaul",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K refond ses tests de visibilité et la gestion de l'état des listes de commandes",
+  "summary": "Vita3K unifie les requêtes de test de visibilité entre Vulkan et OpenGL, évitant ainsi les plantages liés au remappage des tampons, les bugs de culling lors de la compilation des shaders et les fuites d'état.",
+  "heroAlt": "Une console portable PlayStation Vita noire reposant sur une surface plane neutre.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulation",
+    "émulation PlayStation Vita",
+    "Vulkan visibility buffer",
+    "tampon de visibilité Vulkan",
+    "GXM occlusion queries",
+    "requêtes d'occlusion GXM",
+    "OpenGL ES emulation",
+    "émulation OpenGL ES",
+    "deferred context viewport"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4857",
+    "implementation": "Correctif et revue"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Défauts de suivi d'état dans les requêtes d'occlusion"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les tests de visibilité permettent aux titres PlayStation Vita de vérifier si la géométrie a atteint l'écran, pilotant souvent l'occlusion culling, les effets basés sur la profondeur et la disparition progressive des objets. Dans le backend Vulkan de Vita3K, le moteur de rendu mettait en cache de manière permanente le tampon hôte, le décalage et la taille lors de la première inscription d'un tampon de visibilité. Si un jeu réutilisait plus tard cette adresse avec un nombre de compteurs plus élevé ou s'il désallouait et réallouait la mémoire sous-jacente, les images suivantes écrivaient dans des tampons hôtes obsolètes, ce qui pouvait provoquer des plantages. De plus, les résultats des requêtes étaient réinitialisés à zéro à chaque scène au lieu d'être cumulés, les multiplicateurs de résolution faussaient le nombre d'échantillons, les tests de visibilité des faces arrière n'étaient pas émulés et les listes de commandes laissaient fréquemment fuiter les états de viewport et de clip de zone entre les contextes."
+    },
+    {
+      "type": "heading",
+      "text": "Unification de la collecte des requêtes sur le CPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'implémentation mise à jour standardise les tests de visibilité entre Vulkan et OpenGL. Au lieu de s'appuyer sur un shader de calcul Vulkan spécialisé et sur la mémoire hôte mappée, le CPU inspecte désormais les résultats des requêtes une fois le rendu d'une scène terminé et les ajoute directement aux adresses des compteurs dans la mémoire invitée. Les valeurs de visibilité s'accumulent désormais correctement, tous les échantillons des scènes multi-échantillonnées sont comptés et la mise à l'échelle de la résolution ne fausse plus le décompte final. Un support complet a également été ajouté pour les tests de visibilité des faces arrière, qui prennent désormais en compte les deux faces lors des rendus double face. Sur OpenGL ES, où le matériel ne fournit que des vérifications de présence booléennes plutôt que des décomptes de pixels exacts, les rendus visibles sont désormais enregistrés comme un échantillon unique au lieu de remplir les tampons avec des données fictives."
+    },
+    {
+      "type": "heading",
+      "text": "Correction des bugs de culling et des plantages du moteur"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour les joueurs, ces ajustements résolvent des problèmes de stabilité dans les jeux qui allouent et libèrent fréquemment de la mémoire de visibilité. Les systèmes d'occlusion se comportent également de manière beaucoup plus prévisible. Auparavant, si un appel de rendu était différé ou ignoré pendant que ses shaders étaient compilés en arrière-plan sur Vulkan, les jeux pouvaient traiter l'objet cible comme étant entièrement invisible et le masquer de façon permanente. Le moteur de rendu traite désormais les rendus ignorés en attente de compilation comme visibles, empêchant ainsi les éléments de jeu de disparaître par erreur. De plus, une isolation appropriée du viewport et du clip de zone des listes de commandes empêche les contextes différés d'hériter de paramètres conflictuels provenant des contextes immédiats, évitant ainsi les erreurs Vulkan causées par des viewports de largeur nulle."
+    },
+    {
+      "type": "heading",
+      "text": "Nuances de plateforme et couverture des tests"
+    },
+    {
+      "type": "paragraph",
+      "text": "Les changements ont été vérifiés à l'aide de suites de tests automatisés, faisant passer plusieurs vérifications de contexte et de liste de commandes précédemment défaillantes à un état fonctionnel. Certaines limites spécifiques aux backends restent inhérentes aux API graphiques hôtes. Comme OpenGL ES manque de fonctions pour récupérer le nombre exact d'échantillons, les plateformes mobiles sont limitées à une visibilité booléenne, ce qui signifie que les jeux attendant des seuils de pixels précis plutôt que de simples vérifications visible/caché peuvent se comporter légèrement différemment. Les tests automatisés notent également que l'OpenGL de bureau continue d'échouer à certains tests d'état de contexte où tous les triangles sont dessinés en utilisant le mode polygone face arrière, bien que le comportement des requêtes de visibilité soit désormais cohérent entre les backends."
+    }
+  ]
+}

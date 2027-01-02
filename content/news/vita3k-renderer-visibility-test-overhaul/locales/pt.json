@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-renderer-visibility-test-overhaul",
+  "locale": "pt",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Vita3K Reformula Testes de Visibilidade e Manipulação de Estado de Lista de Comandos",
+  "summary": "Vita3K unifica consultas de testes de visibilidade entre Vulkan e OpenGL, evitando falhas de remapeamento de buffer, bugs de culling de compilação de shader e vazamentos de estado.",
+  "heroAlt": "Um console portátil PlayStation Vita preto repousando sobre uma superfície plana neutra.",
+  "searchKeywords": [
+    "Vita3K",
+    "emulação de PlayStation Vita",
+    "buffer de visibilidade Vulkan",
+    "consultas de oclusão GXM",
+    "emulação OpenGL ES",
+    "viewport de contexto diferido"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulação",
+    "graphics": "Gráficos"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4857",
+    "implementation": "Patch e revisão"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Falhas no Rastreamento de Estado em Consultas de Oclusão"
+    },
+    {
+      "type": "paragraph",
+      "text": "Testes de visibilidade permitem que títulos de PlayStation Vita consultem se a geometria alcançou a tela, frequentemente impulsionando culling de oclusão, efeitos baseados em profundidade e desvanecimento de objetos. No backend Vulkan do Vita3K, o renderizador armazenava em cache permanentemente o buffer do host, o deslocamento e o tamanho quando um buffer de visibilidade era registrado pela primeira vez. Se um jogo reutilizasse posteriormente esse endereço com uma contagem de contadores maior ou desmapeasse e remapeasse a memória subjacente, quadros subsequentes escreviam em buffers de host obsoletos e podiam falhar. Além disso, os resultados das consultas eram zerados a cada cena em vez de acumulados, multiplicadores de resolução distorciam contagens de amostras, testes de visibilidade de face traseira não eram emulados e listas de comandos frequentemente vazavam estados de viewport e recorte de região entre contextos."
+    },
+    {
+      "type": "heading",
+      "text": "Unificando Coleta de Consultas na CPU"
+    },
+    {
+      "type": "paragraph",
+      "text": "A implementação atualizada padroniza testes de visibilidade entre Vulkan e OpenGL. Em vez de depender de um shader de computação Vulkan especializado e memória de host mapeada, a CPU agora inspeciona os resultados das consultas quando uma cena termina de ser desenhada e os adiciona diretamente aos endereços de contadores na memória do guest. Valores de visibilidade agora se acumulam corretamente, todas as amostras de cenas com multisampling são contadas, e o escalonamento de resolução não distorce mais a contagem final. Suporte completo também foi adicionado para testes de visibilidade de face traseira, que agora consideram ambas as faces em desenhos de dois lados. No OpenGL ES, onde o hardware fornece apenas verificações de presença booleanas em vez de contagens exatas de pixels, desenhos visíveis agora são registrados como uma única amostra em vez de preencher buffers com dados fictícios."
+    },
+    {
+      "type": "heading",
+      "text": "Corrigindo Falhas de Culling e Falhas do Motor"
+    },
+    {
+      "type": "paragraph",
+      "text": "Para jogadores, esses ajustes resolvem problemas de estabilidade em jogos que frequentemente alocam e liberam memória de visibilidade. Sistemas de oclusão também se comportam de forma muito mais previsível. Anteriormente, se uma chamada de desenho fosse adiada ou ignorada enquanto seus shaders compilavam em segundo plano no Vulkan, jogos podiam tratar o objeto alvo como completamente invisível e ocultá-lo permanentemente. O renderizador agora trata desenhos ignorados aguardando compilação como visíveis, impedindo que ativos de gameplay desapareçam erroneamente. Além disso, o isolamento adequado de viewport e recorte de região de lista de comandos impede que contextos diferidos herdem configurações conflitantes de contextos imediatos, evitando erros do Vulkan causados por viewports de largura zero."
+    },
+    {
+      "type": "heading",
+      "text": "Nuances de Plataforma e Cobertura de Testes"
+    },
+    {
+      "type": "paragraph",
+      "text": "As alterações foram verificadas usando suítes de testes automatizadas, transformando várias verificações de contexto e lista de comandos que falhavam anteriormente em aprovadas. Alguns limites específicos de backend permanecem inerentes às APIs gráficas do host. Como o OpenGL ES não possui funções para obter contagens exatas de amostras, plataformas móveis são limitadas à visibilidade booleana, o que significa que jogos que esperam limites precisos de pixels em vez de verificações simples de visível-versus-oculto podem se comportar de forma ligeiramente diferente. Testes automatizados também observam que o OpenGL desktop continua a falhar em testes específicos de estado de contexto onde todos os triângulos são desenhados usando o modo de polígono de face traseira, embora o comportamento de consulta de visibilidade em si seja agora consistente entre backends."
+    }
+  ]
+}
