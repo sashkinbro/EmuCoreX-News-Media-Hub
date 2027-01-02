@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-correcting-yuv422-texture-byte-order-mapping",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "修正 YUV422 纹理字节顺序以改善视频渲染",
+  "summary": "Vita3K 开发者修正了 YUV422 纹理格式的字节顺序，修复了一个长期存在的问题，即在某些视觉小说引擎中亮度（luma）和色度（chroma）数据被交换的问题。",
+  "heroAlt": "PlayStation Vita 手持游戏机的特写，展示了其屏幕和控制按钮。",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita 模拟器",
+    "YUV422",
+    "GXM 渲染器",
+    "纹理重排 (texture swizzling)",
+    "Yosuga no Sora",
+    "Reel engine"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "Vita3K PR #4567",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "GXM 中组件顺序的误解"
+    },
+    {
+      "type": "paragraph",
+      "text": "PlayStation Vita 的 GXM 图形 API 遵循一种特定的纹理格式命名约定，这与标准的线性内存预期不同。此前，Vita3K 将 YUYV 等重排名称解释为内存中字节的直接顺序。然而，GXM 是从一个小端序 32 位对的最高有效字节 (MSB) 开始命名组件的。这意味着模拟器一直在以相反的顺序读取纹理数据。由于模拟器从色度位置提取了亮度数据，反之亦然，导致使用这些特定格式的纹理在渲染时出现了严重的视觉伪影。具体来说，图像呈现出明显的绿色和洋红色调，并伴有水平条纹，因为 YUV 到 RGB 的数学转换是在错误的原始数据点上执行的。"
+    },
+    {
+      "type": "heading",
+      "text": "将重排逻辑与硬件对齐"
+    },
+    {
+      "type": "paragraph",
+      "text": "该技术修复涉及重新映射四种特定 YUV422 重排模式的字节偏移量：YUYV、YVYU、UYVY 和 VYUY。通过将实现与原始硬件使用的 MSB 优先逻辑对齐，渲染器现在可以正确识别 4 字节对中的哪个字节代表亮度值，哪个代表色度值。例如，YUYV 格式现在在内存中被正确解释为 V, Y0, U, Y1，而不是之前的 Y0, U, Y1, V。至关重要的是，此更改仅影响数据摄取阶段；BT.601 和 BT.709 标准的底层色彩空间转换数学保持不变，确保一旦字节被正确放置在转换流水线中，最终的色彩输出就是准确的。"
+    },
+    {
+      "type": "heading",
+      "text": "恢复视觉小说的视觉保真度"
+    },
+    {
+      "type": "paragraph",
+      "text": "对于玩家而言，此更改直接解决了使用 Reel 视觉小说引擎的游戏（例如 Yosuga no Sora 的移植版）中的图形损坏问题。这些游戏通常将高质量背景艺术和角色 CG 存储为打包的 4:2:2 YUV 纹理，并使用 SCE_GXM_TEXTURE_FORMAT_YUYV422_CSC0 格式上传。此前，由于颜色通道和亮度干扰被交换，这些资源几乎无法辨认。通过修正后的字节映射，这些图像现在以预期的清晰度和色彩平衡进行渲染。虽然许多商业 Vita 游戏使用不同的纹理压缩格式，但此修复对于不断增长的自制移植游戏库以及依赖原生 YUV422 上传以实现高效图像显示的特定视觉小说引擎至关重要。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与未来兼容性"
+    },
+    {
+      "type": "paragraph",
+      "text": "此更改的验证是使用 Reel 引擎进行的，因为其文档和参考解码器提供了真实硬件上预期字节顺序的明确证据。该修复已确认可在 Windows 上使用 Vulkan 后端正常工作，此前出现条纹和变色的 CG 现在可以正确显示。虽然该修复已针对特定游戏进行了验证，但开发人员正在寻找其他可能利用这些 YUV422 格式的商业游戏，以确保通用兼容性。随着模拟器的 GXM 实现变得更加精确，玩家可以期待在那些绕过标准中间件、转而使用直接与 Vita 独特纹理重排要求交互的自定义图形例程的小众游戏中，渲染错误会更少。"
+    }
+  ]
+}

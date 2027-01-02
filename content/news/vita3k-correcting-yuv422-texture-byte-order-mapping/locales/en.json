@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "vita3k-correcting-yuv422-texture-byte-order-mapping",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Correcting YUV422 Texture Byte Order for Improved Video Rendering",
+  "summary": "Vita3K developers have corrected the byte order for YUV422 texture formats, fixing a long-standing issue where luma and chroma data were swapped in certain visual novel engines.",
+  "heroAlt": "A close-up of a PlayStation Vita handheld console showing its screen and control buttons.",
+  "searchKeywords": [
+    "Vita3K",
+    "PlayStation Vita emulator",
+    "YUV422",
+    "GXM renderer",
+    "texture swizzling",
+    "Yosuga no Sora",
+    "Reel engine"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "Vita3K pull request #4567",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Misinterpreted Component Ordering in GXM"
+    },
+    {
+      "type": "paragraph",
+      "text": "The PlayStation Vita's GXM graphics API follows a specific naming convention for texture formats that differs from standard linear memory expectations. Previously, Vita3K interpreted swizzle names like YUYV as the direct order of bytes in memory. However, GXM names components starting from the most significant byte (MSB) of a little-endian 32-bit pair. This meant that the emulator was reading the texture data in reverse order. Because the emulator was pulling luma (brightness) data from chroma (color) positions and vice versa, textures using these specific formats were rendered with severe visual artifacts. Specifically, images appeared with a distinct green and magenta tint accompanied by horizontal striping, as the mathematical conversion between YUV and RGB was being performed on the wrong raw data points."
+    },
+    {
+      "type": "heading",
+      "text": "Aligning Swizzle Logic with Hardware"
+    },
+    {
+      "type": "paragraph",
+      "text": "The technical fix involves remapping the byte offsets for four specific YUV422 swizzle modes: YUYV, YVYU, UYVY, and VYUY. By aligning the implementation with the MSB-first logic used by the original hardware, the renderer now correctly identifies which byte in a 4-byte pair represents the luma values and which represents the chroma values. For example, the YUYV format is now correctly interpreted as V, Y0, U, Y1 in memory rather than the previous Y0, U, Y1, V. Crucially, this change only affects the data ingestion stage; the underlying color space conversion mathematics for BT.601 and BT.709 standards remain untouched, ensuring that the final color output is accurate once the bytes are correctly placed in the conversion pipeline."
+    },
+    {
+      "type": "heading",
+      "text": "Restoring Visual Fidelity in Visual Novels"
+    },
+    {
+      "type": "paragraph",
+      "text": "For players, this change directly resolves graphical corruption in titles that utilize the Reel visual novel engine, such as the port of Yosuga no Sora. These games often store high-quality background art and character CGs as packed 4:2:2 YUV textures and upload them using the SCE_GXM_TEXTURE_FORMAT_YUYV422_CSC0 format. Previously, these assets were nearly unrecognizable due to the swapped color channels and luma interference. With the corrected byte mapping, these images now render with their intended clarity and color balance. While many commercial Vita titles use different texture compression formats, this fix is vital for the growing library of homebrew ports and specific visual novel engines that rely on native YUV422 uploads for efficient image display."
+    },
+    {
+      "type": "heading",
+      "text": "Verification and Future Compatibility"
+    },
+    {
+      "type": "paragraph",
+      "text": "Verification of this change was conducted using the Reel engine, as its documentation and reference decoders provided clear evidence of the expected byte order on real hardware. The fix has been confirmed to work on Windows using the Vulkan backend, where CGs that were previously striped and discolored now display correctly. While the fix has been validated against specific titles, developers are looking to identify other commercial games that might utilize these YUV422 formats to ensure universal compatibility. As the emulator's GXM implementation becomes more precise, players can expect fewer rendering errors in niche titles that bypass standard middleware in favor of custom graphics routines that interact directly with the Vita's unique texture swizzling requirements."
+    }
+  ]
+}
