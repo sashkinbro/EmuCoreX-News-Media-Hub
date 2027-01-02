@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-stencil-alpha-copy-shadow-fix",
+  "locale": "en",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Refining Alpha Channel Masking for Accurate Stencil Shadow Rendering",
+  "summary": "PPSSPP improves rendering accuracy for games like Hunter x Hunter: Wonder Adventure by adjusting how the emulator handles stencil-to-alpha copies when low-bit masks are active.",
+  "heroAlt": "A close-up of the PlayStation Portable's face buttons and screen displaying a 3D game environment.",
+  "searchKeywords": [
+    "PPSSPP",
+    "stencil buffer",
+    "alpha channel",
+    "Hunter x Hunter",
+    "rendering accuracy",
+    "GPU emulation",
+    "PlayStation Portable"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Graphics"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23730",
+    "implementation": "Patch and review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "The Challenge of Masked Stencil Shadows"
+    },
+    {
+      "type": "paragraph",
+      "text": "In PlayStation Portable hardware, developers often utilized the stencil buffer for complex visual effects, such as shadows. A specific issue emerged in Hunter x Hunter: Wonder Adventure, where character shadows disappeared following a 2022 refactor of the emulator's channel masking logic. This game renders shadow data into the lower five bits of the stencil buffer while masking out the color channels. It then attempts to sample this framebuffer data as an alpha texture using a 32-bit color lookup table. Because the previous emulation logic only triggered an alpha copy when the writable bits exceeded a specific threshold, these low-bit stencil writes were ignored, leaving the shadows invisible on all modern hardware backends."
+    },
+    {
+      "type": "heading",
+      "text": "Heuristic Adjustments for Alpha Copies"
+    },
+    {
+      "type": "paragraph",
+      "text": "The technical solution involves refining the heuristic used to determine when the emulator should perform an alpha copy. The updated logic specifically targets draws where the RGB color channels are fully masked but the stencil operation is active. In these scenarios, even if only the low bits of the stencil are being modified, the emulator now ensures the alpha copy is updated with the full stencil value. This approach avoids the high performance cost of exact shader-based masking, which would require expensive framebuffer reads. By limiting this behavior to stencil-only draws, the engine maintains high performance while ensuring that the data required for subsequent texture sampling is present in the alpha channel."
+    },
+    {
+      "type": "heading",
+      "text": "Performance and Compatibility Testing"
+    },
+    {
+      "type": "paragraph",
+      "text": "To ensure this change did not introduce regressions in other titles, developers conducted extensive testing against a library of over 1,100 frame dumps. The results confirmed that the fix specifically restores shadows in Hunter x Hunter without negatively impacting other games. For instance, in Gangs of London, which performs thousands of similar draws per frame, the implementation was optimized to avoid unnecessary framebuffer copies, resulting in zero performance loss. In Hunter x Hunter, the cost was measured at a negligible 0.14 milliseconds per frame on the MoltenVK backend. This precision ensures that the emulator moves closer to the original PSP reference behavior across Vulkan, Metal, and OpenGL backends."
+    },
+    {
+      "type": "heading",
+      "text": "Maintaining Balance in Rendering Logic"
+    },
+    {
+      "type": "paragraph",
+      "text": "While the fix addresses missing shadows, it carefully preserves existing behavior for draws that write both color and stencil data. This is critical for games like Coded Arms Contagion, where specific glow effects rely on the high bits of the alpha channel remaining untouched during color writes. If the emulator forced an alpha copy for every low-bit write, it would inadvertently wipe out these effects. By maintaining the old heuristic for color-inclusive draws, the emulator balances the needs of different rendering techniques. Players can verify the fix by observing shadow depth in outdoor environments in Hunter x Hunter, which now correctly matches the visual output of the original handheld hardware."
+    }
+  ]
+}

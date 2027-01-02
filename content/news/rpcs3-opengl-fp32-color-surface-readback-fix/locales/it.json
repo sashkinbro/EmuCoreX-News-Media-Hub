@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-opengl-fp32-color-surface-readback-fix",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 risolve i problemi di readback OpenGL per le superfici a colori ad alta precisione",
+  "summary": "Una correzione per il backend OpenGL assicura che le superfici a colori a 32-bit in virgola mobile vengano scritte correttamente nella memoria, risolvendo la corruzione dei dati e gli errori di trasferimento in titoli come Tron: Evolution.",
+  "heroAlt": "Un primo piano dell'esterno nero lucido e delle finiture argentate della console PlayStation 3.",
+  "searchKeywords": [
+    "RPCS3",
+    "OpenGL",
+    "FP32",
+    "Color Surface",
+    "Superficie a colori",
+    "Write Color Buffers",
+    "Scrittura buffer colore",
+    "Emulation Accuracy",
+    "Accuratezza emulazione",
+    "RSX"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20289",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identificazione della regressione OpenGL"
+    },
+    {
+      "type": "paragraph",
+      "text": "Il team di sviluppo di RPCS3 ha recentemente identificato una regressione nel backend OpenGL che influenzava specificamente la gestione delle superfici a colori ad alta precisione. Quando l'impostazione 'Write Color Buffers' era abilitata, l'emulatore faticava a elaborare correttamente i formati a 32-bit in virgola mobile (FP32), come R32F e RGBA32F. Durante il processo di readback, in cui la GPU invia i dati alla memoria CPU emulata, queste superfici venivano corrotte o non venivano trasferite affatto. Questo problema è stato evidenziato durante l'analisi di Tron: Evolution, dove i test hardware hanno rivelato che, mentre il backend Vulkan gestiva correttamente queste superfici, il backend OpenGL non riusciva a restituire i dati previsti alla memoria di sistema."
+    },
+    {
+      "type": "heading",
+      "text": "Correzione della logica di trasferimento DMA"
+    },
+    {
+      "type": "paragraph",
+      "text": "La causa principale della corruzione è stata ricondotta alla funzione dma_transfer all'interno della logica della cache delle texture OpenGL. L'emulatore applicava erroneamente una conversione da float a 32-bit a float a 16-bit (formato e5m10) a tutte le superfici FP32. Sebbene questo down-sampling sia un passaggio necessario per le superfici di profondità al fine di imitare lo specifico comportamento hardware dell'RSX reality synthesizer di PlayStation 3, è distruttivo per le superfici a colori che richiedono la piena precisione a 32-bit. La correzione introduce un controllo condizionale per garantire che questa specifica trasformazione venga applicata solo se la superficie è identificata esplicitamente come aspetto di profondità. Ciò assicura che i dati a colori rimangano intatti durante tutto il processo di trasferimento."
+    },
+    {
+      "type": "heading",
+      "text": "Impatto sul rendering e sulla stabilità"
+    },
+    {
+      "type": "paragraph",
+      "text": "Per i giocatori, questa modifica migliora direttamente l'accuratezza dei giochi che utilizzano buffer ad alta gamma dinamica (HDR) o complessi effetti di post-elaborazione che si basano sulla lettura dei dati a colori verso la CPU. Nel caso delle superfici RGBA32F, la logica precedente causava espliciti errori di trasferimento di memoria (0x502) nei log dell'emulatore, portando spesso a effetti visivi mancanti o instabilità. Per le superfici R32F, i dati venivano corrotti silenziosamente senza un messaggio di errore, causando sottili bug di rendering. Isolando la logica specifica per la profondità, il backend OpenGL mantiene ora la parità con la gestione di questi formati ad alta precisione del backend Vulkan, garantendo che il software emulato riceva esattamente i dati che si aspetta dalla GPU."
+    },
+    {
+      "type": "heading",
+      "text": "Verifica e parità tecnica"
+    },
+    {
+      "type": "paragraph",
+      "text": "L'efficacia di questo aggiornamento è stata verificata attraverso rigorosi test hardware. Prima della correzione, specifici casi di test registravano quasi 500 errori di trasferimento nel log quando si utilizzava il backend OpenGL; dopo l'implementazione, questi errori sono stati ridotti a zero. Questa modifica allinea inoltre il percorso di readback con il percorso di upload esistente, che distingueva già correttamente tra trasformazioni di profondità e di colore. Gli utenti che in precedenza riscontravano problemi con l'impostazione 'Write Color Buffers' in OpenGL dovrebbero notare una maggiore affidabilità. Questo perfezionamento fa parte di un impegno continuo per garantire che tutti i backend grafici in RPCS3 forniscano una rappresentazione coerente e accurata della complessa gestione della memoria dell'hardware originale."
+    }
+  ]
+}

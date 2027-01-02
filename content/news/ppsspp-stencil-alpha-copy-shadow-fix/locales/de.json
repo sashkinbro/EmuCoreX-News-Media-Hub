@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-stencil-alpha-copy-shadow-fix",
+  "locale": "de",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Verfeinerung der Alpha-Kanal-Maskierung für präzises Stencil-Schatten-Rendering",
+  "summary": "PPSSPP verbessert die Rendering-Genauigkeit für Spiele wie Hunter x Hunter: Wonder Adventure durch die Anpassung der Handhabung von Stencil-zu-Alpha-Kopien bei aktiven Low-Bit-Masken.",
+  "heroAlt": "Eine Nahaufnahme der Aktionstasten und des Bildschirms einer PlayStation Portable, der eine 3D-Spielumgebung anzeigt.",
+  "searchKeywords": [
+    "PPSSPP",
+    "Stencil-Buffer",
+    "Alpha-Kanal",
+    "Hunter x Hunter",
+    "Rendering-Genauigkeit",
+    "GPU-Emulation",
+    "PlayStation Portable",
+    "stencil buffer",
+    "alpha channel",
+    "rendering accuracy"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulation",
+    "graphics": "Grafik"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP Pull Request #23730",
+    "implementation": "Patch und Review"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Die Herausforderung maskierter Stencil-Schatten"
+    },
+    {
+      "type": "paragraph",
+      "text": "Auf der PlayStation Portable-Hardware nutzten Entwickler häufig den Stencil-Buffer für komplexe visuelle Effekte wie Schatten. Ein spezifisches Problem trat in Hunter x Hunter: Wonder Adventure auf, wo Charakterschatten nach einem Refactoring der Kanal-Maskierungslogik des Emulators im Jahr 2022 verschwanden. Dieses Spiel rendert Schattendaten in die unteren fünf Bits des Stencil-Buffers, während die Farbkanäle maskiert werden. Anschließend versucht es, diese Framebuffer-Daten als Alpha-Textur unter Verwendung einer 32-Bit Color Lookup Table abzutasten. Da die vorherige Emulationslogik eine Alpha-Kopie nur dann auslöste, wenn die beschreibbaren Bits einen bestimmten Schwellenwert überschritten, wurden diese Low-Bit-Stencil-Schreibvorgänge ignoriert, wodurch die Schatten auf allen modernen Hardware-Backends unsichtbar blieben."
+    },
+    {
+      "type": "heading",
+      "text": "Heuristische Anpassungen für Alpha-Kopien"
+    },
+    {
+      "type": "paragraph",
+      "text": "Die technische Lösung besteht in der Verfeinerung der Heuristik, mit der bestimmt wird, wann der Emulator eine Alpha-Kopie durchführen sollte. Die aktualisierte Logik zielt speziell auf Zeichenvorgänge ab, bei denen die RGB-Farbkanäle vollständig maskiert sind, die Stencil-Operation jedoch aktiv ist. In diesen Szenarien stellt der Emulator nun sicher, dass die Alpha-Kopie mit dem vollständigen Stencil-Wert aktualisiert wird, selbst wenn nur die niedrigen Bits des Stencils geändert werden. Dieser Ansatz vermeidet die hohen Leistungskosten einer exakten Shader-basierten Maskierung, die teure Framebuffer-Lesezugriffe erfordern würde. Durch die Beschränkung dieses Verhaltens auf reine Stencil-Zeichenvorgänge behält die Engine eine hohe Performance bei und stellt gleichzeitig sicher, dass die für das nachfolgende Textur-Sampling erforderlichen Daten im Alpha-Kanal vorhanden sind."
+    },
+    {
+      "type": "heading",
+      "text": "Performance- und Kompatibilitätstests"
+    },
+    {
+      "type": "paragraph",
+      "text": "Um sicherzustellen, dass diese Änderung keine Regressionen in anderen Titeln verursacht, führten die Entwickler umfangreiche Tests mit einer Bibliothek von über 1.100 Frame-Dumps durch. Die Ergebnisse bestätigten, dass der Fix gezielt die Schatten in Hunter x Hunter wiederherstellt, ohne andere Spiele negativ zu beeinflussen. Beispielsweise wurde die Implementierung in Gangs of London, das tausende ähnliche Zeichenvorgänge pro Frame durchführt, optimiert, um unnötige Framebuffer-Kopien zu vermeiden, was zu keinerlei Performance-Verlust führte. In Hunter x Hunter wurden die Kosten auf dem MoltenVK-Backend mit vernachlässigbaren 0,14 Millisekunden pro Frame gemessen. Diese Präzision stellt sicher, dass der Emulator dem ursprünglichen PSP-Referenzverhalten über Vulkan-, Metal- und OpenGL-Backends hinweg näher kommt."
+    },
+    {
+      "type": "heading",
+      "text": "Wahrung der Balance in der Rendering-Logik"
+    },
+    {
+      "type": "paragraph",
+      "text": "Während der Fix die fehlenden Schatten behebt, bewahrt er sorgfältig das bestehende Verhalten für Zeichenvorgänge, die sowohl Farb- als auch Stencil-Daten schreiben. Dies ist entscheidend für Spiele wie Coded Arms Contagion, bei denen spezifische Glow-Effekte darauf angewiesen sind, dass die hohen Bits des Alpha-Kanals während der Farbschreibvorgänge unberührt bleiben. Würde der Emulator eine Alpha-Kopie für jeden Low-Bit-Schreibvorgang erzwingen, würde er diese Effekte versehentlich löschen. Durch die Beibehaltung der alten Heuristik für farbeinschließende Zeichenvorgänge gleicht der Emulator die Anforderungen verschiedener Rendering-Techniken aus. Spieler können den Fix überprüfen, indem sie die Schattentiefe in Außenumgebungen in Hunter x Hunter beobachten, die nun korrekt mit der visuellen Ausgabe der ursprünglichen Handheld-Hardware übereinstimmt."
+    }
+  ]
+}

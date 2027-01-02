@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-stencil-alpha-copy-shadow-fix",
+  "locale": "fr",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Affinement du masquage du canal alpha pour un rendu précis des ombres stencil",
+  "summary": "PPSSPP améliore la précision du rendu pour des jeux comme Hunter x Hunter: Wonder Adventure en ajustant la manière dont l'émulateur gère les copies du stencil vers l'alpha lorsque des masques de bits de poids faible sont actifs.",
+  "heroAlt": "Un gros plan des boutons de façade de la PlayStation Portable et de l'écran affichant un environnement de jeu en 3D.",
+  "searchKeywords": [
+    "PPSSPP",
+    "stencil buffer",
+    "tampon stencil",
+    "alpha channel",
+    "canal alpha",
+    "Hunter x Hunter",
+    "rendering accuracy",
+    "précision du rendu",
+    "GPU emulation",
+    "émulation GPU"
+  ],
+  "categoryLabels": {
+    "emulation": "Émulation",
+    "graphics": "Graphismes"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23730",
+    "implementation": "Correctif et révision"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Le défi des ombres stencil masquées"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sur le matériel PlayStation Portable, les développeurs utilisaient souvent le stencil buffer pour des effets visuels complexes, tels que les ombres. Un problème spécifique est apparu dans Hunter x Hunter: Wonder Adventure, où les ombres des personnages disparaissaient suite à une refonte en 2022 de la logique de masquage des canaux de l'émulateur. Ce jeu effectue le rendu des données d'ombre dans les cinq bits inférieurs du stencil buffer tout en masquant les canaux de couleur. Il tente ensuite d'échantillonner ces données du framebuffer comme une texture alpha en utilisant une table de correspondance de couleurs (CLUT) de 32 bits. Comme la logique d'émulation précédente ne déclenchait une copie alpha que lorsque les bits accessibles en écriture dépassaient un seuil spécifique, ces écritures stencil de bits de poids faible étaient ignorées, rendant les ombres invisibles sur tous les backends matériels modernes."
+    },
+    {
+      "type": "heading",
+      "text": "Ajustements heuristiques pour les copies alpha"
+    },
+    {
+      "type": "paragraph",
+      "text": "La solution technique consiste à affiner l'heuristique utilisée pour déterminer quand l'émulateur doit effectuer une copie alpha. La logique mise à jour cible spécifiquement les appels de rendu (draws) où les canaux de couleur RGB sont entièrement masqués mais où l'opération stencil est active. Dans ces scénarios, même si seuls les bits de poids faible du stencil sont modifiés, l'émulateur s'assure désormais que la copie alpha est mise à jour avec la valeur stencil complète. Cette approche évite le coût de performance élevé d'un masquage exact basé sur les shaders, qui nécessiterait des lectures de framebuffer coûteuses. En limitant ce comportement aux rendus uniquement stencil (stencil-only), le moteur maintient des performances élevées tout en garantissant que les données requises pour l'échantillonnage ultérieur des textures sont présentes dans le canal alpha."
+    },
+    {
+      "type": "heading",
+      "text": "Tests de performance et de compatibilité"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pour s'assurer que ce changement n'introduisait pas de régressions dans d'autres titres, les développeurs ont mené des tests approfondis sur une bibliothèque de plus de 1 100 captures de trames (frame dumps). Les résultats ont confirmé que le correctif restaure spécifiquement les ombres dans Hunter x Hunter sans impacter négativement d'autres jeux. Par exemple, dans Gangs of London, qui effectue des milliers de rendus similaires par trame, l'implémentation a été optimisée pour éviter les copies de framebuffer inutiles, ce qui n'a entraîné aucune perte de performance. Dans Hunter x Hunter, le coût a été mesuré à un niveau négligeable de 0,14 milliseconde par trame sur le backend MoltenVK. Cette précision permet à l'émulateur de se rapprocher du comportement de référence original de la PSP sur les backends Vulkan, Metal et OpenGL."
+    },
+    {
+      "type": "heading",
+      "text": "Maintenir l'équilibre dans la logique de rendu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Bien que le correctif résolve le problème des ombres manquantes, il préserve soigneusement le comportement existant pour les rendus qui écrivent à la fois des données de couleur et de stencil. C'est crucial pour des jeux comme Coded Arms Contagion, où des effets de lueur spécifiques dépendent du fait que les bits de poids fort du canal alpha restent intacts pendant les écritures de couleur. Si l'émulateur forçait une copie alpha pour chaque écriture de bits de poids faible, il supprimerait par inadvertance ces effets. En conservant l'ancienne heuristique pour les rendus incluant la couleur, l'émulateur équilibre les besoins des différentes techniques de rendu. Les joueurs peuvent vérifier le correctif en observant la profondeur des ombres dans les environnements extérieurs de Hunter x Hunter, qui correspond désormais correctement au rendu visuel du matériel portable d'origine."
+    }
+  ]
+}

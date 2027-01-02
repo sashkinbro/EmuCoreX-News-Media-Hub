@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-opengl-fp32-color-surface-readback-fix",
+  "locale": "zh",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 修复了 OpenGL 在高精度颜色表面上的回读问题",
+  "summary": "针对 OpenGL 后端的一项修复确保了 32 位浮点颜色表面能够正确回写至内存，从而解决了《创：进化》(Tron: Evolution) 等游戏中的数据损坏和传输错误。",
+  "heroAlt": "PlayStation 3 主机光亮黑色外观与银色饰边的特写。",
+  "searchKeywords": [
+    "RPCS3",
+    "OpenGL",
+    "FP32",
+    "Color Surface",
+    "颜色表面",
+    "Write Color Buffers",
+    "写入颜色缓冲区",
+    "Emulation Accuracy",
+    "模拟精度",
+    "RSX"
+  ],
+  "categoryLabels": {
+    "emulation": "模拟",
+    "graphics": "图形"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20289",
+    "implementation": "补丁与审查"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "识别 OpenGL 回归问题"
+    },
+    {
+      "type": "paragraph",
+      "text": "RPCS3 开发团队近期在 OpenGL 后端发现了一个回归问题，该问题特别影响了对高精度颜色表面的处理。当启用“写入颜色缓冲区”(Write Color Buffers) 设置时，模拟器在处理 32 位浮点 (FP32) 格式（如 R32F 和 RGBA32F）时会出现困难。在回读过程中（即 GPU 将数据传回模拟 CPU 内存的过程），这些表面要么被损坏，要么完全无法传输。在分析《创：进化》(Tron: Evolution) 时，这一问题被凸显出来：硬件测试显示，虽然 Vulkan 后端能正确处理这些表面，但 OpenGL 后端却未能将预期数据返回至系统内存。"
+    },
+    {
+      "type": "heading",
+      "text": "修正 DMA 传输逻辑"
+    },
+    {
+      "type": "paragraph",
+      "text": "导致损坏的根本原因被定位在 OpenGL 纹理缓存逻辑中的 dma_transfer 函数。模拟器错误地将所有 FP32 表面从 32 位浮点转换为 16 位浮点（e5m10 格式）。虽然这种降采样对于深度表面来说是模拟 PlayStation 3 的 RSX 现实合成器特定硬件行为的必要步骤，但对于需要完整 32 位精度的颜色表面而言，它是破坏性的。此次修复引入了一个条件检查，以确保仅当表面被明确识别为深度属性时才应用此特定转换。这确保了颜色数据在整个传输流水线中保持完整。"
+    },
+    {
+      "type": "heading",
+      "text": "对渲染和稳定性的影响"
+    },
+    {
+      "type": "paragraph",
+      "text": "对于玩家而言，这一更改直接提高了使用高动态范围 (HDR) 缓冲区或依赖于将颜色数据回读至 CPU 的复杂后期处理效果的游戏的准确性。对于 RGBA32F 表面，之前的逻辑会导致模拟器日志中出现明确的内存传输错误 (0x502)，通常会导致视觉效果缺失或不稳定。对于 R32F 表面，数据会在没有错误消息的情况下被静默损坏，从而导致细微的渲染错误。通过隔离深度特定的逻辑，OpenGL 后端现在与 Vulkan 后端在处理这些高精度格式时保持一致，确保模拟软件能从 GPU 接收到其预期的确切数据。"
+    },
+    {
+      "type": "heading",
+      "text": "验证与技术对等"
+    },
+    {
+      "type": "paragraph",
+      "text": "此更新的有效性已通过严格的硬件测试得到验证。修复前，特定的测试用例在使用 OpenGL 后端时在日志中记录了近 500 次传输错误；实施修复后，这些错误减少为零。此更改还将回读路径与现有的上传路径进行了对齐，后者此前已能正确区分深度转换和颜色转换。此前在 OpenGL 中使用“写入颜色缓冲区”设置遇到问题的用户应会发现可靠性有所提升。这一改进是确保 RPCS3 中所有图形后端都能提供与原始硬件复杂内存管理一致且准确呈现的持续努力的一部分。"
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "rpcs3-opengl-fp32-color-surface-readback-fix",
+  "locale": "cs",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "RPCS3 řeší problémy se zpětným čtením OpenGL u barevných povrchů s vysokou přesností",
+  "summary": "Oprava pro backend OpenGL zajišťuje, že 32bitové barevné povrchy s plovoucí řádovou čárkou jsou správně zapisovány zpět do paměti, čímž se řeší poškození dat a chyby přenosu u titulů, jako je Tron: Evolution.",
+  "heroAlt": "Detailní záběr na lesklý černý exteriér a stříbrné lemování konzole PlayStation 3.",
+  "searchKeywords": [
+    "RPCS3",
+    "OpenGL",
+    "FP32",
+    "Color Surface",
+    "Barevný povrch",
+    "Write Color Buffers",
+    "Zápis barevných bufferů",
+    "Emulation Accuracy",
+    "Přesnost emulace",
+    "RSX"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulace",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "RPCS3 pull request #20289",
+    "implementation": "Oprava a revize"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Identifikace regrese v OpenGL"
+    },
+    {
+      "type": "paragraph",
+      "text": "Vývojový tým RPCS3 nedávno identifikoval regresi v backendu OpenGL, která specificky ovlivňovala zpracování barevných povrchů s vysokou přesností. Když bylo povoleno nastavení 'Write Color Buffers', emulátor měl potíže se správným zpracováním 32bitových formátů s plovoucí řádovou čárkou (FP32), jako jsou R32F a RGBA32F. Během procesu zpětného čtení (readback) – kdy GPU odesílá data zpět do emulované paměti CPU – docházelo buď k poškození těchto povrchů, nebo k úplnému selhání přenosu. Tento problém byl zvýrazněn během analýzy hry Tron: Evolution, kde hardwarové testy odhalily, že zatímco backend Vulkan zpracovával tyto povrchy správně, backend OpenGL nedokázal vrátit očekávaná data do systémové paměti."
+    },
+    {
+      "type": "heading",
+      "text": "Oprava logiky přenosu DMA"
+    },
+    {
+      "type": "paragraph",
+      "text": "Hlavní příčina poškození byla vystopována k funkci dma_transfer v rámci logiky mezipaměti textur OpenGL. Emulátor nesprávně aplikoval převod z 32bitových čísel s plovoucí řádovou čárkou na 16bitová (formát e5m10) na všechny povrchy FP32. I když je toto převzorkování nezbytným krokem pro hloubkové povrchy, aby napodobily specifické hardwarové chování reality syntetizéru RSX konzole PlayStation 3, je destruktivní pro barevné povrchy, které vyžadují plnou 32bitovou přesnost. Oprava zavádí podmíněnou kontrolu, která zajišťuje, že tato specifická transformace je aplikována pouze v případě, že je povrch explicitně identifikován jako hloubkový aspekt. Tím je zajištěno, že barevná data zůstanou v rámci přenosového kanálu neporušená."
+    },
+    {
+      "type": "heading",
+      "text": "Dopad na vykreslování a stabilitu"
+    },
+    {
+      "type": "paragraph",
+      "text": "Pro hráče tato změna přímo zlepšuje přesnost her, které využívají buffery s vysokým dynamickým rozsahem (HDR) nebo komplexní efekty post-processingu, které spoléhají na zpětné čtení barevných dat do CPU. V případě povrchů RGBA32F způsobovala předchozí logika explicitní chyby přenosu paměti (0x502) v protokolech emulátoru, což často vedlo k chybějícím vizuálním efektům nebo nestabilitě. U povrchů R32F byla data tiše poškozována bez chybové zprávy, což vedlo k nenápadným chybám vykreslování. Díky izolaci logiky specifické pro hloubku nyní backend OpenGL udržuje paritu se zpracováním těchto vysoce přesných formátů v backendu Vulkan, což zajišťuje, že emulovaný software obdrží přesně ta data, která od GPU očekává."
+    },
+    {
+      "type": "heading",
+      "text": "Ověření a technická parita"
+    },
+    {
+      "type": "paragraph",
+      "text": "Účinnost této aktualizace byla ověřena prostřednictvím důkladného hardwarového testování. Před opravou zaznamenaly specifické testovací případy v protokolu téměř 500 chyb přenosu při použití backendu OpenGL; po implementaci byly tyto chyby sníženy na nulu. Tato změna také sjednocuje cestu zpětného čtení (readback) s existující cestou nahrávání (upload), která již správně rozlišovala mezi hloubkovými a barevnými transformacemi. Uživatelé, kteří dříve zaznamenali problémy s nastavením 'Write Color Buffers' v OpenGL, by měli zaznamenat zlepšení spolehlivosti. Toto vylepšení je součástí probíhajícího úsilí zajistit, aby všechny grafické backendy v RPCS3 poskytovaly konzistentní a přesnou reprezentaci komplexní správy paměti původního hardwaru."
+    }
+  ]
+}

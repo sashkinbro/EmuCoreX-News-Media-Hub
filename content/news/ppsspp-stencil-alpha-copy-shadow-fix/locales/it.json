@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-stencil-alpha-copy-shadow-fix",
+  "locale": "it",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Perfezionamento del mascheramento del canale alpha per un rendering accurato delle ombre stencil",
+  "summary": "PPSSPP migliora l'accuratezza del rendering per giochi come Hunter x Hunter: Wonder Adventure regolando il modo in cui l'emulatore gestisce le copie da stencil ad alpha quando sono attive maschere a bit bassi.",
+  "heroAlt": "Un primo piano dei tasti frontali della PlayStation Portable e dello schermo che visualizza un ambiente di gioco 3D.",
+  "searchKeywords": [
+    "PPSSPP",
+    "stencil buffer",
+    "canale alpha",
+    "Hunter x Hunter",
+    "accuratezza del rendering",
+    "emulazione GPU",
+    "PlayStation Portable",
+    "rendering delle ombre"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulazione",
+    "graphics": "Grafica"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23730",
+    "implementation": "Patch e revisione"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "La sfida delle ombre stencil mascherate"
+    },
+    {
+      "type": "paragraph",
+      "text": "Nell'hardware della PlayStation Portable, gli sviluppatori utilizzavano spesso lo stencil buffer per effetti visivi complessi, come le ombre. Un problema specifico è emerso in Hunter x Hunter: Wonder Adventure, dove le ombre dei personaggi sono scomparse in seguito a un refactoring del 2022 della logica di mascheramento dei canali dell'emulatore. Questo gioco esegue il rendering dei dati delle ombre nei cinque bit inferiori dello stencil buffer, mascherando al contempo i canali colore. Tenta quindi di campionare questi dati del framebuffer come una texture alpha utilizzando una tabella di ricerca dei colori a 32 bit. Poiché la precedente logica di emulazione attivava una copia alpha solo quando i bit scrivibili superavano una soglia specifica, queste scritture stencil a bit bassi venivano ignorate, rendendo le ombre invisibili su tutti i backend hardware moderni."
+    },
+    {
+      "type": "heading",
+      "text": "Regolazioni euristiche per le copie alpha"
+    },
+    {
+      "type": "paragraph",
+      "text": "La soluzione tecnica prevede il perfezionamento dell'euristica utilizzata per determinare quando l'emulatore debba eseguire una copia alpha. La logica aggiornata si rivolge specificamente ai draw in cui i canali colore RGB sono completamente mascherati ma l'operazione stencil è attiva. In questi scenari, anche se vengono modificati solo i bit bassi dello stencil, l'emulatore ora garantisce che la copia alpha venga aggiornata con l'intero valore dello stencil. Questo approccio evita l'elevato costo prestazionale del mascheramento esatto basato su shader, che richiederebbe costose letture del framebuffer. Limitando questo comportamento ai soli draw stencil, il motore mantiene prestazioni elevate garantendo al contempo che i dati necessari per il successivo campionamento della texture siano presenti nel canale alpha."
+    },
+    {
+      "type": "heading",
+      "text": "Test di prestazioni e compatibilità"
+    },
+    {
+      "type": "paragraph",
+      "text": "Per garantire che questa modifica non introducesse regressioni in altri titoli, gli sviluppatori hanno condotto test approfonditi su una libreria di oltre 1.100 frame dump. I risultati hanno confermato che la correzione ripristina specificamente le ombre in Hunter x Hunter senza influire negativamente su altri giochi. Ad esempio, in Gangs of London, che esegue migliaia di draw simili per frame, l'implementazione è stata ottimizzata per evitare copie del framebuffer non necessarie, con una perdita di prestazioni nulla. In Hunter x Hunter, il costo è stato misurato in un trascurabile 0,14 millisecondi per frame sul backend MoltenVK. Questa precisione garantisce che l'emulatore si avvicini al comportamento di riferimento originale della PSP su tutti i backend Vulkan, Metal e OpenGL."
+    },
+    {
+      "type": "heading",
+      "text": "Mantenere l'equilibrio nella logica di rendering"
+    },
+    {
+      "type": "paragraph",
+      "text": "Sebbene la correzione risolva il problema delle ombre mancanti, preserva attentamente il comportamento esistente per i draw che scrivono sia dati colore che stencil. Questo è fondamentale per giochi come Coded Arms Contagion, dove specifici effetti di bagliore dipendono dal fatto che i bit alti del canale alpha rimangano intatti durante le scritture del colore. Se l'emulatore forzasse una copia alpha per ogni scrittura a bit bassi, cancellerebbe inavvertitamente questi effetti. Mantenendo la vecchia euristica per i draw che includono il colore, l'emulatore bilancia le esigenze di diverse tecniche di rendering. I giocatori possono verificare la correzione osservando la profondità delle ombre negli ambienti esterni in Hunter x Hunter, che ora corrisponde correttamente all'output visivo dell'hardware portatile originale."
+    }
+  ]
+}

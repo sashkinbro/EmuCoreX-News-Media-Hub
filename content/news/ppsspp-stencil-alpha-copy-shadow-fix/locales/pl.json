@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "ppsspp-stencil-alpha-copy-shadow-fix",
+  "locale": "pl",
+  "basedOnVersion": 1,
+  "localeVersion": 1,
+  "status": "reviewed",
+  "author": "EmuCore - Hub",
+  "title": "Udoskonalenie maskowania kanału alfa dla dokładnego renderowania cieni stencilowych",
+  "summary": "PPSSPP poprawia dokładność renderowania w grach takich jak Hunter x Hunter: Wonder Adventure poprzez dostosowanie sposobu, w jaki emulator obsługuje kopiowanie z bufora szablonu do kanału alfa, gdy aktywne są maski niskich bitów.",
+  "heroAlt": "Zbliżenie na przyciski przednie konsoli PlayStation Portable oraz ekran wyświetlający środowisko gry 3D.",
+  "searchKeywords": [
+    "PPSSPP",
+    "bufor szablonu",
+    "kanał alfa",
+    "Hunter x Hunter",
+    "dokładność renderowania",
+    "emulacja GPU",
+    "PlayStation Portable",
+    "stencil buffer",
+    "alpha channel"
+  ],
+  "categoryLabels": {
+    "emulation": "Emulacja",
+    "graphics": "Grafika"
+  },
+  "sourceLabels": {
+    "change": "PPSSPP pull request #23730",
+    "implementation": "Poprawka i recenzja"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Wyzwanie związane z maskowanymi cieniami stencilowymi"
+    },
+    {
+      "type": "paragraph",
+      "text": "W sprzęcie PlayStation Portable deweloperzy często wykorzystywali bufor szablonu (stencil buffer) do tworzenia złożonych efektów wizualnych, takich jak cienie. Specyficzny problem pojawił się w Hunter x Hunter: Wonder Adventure, gdzie cienie postaci zniknęły po refaktoryzacji logiki maskowania kanałów emulatora w 2022 roku. Gra ta renderuje dane cieni w dolnych pięciu bitach bufora szablonu, jednocześnie maskując kanały kolorów. Następnie próbuje próbkować te dane z bufora ramki (framebuffer) jako teksturę alfa, korzystając z 32-bitowej tablicy wyszukiwania kolorów. Ponieważ poprzednia logika emulacji uruchamiała kopiowanie kanału alfa tylko wtedy, gdy zapisywalne bity przekraczały określony próg, te zapisy do niskich bitów bufora szablonu były ignorowane, co sprawiało, że cienie stawały się niewidoczne na wszystkich nowoczesnych backendach sprzętowych."
+    },
+    {
+      "type": "heading",
+      "text": "Korekty heurystyczne dla kopiowania kanału alfa"
+    },
+    {
+      "type": "paragraph",
+      "text": "Rozwiązanie techniczne polega na dopracowaniu heurystyki używanej do określania, kiedy emulator powinien wykonać kopię kanału alfa. Zaktualizowana logika koncentruje się konkretnie na operacjach rysowania, w których kanały kolorów RGB są całkowicie zamaskowane, ale operacja na buforze szablonu jest aktywna. W takich scenariuszach, nawet jeśli modyfikowane są tylko niskie bity szablonu, emulator zapewnia teraz aktualizację kopii alfa pełną wartością szablonu. Takie podejście pozwala uniknąć wysokich kosztów wydajnościowych dokładnego maskowania opartego na shaderach, które wymagałoby kosztownych odczytów bufora ramki. Ograniczając to zachowanie do operacji rysowania wyłącznie w buforze szablonu, silnik utrzymuje wysoką wydajność, zapewniając jednocześnie, że dane wymagane do późniejszego próbkowania tekstur są obecne w kanale alfa."
+    },
+    {
+      "type": "heading",
+      "text": "Testy wydajności i kompatybilności"
+    },
+    {
+      "type": "paragraph",
+      "text": "Aby upewnić się, że zmiana ta nie wprowadziła regresji w innych tytułach, deweloperzy przeprowadzili szeroko zakrojone testy na bibliotece ponad 1100 zrzutów ramek (frame dumps). Wyniki potwierdziły, że poprawka przywraca cienie konkretnie w Hunter x Hunter, nie wpływając negatywnie na inne gry. Na przykład w Gangs of London, gdzie wykonywane są tysiące podobnych operacji rysowania na klatkę, implementacja została zoptymalizowana tak, aby unikać niepotrzebnych kopii bufora ramki, co zaowocowało zerową stratą wydajności. W Hunter x Hunter koszt zmierzono na pomijalnym poziomie 0,14 milisekundy na klatkę na backendzie MoltenVK. Ta precyzja sprawia, że emulator zbliża się do oryginalnego zachowania referencyjnego PSP na backendach Vulkan, Metal i OpenGL."
+    },
+    {
+      "type": "heading",
+      "text": "Zachowanie równowagi w logice renderowania"
+    },
+    {
+      "type": "paragraph",
+      "text": "Chociaż poprawka rozwiązuje problem brakujących cieni, ostrożnie zachowuje istniejące zachowanie dla operacji rysowania, które zapisują zarówno dane kolorów, jak i szablonu. Jest to kluczowe dla gier takich jak Coded Arms Contagion, gdzie specyficzne efekty poświaty (glow) opierają się na pozostawieniu wysokich bitów kanału alfa nienaruszonych podczas zapisów kolorów. Gdyby emulator wymuszał kopię alfa przy każdym zapisie niskich bitów, nieumyślnie usuwałby te efekty. Poprzez utrzymanie starej heurystyki dla operacji rysowania uwzględniających kolory, emulator równoważy potrzeby różnych technik renderowania. Gracze mogą zweryfikować poprawkę, obserwując głębię cieni w środowiskach zewnętrznych w Hunter x Hunter, która teraz poprawnie odpowiada oprawie wizualnej oryginalnego sprzętu przenośnego."
+    }
+  ]
+}
